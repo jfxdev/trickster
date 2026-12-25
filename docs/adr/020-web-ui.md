@@ -124,15 +124,16 @@ CI fails above **95 kB of JavaScript and 6 kB of CSS**, compressed (`pnpm check:
 
 |            | Raw      | Compressed | Budget |
 | ---------- | -------- | ---------- | ------ |
-| JavaScript | 252.6 kB | 82.8 kB    | 95 kB  |
-| CSS        | 15.5 kB  | 3.9 kB     | 6 kB   |
+| JavaScript | 281.5 kB | 93.4 kB    | 95 kB  |
+| CSS        | 18.1 kB  | 5.1 kB     | 6 kB   |
 
-About half of the JavaScript is Vue and its router, and a quarter is PrimeVue. At 1.6 Mbit/s, a slow mobile
-connection, the budget takes half a second, once: afterwards the files come from the cache. The rest of the budget is
-meant for managing plugins and diagnostics. **The page of the plugins is loaded when it is
-opened,** because it is the largest, is rarely needed, and the search comes first. The others are one bundle, since
-splitting them off would save about 5 kB and cost a request for each. The budget still counts everything together.
-Whoever hits the limit should split first and raise it last.
+About half of the JavaScript is Vue and its router, and a quarter is PrimeVue. At 1.6 Mbit/s, a slow mobile connection,
+the budget takes half a second, once: afterwards the files come from the cache. Managing plugins took 10.6 kB of it, of
+which 9.4 kB are loaded with its page; the other pages need 84.0 kB. **1.6 kB are left for diagnostics (#17),** which
+will probably need savings or a decision about the budget. **The page of the plugins is loaded when it is opened,**
+because it is the largest, is rarely needed, and the search comes first. The others are one bundle, since splitting them
+off would save about 5 kB and cost a request for each. The budget still counts everything together. Whoever hits the
+limit should split first and raise it last.
 
 `import()` is refused everywhere but in the router, and there only with fixed paths. If a page is gone because the
 server was updated meanwhile, the browser loads the application again.
@@ -141,10 +142,10 @@ server was updated meanwhile, the browser loads the application again.
 
 - **Component tests** in happy-dom run the whole application against fake answers of the server. They count for the
   coverage gate of `apps/web`.
-- **Browser tests** compile the application as for production, serve it with the real server around synthetic
-  providers, and open it in Chromium: the way from password to artifact with the keyboard, the session, the policy,
-  both themes with axe-core on a phone and in a wide window. They fail on any message in the console and on any request
-  to elsewhere.
+- **Browser tests** compile the application as for production, serve it with the real server around synthetic providers,
+  and open it in Chromium, and for the main ways also in WebKit: the way from password to artifact with the keyboard,
+  the session, the policy, both themes with axe-core on a phone and in a wide window. They fail on any message in the
+  console and on any request to elsewhere.
 - They use the locked `playwright-core` and Vitest rather than `@playwright/test`, which would be a second test runner
   with a second browser setup.
 
@@ -158,5 +159,7 @@ server was updated meanwhile, the browser loads the application again.
 
 ## Left for later phases
 
-Diagnostics (#17) and a live view of cooldowns. Nobody has tried the UI on a real iPhone or iPad: CI runs WebKit on
-Linux, which has the engine of Safari but not its keyboard, file picker, toolbars or VoiceOver.
+Diagnostics (#17) and a live view of cooldowns. The page shows the manifest of a plugin (hosts, categories, maintainers,
+end of support) only before it is installed, because the server does not report it afterwards. Nobody has tried the UI
+on a real iPhone or iPad: CI runs WebKit on Linux, which has the engine of Safari but not its keyboard, file picker,
+toolbars or VoiceOver.

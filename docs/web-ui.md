@@ -79,6 +79,8 @@ restart.
   button for it.
 - Disabling and removing take effect at once. Enabling again does not undo this before a restart.
 - Rolling back goes to the previous version only, once.
+- The hosts, categories and maintainers of a plugin are shown before you install it. For an installed plugin the server
+  does not report them.
 - Every operation says what it changes and asks first. If the server refuses it, nothing was changed unless the
   message says otherwise.
 
