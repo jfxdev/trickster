@@ -45,6 +45,14 @@ function policyFor(file) {
           within: inside('domain', 'application'),
         };
       case 'infrastructure':
+        if (rest[1] === 'plugin-sources') {
+          // Handles foreign archives in memory: no files, processes, sockets or module loading.
+          return {
+            layer: 'plugin source',
+            bare: [/^@trickster\/sdk$/, /^zod$/, /^node:(stream|stream\/promises|zlib)$/],
+            within: inside('domain', 'application', 'infrastructure'),
+          };
+        }
         return {
           layer: 'infrastructure',
           bare: [
@@ -103,6 +111,7 @@ const IN_PROCESS = `${SRC}/infrastructure/execution/in-process-executor.ts`;
 const CONTEXT = `${SRC}/application/provider-context.ts`;
 const PLUGIN_LOADER = `${SRC}/infrastructure/plugins/directory-provider-loader.ts`;
 const STATIC_LOADER = `${SRC}/infrastructure/static-provider-loader.ts`;
+const IMPORTER = `${SRC}/infrastructure/plugins/import-artifact.ts`;
 
 /**
  * Server modules that lead to a provider's code, and the only files that may import them (ADR 013).
@@ -137,6 +146,7 @@ const RESTRICTED = [
   { module: IN_PROCESS, files: [ROOT, PUBLIC] },
   { module: PLUGIN_LOADER, files: [ROOT, PUBLIC] },
   { module: STATIC_LOADER, files: [PUBLIC] },
+  { module: IMPORTER, files: [PLUGIN_LOADER] },
   // One admission policy, and no scheduler besides it and the one of the network governor.
   { module: CALLS, names: ['createProviderCalls'], files: [ROOT, PUBLIC] },
   {

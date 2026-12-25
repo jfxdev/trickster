@@ -81,8 +81,9 @@ export interface FixtureNetwork {
   close(): Promise<void>;
 }
 
-export async function startFixtureNetwork(): Promise<FixtureNetwork> {
-  const { ca, cert, key } = certificates([SITE, CDN, OTHER, ...PROVIDER_HOSTS]);
+/** @param hosts more names that the server can prove to be. */
+export async function startFixtureNetwork(hosts: readonly string[] = []): Promise<FixtureNetwork> {
+  const { ca, cert, key } = certificates([SITE, CDN, OTHER, ...PROVIDER_HOSTS, ...hosts]);
   const routes = new Map<string, Handler>();
   const received: Received[] = [];
   const connections: FixtureNetwork['connections'] = [];

@@ -2,6 +2,7 @@ import type { Clock } from '@trickster/sdk';
 import type { FastifyPluginCallback } from 'fastify';
 import type { DestinationStream } from 'pino';
 import type { buildApp } from './api/app.js';
+import { createAcquisition } from './acquisition-composition.js';
 import { createApi } from './api-composition.js';
 import { createProviderCaches } from './application/cache/provider-caches.js';
 import { PROVIDER_CACHE_SHARE } from './application/cache/settings.js';
@@ -9,6 +10,7 @@ import { createCounters, type Counters } from './application/instrumentation.js'
 import { createRefusalLog, noticeRefusals } from './application/execution/refusals.js';
 import type { SourceStatus } from './application/network/governor.js';
 import type { ProviderLoader, ScraperFactory } from './application/ports.js';
+import type { PluginAcquisition } from './application/plugins/acquisition/plugin-acquisition.js';
 import type { PluginManager } from './application/plugins/plugin-manager.js';
 import { createProviderCalls, type ProviderCalls } from './application/provider-calls.js';
 import type { ContextDependencies } from './application/provider-context.js';
@@ -72,6 +74,11 @@ export interface Application {
    * calling, so whatever exposes it has to demand the operator's password (#12).
    */
   readonly plugins: PluginManager | undefined;
+  /**
+   * Gets plugins from npm, GitHub or an upload, for `plugins` to store. Absent when that is, and as
+   * unprotected.
+   */
+  readonly acquisition: PluginAcquisition | undefined;
   /** Counts of what search and caches did. Publishing them is up to #9. */
   readonly counters: Pick<Counters, 'snapshot'>;
   /** Operational state of every source. Not the same as liveness or readiness. */
@@ -121,6 +128,15 @@ export async function createApplication(options: ApplicationOptions): Promise<Ap
   const settings: Settings = { ...configured, providers: startup.providers };
   const { registry } = registration;
   const plugins = startup.manage();
+  const acquisition =
+    plugins === undefined
+      ? undefined
+      : createAcquisition({
+          manager: plugins,
+          network: options.network,
+          clock,
+          logger: createScopedLogger(root),
+        });
   const network =
     options.scrapers === undefined
       ? createNetworkRuntime({
@@ -216,6 +232,7 @@ export async function createApplication(options: ApplicationOptions): Promise<Ap
     resolution: searching.resolution,
     health: searching.health,
     plugins,
+    acquisition,
     counters,
     sources,
     start: () => app.listen({ host: settings.server.host, port: settings.server.port }),
@@ -231,7 +248,9 @@ export async function createApplication(options: ApplicationOptions): Promise<Ap
         .close(DRAIN_GRACE_MS)
         .then(() => network?.close(Math.max(0, DRAIN_GRACE_MS - (performance.now() - started))));
       // All finish even if one fails, so nothing is still running when this settles.
-      const results = await Promise.allSettled([app.close(), drained, plugins?.close()]);
+      // Acquisitions end first, because one that is complete still has to reach the store.
+      const managed = Promise.resolve(acquisition?.close()).finally(() => plugins?.close());
+      const results = await Promise.allSettled([app.close(), drained, managed]);
       searching.dispose();
       for (const result of results) {
         if (result.status === 'rejected') throw result.reason;
