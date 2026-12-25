@@ -115,7 +115,7 @@ try {
   }
   for (const directory of [installed, plugins]) chmodSync(directory, 0o555);
   const load = (overrides = {}) =>
-    server.createProviderRegistry({
+    server.registerProviders({
       loader: server.directoryProviderLoader({
         directory: plugins,
         allow: [{ ...pin, ...overrides }],
@@ -134,8 +134,8 @@ try {
     return true;
   });
 
-  const registry = await load();
-  const entry = registry.require('external');
+  const registration = await load();
+  const entry = registration.executables.get('external');
   const query = host.searchQuerySchema.parse({ category: 'game', title: 'reel' });
   const error = await entry.provider
     .search(query, {
@@ -155,7 +155,7 @@ try {
 
   // The same plugin behind the server's own execution boundary.
   const executor = server.createInProcessExecutor({
-    registry,
+    registration,
     contexts: {
       clock: { now: Date.now },
       logger: () => ({ debug() {}, info() {}, warn() {}, error() {} }),

@@ -1,5 +1,8 @@
 import type { ExecutionErrorCode } from './execution/provider-executor.js';
 
+/** What a provider can be asked to do. */
+export type ProviderOperation = 'search' | 'resolve' | 'health';
+
 export type SearchOutcome =
   /** Every provider answered. */
   | 'complete'
@@ -34,7 +37,7 @@ export type ApplicationEvent =
     }
   | {
       readonly type: 'provider-call';
-      readonly operation: 'search' | 'health';
+      readonly operation: ProviderOperation;
       readonly providerId: string;
       readonly outcome: 'ok' | ExecutionErrorCode;
       readonly durationMs: number;

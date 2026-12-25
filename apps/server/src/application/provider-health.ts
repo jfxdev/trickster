@@ -9,12 +9,10 @@ import type { CacheStore } from './cache/cache-store.js';
 import { createResponseCache, type Loaded } from './cache/response-cache.js';
 import { looksSensitive } from './cache/sensitive.js';
 import type { CacheSettings } from './cache/settings.js';
-import type { ProviderExecutor } from './execution/provider-executor.js';
 import type { Instrumentation } from './instrumentation.js';
 import { cacheOutcome, type ProviderCalls } from './provider-calls.js';
 
 export interface ProviderHealthOptions {
-  readonly executor: ProviderExecutor;
   readonly calls: ProviderCalls;
   readonly store: CacheStore;
   readonly clock: Clock;
@@ -33,7 +31,7 @@ export interface ProviderHealthService {
 }
 
 export function createProviderHealth(options: ProviderHealthOptions): ProviderHealthService {
-  const { executor, calls, store, clock, random, settings, instrumentation, scopeOf } = options;
+  const { calls, store, clock, random, settings, instrumentation, scopeOf } = options;
   const cache = createResponseCache<ProviderHealth>({
     store,
     maxAgeMs: settings.healthTtlSeconds * 1000,
@@ -52,7 +50,7 @@ export function createProviderHealth(options: ProviderHealthOptions): ProviderHe
 
   return {
     check: async (providerId, signal) => {
-      const manifest = executor
+      const manifest = calls
         .providers()
         .find((status) => status.manifest.id === providerId)?.manifest;
       if (manifest === undefined) throw new AppError('UNKNOWN_PROVIDER', 'Unknown provider');
@@ -60,8 +58,7 @@ export function createProviderHealth(options: ProviderHealthOptions): ProviderHe
         key: `health:1:${manifest.id}:${manifest.version}:${scopeOf(providerId)}`,
         signal,
         lifetime: () => lifetimeOf(manifest),
-        fetch: (shared) =>
-          calls.run('health', manifest, shared, (call) => executor.health(manifest, call)),
+        fetch: (shared) => calls.health(manifest, shared),
       });
       instrumentation.record({
         type: 'cache',

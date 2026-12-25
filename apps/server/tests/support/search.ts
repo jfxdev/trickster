@@ -55,7 +55,6 @@ export function createHarness(options: HarnessOptions) {
   });
   const sealer = sealerWith(options.key ?? 1);
   const shared = {
-    executor,
     calls,
     store,
     sealer,

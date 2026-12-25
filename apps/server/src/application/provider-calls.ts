@@ -1,20 +1,37 @@
-import { isProviderError, type Clock } from '@trickster/sdk';
-import type { Fetched, Loaded } from './cache/response-cache.js';
+import {
+  isProviderError,
+  type Artifact,
+  type Clock,
+  type ProviderHealth,
+  type ReleaseRef,
+  type SearchPage,
+  type SearchQuery,
+} from '@trickster/sdk';
+import type { Loaded } from './cache/response-cache.js';
 import { failure } from './execution/failure.js';
 import type {
+  ExecutionErrorCode,
   ExecutionOptions,
   ExecutionOutcome,
   ProviderExecutor,
   ProviderIdentity,
+  ProviderStatus,
 } from './execution/provider-executor.js';
-import type { CacheOutcome, Instrumentation } from './instrumentation.js';
+import type { CacheOutcome, Instrumentation, ProviderOperation } from './instrumentation.js';
 import { createScheduler } from './network/scheduler.js';
 
 /**
- * Calls given up on whose provider has not returned. A provider that ignores cancellation gets no
- * more work once it has collected this many.
+ * Calls of one provider whose code has not returned: those still awaited and those given up. Any
+ * awaited call may yet be given up, so both count, whatever the operation. Not less than the highest
+ * `providerConcurrency`, or a healthy provider would be refused.
  */
-const MAX_ABANDONED = 4;
+export const MAX_UNRETURNED = 4;
+
+/** With these a source refuses its content, as opposed to being out of reach. */
+export const REFUSALS: ReadonlySet<ExecutionErrorCode> = new Set([
+  'ACCESS_DENIED',
+  'CHALLENGE_REQUIRED',
+]);
 
 export interface ProviderCallsOptions {
   readonly executor: ProviderExecutor;
@@ -28,14 +45,38 @@ export interface ProviderCallsOptions {
   };
 }
 
+/**
+ * How application services call providers: the only holder of the executor, and one admission policy
+ * for every operation. Calls of all kinds share the slots, the queue, the turns that providers take
+ * and the limit on calls that have not returned. See ADR 013.
+ *
+ * `search`, `resolve` and `health` **never reject**. The time for a call includes its wait for a slot;
+ * a `signal` that aborts earlier shortens it. `UNAVAILABLE` also means that the queue is full, that the
+ * provider has too many calls that did not return, or that the service is stopping.
+ */
 export interface ProviderCalls {
-  /** Never rejects. */
-  run<T>(
-    operation: 'search' | 'health',
+  /** Every registered provider, in registration order, including disabled ones. */
+  providers(): readonly ProviderStatus[];
+  search(
+    provider: ProviderIdentity,
+    query: SearchQuery,
+    signal: AbortSignal,
+  ): Promise<ExecutionOutcome<SearchPage>>;
+  resolve(
+    provider: ProviderIdentity,
+    ref: ReleaseRef,
+    signal: AbortSignal,
+  ): Promise<ExecutionOutcome<Artifact>>;
+  /** The provider's own probe. */
+  health(
     provider: ProviderIdentity,
     signal: AbortSignal,
-    call: (options: ExecutionOptions) => Promise<ExecutionOutcome<T>>,
-  ): Promise<Fetched<T>>;
+  ): Promise<ExecutionOutcome<ProviderHealth>>;
+  /**
+   * When the source last denied access or asked for a challenge, in any operation, in epoch
+   * milliseconds. What it said until then must no longer stand in for a failure.
+   */
+  refusedAt(provider: ProviderIdentity): number | undefined;
   /** Refuses calls that are waiting or still to come. */
   close(): void;
 }
@@ -46,70 +87,97 @@ export function cacheOutcome<T>(loaded: Loaded<T>): CacheOutcome {
   return loaded.ok && loaded.origin === 'cache' ? 'hit' : 'miss';
 }
 
-/**
- * Bounds how many provider calls run at once. Providers take turns. How often a call may reach the
- * source, and whether it is tried again, is up to the network governor (ADR 003).
- */
+/** See {@link ProviderCalls}. How often a source is asked is up to the network governor (ADR 003). */
 export function createProviderCalls(options: ProviderCallsOptions): ProviderCalls {
   const { executor, clock, instrumentation, limits } = options;
   const scheduler = createScheduler({
     slots: { call: limits.concurrency },
     queueSize: limits.queueSize,
   });
+  // One entry per registered provider at most.
+  const refusals = new Map<string, number>();
 
-  const abandoned = ({ id }: ProviderIdentity) =>
-    executor.providers().find(({ manifest }) => manifest.id === id)?.abandoned ?? 0;
+  const statusOf = ({ id }: ProviderIdentity) =>
+    executor.providers().find(({ manifest }) => manifest.id === id);
+
+  type Run<T> = (options: ExecutionOptions) => Promise<ExecutionOutcome<T>>;
 
   async function admitted<T>(
     provider: ProviderIdentity,
-    signal: AbortSignal,
-    call: (options: ExecutionOptions) => Promise<ExecutionOutcome<T>>,
-  ): Promise<Fetched<T>> {
+    caller: AbortSignal,
+    run: Run<T>,
+  ): Promise<ExecutionOutcome<T>> {
+    const refuse = (error = failure('UNAVAILABLE')): ExecutionOutcome<T> => ({
+      ok: false,
+      provider: { id: provider.id, version: provider.version },
+      error,
+    });
+    // At once, so that a provider that is stuck cannot fill the queue.
+    if ((statusOf(provider)?.abandoned ?? 0) >= MAX_UNRETURNED) return refuse();
+
     const deadline = clock.now() + limits.providerTimeoutMs;
     const expiry = new AbortController();
     const timer = setTimeout(() => {
       expiry.abort(new DOMException('The deadline elapsed', 'TimeoutError'));
     }, limits.providerTimeoutMs);
-    const bounded = AbortSignal.any([signal, expiry.signal]);
+    const signal = AbortSignal.any([caller, expiry.signal]);
     try {
       const release = await scheduler.acquire({
         providerId: provider.id,
         kind: 'call',
         maxPerSource: limits.providerConcurrency,
-        signal: bounded,
+        signal,
       });
       try {
-        if (abandoned(provider) >= MAX_ABANDONED)
-          return { ok: false, error: failure('UNAVAILABLE') };
-        return await call({ signal: bounded, timeoutMs: deadline - clock.now() });
+        // The executor counts a call before it first yields, so no other can slip in after this.
+        const { active = 0, abandoned = 0 } = statusOf(provider) ?? {};
+        if (active + abandoned >= MAX_UNRETURNED) return refuse();
+        return await run({ signal, timeoutMs: deadline - clock.now() });
       } finally {
         release();
       }
     } catch (error) {
-      return {
-        ok: false,
-        error: isProviderError(error) ? failure(error.code, error.retry) : failure('INTERNAL'),
-      };
+      return refuse(
+        isProviderError(error) ? failure(error.code, error.retry) : failure('INTERNAL'),
+      );
     } finally {
       clearTimeout(timer);
     }
   }
 
-  return {
-    run: async (operation, provider, signal, call) => {
-      const startedAt = clock.now();
-      const result = await admitted(provider, signal, call);
-      instrumentation.record({
-        type: 'provider-call',
-        operation,
-        providerId: provider.id,
-        outcome: result.ok ? 'ok' : result.error.code,
-        durationMs: clock.now() - startedAt,
-      });
-      return result;
-    },
+  async function call<T>(
+    operation: ProviderOperation,
+    provider: ProviderIdentity,
+    signal: AbortSignal,
+    run: Run<T>,
+  ): Promise<ExecutionOutcome<T>> {
+    // An old reference may name a provider that is gone. That needs no slot, and its ID must not
+    // become a new name among the counters.
+    if (statusOf(provider) === undefined) return run({ signal, timeoutMs: 0 });
+    const startedAt = clock.now();
+    const outcome = await admitted(provider, signal, run);
+    if (!outcome.ok && REFUSALS.has(outcome.error.code)) refusals.set(provider.id, clock.now());
+    instrumentation.record({
+      type: 'provider-call',
+      operation,
+      providerId: provider.id,
+      outcome: outcome.ok ? 'ok' : outcome.error.code,
+      durationMs: clock.now() - startedAt,
+    });
+    return outcome;
+  }
+
+  return Object.freeze<ProviderCalls>({
+    providers: () => executor.providers(),
+    search: (provider, query, signal) =>
+      call('search', provider, signal, (bounds) => executor.search(provider, query, bounds)),
+    resolve: (provider, ref, signal) =>
+      call('resolve', provider, signal, (bounds) => executor.resolve(provider, ref, bounds)),
+    health: (provider, signal) =>
+      call('health', provider, signal, (bounds) => executor.health(provider, bounds)),
+    refusedAt: ({ id }) => refusals.get(id),
     close: () => {
       scheduler.close();
     },
-  };
+  });
 }

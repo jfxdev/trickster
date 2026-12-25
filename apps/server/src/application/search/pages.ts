@@ -4,7 +4,6 @@ import { createResponseCache, type Loaded } from '../cache/response-cache.js';
 import { looksSensitive } from '../cache/sensitive.js';
 import type { CacheSettings } from '../cache/settings.js';
 import { failure } from '../execution/failure.js';
-import type { ProviderExecutor } from '../execution/provider-executor.js';
 import type { Instrumentation } from '../instrumentation.js';
 import type { TokenSealer } from '../ports.js';
 import { cacheOutcome, type ProviderCalls } from '../provider-calls.js';
@@ -15,7 +14,6 @@ import { canonicalQuery, type Participant } from './plan.js';
 const FORMAT = 1;
 
 export interface PageLoaderOptions {
-  readonly executor: ProviderExecutor;
   readonly calls: ProviderCalls;
   readonly store: CacheStore;
   readonly sealer: TokenSealer;
@@ -51,7 +49,7 @@ function decode(stored: unknown): SizedPage | undefined {
 }
 
 export function createPageLoader(options: PageLoaderOptions): PageLoader {
-  const { executor, calls, sealer, settings, instrumentation } = options;
+  const { calls, sealer, settings, instrumentation } = options;
   const cache = createResponseCache<SizedPage>({
     store: options.store,
     maxAgeMs:
@@ -85,9 +83,7 @@ export function createPageLoader(options: PageLoaderOptions): PageLoader {
           };
         },
         fetch: async (shared) => {
-          const result = await calls.run('search', manifest, shared, (call) =>
-            executor.search(manifest, query, call),
-          );
+          const result = await calls.search(manifest, query, shared);
           if (!result.ok) return result;
           const value = normalizePage(result.value);
           return value === undefined

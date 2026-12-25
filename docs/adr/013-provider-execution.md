@@ -1,6 +1,6 @@
 # ADR 013: provider execution and trust boundary
 
-Status: accepted (issue #16)
+Status: accepted (issue #16), revised after review: shared admission and encapsulated providers
 
 ## Context
 
@@ -23,7 +23,8 @@ else calls `search`, `resolve` or `health` on a provider.
 | Lifecycle of a provider: ready, draining, stopped, disabled               | Executor                             |
 | How provider code is reached: a function call today                       | The `ProviderInvoker` of an executor |
 | Rate limits, network queue, retries, circuit breaker, cooldown            | Network governor (ADR 003)           |
-| Fan-out, provider concurrency, priority, pagination, cache, deduplication | Search orchestration (#4)            |
+| Provider concurrency, queue, turns, limit on calls that never returned    | `ProviderCalls`                      |
+| Fan-out, priority, pagination, cache, deduplication                       | Search orchestration (#4)            |
 | Public release IDs, magnet and torrent validation                         | Resolution (#5)                      |
 
 ### Contract
@@ -44,6 +45,38 @@ else calls `search`, `resolve` or `health` on a provider.
   application's own. The provider's text goes to its scoped log, which removes URL credentials, query
   strings and magnet links.
 
+### Admission
+
+[`ProviderCalls`](../../apps/server/src/application/provider-calls.ts) is the only holder of the
+executor and the only way for application services to run provider code. There is one per application,
+and **all operations share it**: search, resolution, health probes and later diagnostics (#17) use the
+same slots, the same bounded queue and the same turns between providers. Limits of their own would add
+up, so a busy search and a busy resolution together would exceed what either may do.
+
+- `concurrency` limits all calls, `providerConcurrency` those of one provider, `queueSize` those that
+  wait. A full queue yields `UNAVAILABLE`. Providers take turns, so the backlog of one does not hold up
+  another.
+- The time for a call includes its wait for a slot. A caller that aborts leaves the queue at once.
+- At most four calls of one provider may be **unreturned**: awaited, or given up while the provider's
+  code still runs. The budget is checked before queueing and again once a slot is free. The executor
+  counts a call before it yields, so concurrent admissions cannot exceed the budget together. Beyond it the
+  provider gets `UNAVAILABLE` until one of its calls returns. A provider that never returns costs at most
+  four calls until restart.
+- It uses the scheduler of the network layer, but an instance of its own, because a call holds its slot
+  while it waits for the network. How often a source is asked, retries and circuit breakers remain with
+  the network governor (ADR 003).
+
+### Encapsulation
+
+`registerProviders` returns two things. The **registry** describes providers: manifest, whether enabled,
+configuration. It is plain data without functions. The **executables** hold the provider objects and go to
+the in-process executor only. The application exposes neither the executables nor the executor, and no way
+to build a context.
+
+A lint rule ([`eslint-boundaries.js`](../../tools/eslint-boundaries.js)) names the files that may import
+executables, contexts, loaders, the executor and the SDK's `Provider` type. Everything else fails the
+build. This prevents mistakes in our code. It is not a defense against a plugin, see below.
+
 ### Lifecycle
 
 ```text
@@ -56,7 +89,7 @@ disabled (by configuration)
 - **Draining** refuses new calls at once and lets running ones finish within the grace period. Then
   their signal is aborted and they end with `PROVIDER_STOPPED`.
 - **Stopped** and **disabled** are final until restart. Code is not unloaded.
-- **Shutdown** drains the executor before the network, so that running calls can still use it. Both
+- **Shutdown** closes admission, so that new and waiting calls end with `UNAVAILABLE`, and then drains the executor before the network, so that running calls can still use it. Both
   share one grace period.
 
 These states are separate from the health of a source (`Application.sources()`), from a provider's
@@ -81,8 +114,9 @@ behind are torn down instead of holding up the source's next call.
 **The in-process executor is not a sandbox.** It keeps the mistakes of honest providers from spreading.
 It cannot contain:
 
-- **Synchronous code.** A loop that does not yield blocks the whole process, including every deadline,
-  health check and shutdown timer. Only ending the process stops it.
+- **Synchronous code.** An in-process executor cannot interrupt a loop that does not yield. It blocks the
+  whole process, including every deadline, limit, health check and shutdown timer. Only ending the
+  process stops it.
 - **Ignored cancellation.** An abandoned call keeps its memory and timers.
 - **Detached work.** A promise the provider neither awaits nor handles ends the process if it rejects.
   Only requests made through the context are protected from this.
@@ -103,11 +137,16 @@ Install only plugins you trust ([ADR 010](010-plugin-format.md)).
   versions.
 - **A `start()` method.** Every caller would have to handle an executor that is not ready. An executor
   that needs preparation can do it in an asynchronous factory.
+- **Limits per operation.** Easier to tune, but they add up, and a provider that is stuck in one operation
+  would get a fresh budget in the next.
+- **Admission inside the executor.** One object less, but the queue would have to be rebuilt in every
+  executor, and tests of a single call would have to deal with it.
 - **Workers, processes or containers.** The only real containment; deferred beyond the MVP.
 
 ## Consequences
 
 - Another executor has to supply only a `ProviderInvoker`. Admission, deadlines, lifecycle, validation
   and errors are shared, as the fake executor for tests shows.
-- The number of abandoned calls is visible but not limited. Limiting concurrency is up to #4.
-- The registry still exposes provider objects. Calling them directly skips everything above.
+- A long resolution takes a slot from searches, and the other way round. The limits are settings.
+- A new operation needs a method of `ProviderExecutor` and one of `ProviderCalls`, and is then limited like
+  the others.

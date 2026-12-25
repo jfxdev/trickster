@@ -14,7 +14,7 @@ import {
 import {
   ajvConfigValidator,
   createInProcessExecutor,
-  createProviderRegistry,
+  registerProviders,
   staticProviderLoader,
   type ScraperFactory,
 } from '@trickster/server';
@@ -32,7 +32,7 @@ const options = () => ({ signal: new AbortController().signal, timeoutMs: 1000 }
 async function start(provider: Provider, scrapers: ScraperFactory, config = {}) {
   const loggers = vi.fn(() => createFakeLogger());
   const cache = createFakeCache(systemClock);
-  const registry = await createProviderRegistry({
+  const registration = await registerProviders({
     loader: staticProviderLoader([provider]),
     settings: { [provider.manifest.id]: { enabled: true, config } },
     validator: ajvConfigValidator,
@@ -40,7 +40,7 @@ async function start(provider: Provider, scrapers: ScraperFactory, config = {}) 
   });
   const caches = { create: vi.fn(() => cache) };
   const executor = createInProcessExecutor({
-    registry,
+    registration,
     contexts: { clock: systemClock, logger: loggers, scrapers, caches },
   });
   return { executor, loggers, cache, caches };

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mockProvider } from '@trickster/provider-mock';
 import { createFixtureScraper, validateConfig } from '@trickster/provider-testing';
-import { searchPageSchema, searchQuerySchema } from '@trickster/sdk';
+import { searchQuerySchema } from '@trickster/sdk';
 import {
   ajvConfigValidator,
   createApplication,
@@ -52,13 +52,9 @@ describe('adding providers', () => {
 
     const names: string[] = [];
     for (const { manifest } of application.registry.list()) {
-      const entry = application.registry.require(manifest.id);
-      const context = application.createContext(entry, {
-        signal: new AbortController().signal,
-        timeoutMs: 1000,
-      });
-      const page = searchPageSchema.parse(await entry.provider.search(query, context));
-      names.push(...page.items.map((item) => item.metadata.name));
+      const { signal } = new AbortController();
+      const outcome = await application.calls.search(manifest, query, signal);
+      if (outcome.ok) names.push(...outcome.value.items.map((item) => item.metadata.name));
     }
 
     expect(names).toEqual(['The Paper Lighthouse', 'Harbor of Clocks', 'Sample Reel']);
@@ -71,7 +67,10 @@ describe('adding providers', () => {
       loader,
       logDestination: captureLogs().destination,
     });
-    expect(() => application.registry.require('mock')).toThrow('disabled');
+    const { signal } = new AbortController();
+    expect(await application.calls.health(mockProvider.manifest, signal)).toMatchObject({
+      error: { code: 'PROVIDER_DISABLED' },
+    });
     await application.stop();
   });
 

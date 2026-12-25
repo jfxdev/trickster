@@ -2,12 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createFixtureScraper } from '@trickster/provider-testing';
-import {
-  releaseRef,
-  searchPageSchema,
-  searchQuerySchema,
-  type SearchQueryInput,
-} from '@trickster/sdk';
+import { releaseRef, searchQuerySchema, type SearchQueryInput } from '@trickster/sdk';
 import { createApplication, type PluginPin } from '@trickster/server';
 import { build } from 'esbuild';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -62,26 +57,13 @@ function start({ allow = [pin], enabled = true } = {}) {
 }
 
 describe('an external plugin', () => {
-  it('is loaded from the plugin directory and serves a search', async () => {
+  it('is loaded from the plugin directory and runs, although it carries its own SDK', async () => {
     const application = await start();
-    const entry = application.registry.require('external');
-    const context = application.createContext(entry, {
-      signal: new AbortController().signal,
-      timeoutMs: 1000,
-    });
-    const query = searchQuerySchema.parse({ category: 'movie', title: 'reel' });
-    const page = searchPageSchema.parse(await entry.provider.search(query, context));
-    expect(page.items.map((item) => item.metadata.name)).toEqual(['External Reel']);
-    await application.stop();
-  });
-
-  it('runs through the executor, although it carries its own copy of the SDK', async () => {
-    const application = await start();
-    const { executor } = application;
+    const { calls } = application;
     const external = { id: 'external', version: '1.0.0' };
-    const options = { signal: new AbortController().signal, timeoutMs: 1000 };
+    const { signal } = new AbortController();
     const search = (input: SearchQueryInput) =>
-      executor.search(external, searchQuerySchema.parse(input), options);
+      calls.search(external, searchQuerySchema.parse(input), signal);
 
     expect(await search({ category: 'movie', title: 'reel' })).toMatchObject({
       ok: true,
@@ -91,15 +73,15 @@ describe('an external plugin', () => {
     expect(await search({ category: 'game', title: 'reel' })).toMatchObject({
       error: { code: 'UNSUPPORTED_CAPABILITY' },
     });
-    expect(await executor.resolve(external, releaseRef('other:0'), options)).toMatchObject({
+    expect(await calls.resolve(external, releaseRef('other:0'), signal)).toMatchObject({
       error: { code: 'INVALID_REFERENCE' },
     });
-    expect(await executor.health(external, options)).toMatchObject({
+    expect(await calls.health(external, signal)).toMatchObject({
       value: { status: 'healthy' },
     });
 
     await application.stop();
-    expect(executor.providers()).toMatchObject([{ lifecycle: 'stopped', active: 0 }]);
+    expect(calls.providers()).toMatchObject([{ lifecycle: 'stopped', active: 0 }]);
   });
 
   it('takes part in a search', async () => {

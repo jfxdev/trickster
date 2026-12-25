@@ -1,8 +1,7 @@
 import type { Clock, Logger } from '@trickster/sdk';
 import { PROVIDER_CACHE_SHARE } from './application/cache/settings.js';
-import type { ProviderExecutor } from './application/execution/provider-executor.js';
-import { createCounters, type Counters } from './application/instrumentation.js';
-import { createProviderCalls } from './application/provider-calls.js';
+import type { Instrumentation } from './application/instrumentation.js';
+import type { ProviderCalls } from './application/provider-calls.js';
 import { createProviderHealth, type ProviderHealthService } from './application/provider-health.js';
 import type { ProviderRegistry } from './application/provider-registry.js';
 import { createPageLoader } from './application/search/pages.js';
@@ -15,7 +14,8 @@ import type { Secrets } from './infrastructure/secrets.js';
 import { createTokenSealer } from './infrastructure/token-sealer.js';
 
 export interface SearchRuntimeOptions {
-  readonly executor: ProviderExecutor;
+  readonly calls: ProviderCalls;
+  readonly instrumentation: Instrumentation;
   readonly registry: ProviderRegistry;
   readonly settings: Settings;
   readonly secrets: Secrets;
@@ -26,17 +26,15 @@ export interface SearchRuntimeOptions {
 export interface SearchRuntime {
   readonly search: SearchService;
   readonly health: ProviderHealthService;
-  readonly counters: Counters;
-  /** Accepts no more work. What is running goes on. */
+  /** Accepts no more searches. What is running goes on. */
   refuse(): void;
   /** Gives up the connection to a shared cache. */
   dispose(): void;
 }
 
-/** Wires search, its caches and its cursors around an executor. */
+/** Wires search, its caches and its cursors around the calls to providers. */
 export function createSearchRuntime(options: SearchRuntimeOptions): SearchRuntime {
-  const { executor, registry, settings, secrets, clock, logger } = options;
-  const instrumentation = createCounters();
+  const { calls, instrumentation, registry, settings, secrets, clock, logger } = options;
   const memory = createMemoryStore({
     clock,
     maxBytes: Math.floor(settings.cache.maxBytes * (1 - PROVIDER_CACHE_SHARE)),
@@ -65,9 +63,7 @@ export function createSearchRuntime(options: SearchRuntimeOptions): SearchRuntim
       return [entry.manifest.id, sealer.digest(`config:${config}`)];
     }),
   );
-  const calls = createProviderCalls({ executor, clock, instrumentation, limits: settings.search });
   const shared = {
-    executor,
     calls,
     store,
     sealer,
@@ -90,10 +86,8 @@ export function createSearchRuntime(options: SearchRuntimeOptions): SearchRuntim
   return Object.freeze({
     search,
     health: createProviderHealth({ ...shared, settings: settings.cache }),
-    counters: instrumentation,
     refuse: () => {
       search.close();
-      calls.close();
     },
     dispose: () => redis?.close(),
   });

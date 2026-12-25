@@ -1,8 +1,9 @@
 import type { Clock, Logger, ReleaseRef } from '@trickster/sdk';
 import { AppError } from '../../domain/errors.js';
-import type { ProviderExecutor, ProviderIdentity } from '../execution/provider-executor.js';
+import type { ProviderIdentity } from '../execution/provider-executor.js';
 import type { Instrumentation, SearchOutcome } from '../instrumentation.js';
 import type { TokenSealer } from '../ports.js';
+import type { ProviderCalls } from '../provider-calls.js';
 import { Collector } from './collector.js';
 import { createCursorCodec, type Continuation } from './cursor.js';
 import { matches } from './filters.js';
@@ -16,7 +17,7 @@ import { firstPosition, Source } from './source.js';
 const FINGERPRINT_LENGTH = 11;
 
 export interface SearchServiceOptions extends Pick<PlanningContext, 'priorityOf' | 'scopeOf'> {
-  readonly executor: ProviderExecutor;
+  readonly calls: Pick<ProviderCalls, 'providers'>;
   readonly loader: PageLoader;
   readonly sealer: TokenSealer;
   readonly clock: Clock;
@@ -73,7 +74,7 @@ function outcomeOf(reports: readonly ProviderReport[], partial: boolean): Search
 }
 
 export function createSearchService(options: SearchServiceOptions): SearchService {
-  const { executor, loader, sealer, clock, logger, settings, instrumentation } = options;
+  const { calls, loader, sealer, clock, logger, settings, instrumentation } = options;
   const { priorityOf, scopeOf, releaseId } = options;
   const codec = createCursorCodec({ sealer, clock, ttlSeconds: settings.cursorTtlSeconds });
   const digest = (text: string) => sealer.digest(text).slice(0, FINGERPRINT_LENGTH);
@@ -138,7 +139,7 @@ export function createSearchService(options: SearchServiceOptions): SearchServic
     signal: AbortSignal,
   ): Promise<SearchResponse> {
     const startedAt = clock.now();
-    const registered = executor.providers();
+    const registered = calls.providers();
     const plan = planSearch(request, { registered, priorityOf, scopeOf });
     const { binding, query } = plan;
     const continuation =
