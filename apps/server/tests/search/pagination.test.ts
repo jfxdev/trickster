@@ -242,14 +242,18 @@ describe('bounds', () => {
         ),
       }),
     });
-    const { search } = createHarness({ providers: refs('p', 8).map(uneven) });
-    const first = await search(sized(50));
-    const bytes = Buffer.byteLength(JSON.stringify(first.items));
-    expect(first.items.length).toBeLessThan(50);
-    expect(bytes).toBeGreaterThan(4 * 1024 * 1024);
-    expect(bytes).toBeLessThan(4.2 * 1024 * 1024);
-    const second = await search({ ...sized(50), cursor: first.nextCursor ?? '' });
-    expect(second.items.length).toBeGreaterThan(0);
+    const { all } = createHarness({ providers: refs('p', 8).map(uneven) });
+    const pages = await all(sized(50));
+    const sizes = pages.map(({ items }) => Buffer.byteLength(JSON.stringify(items)));
+    const limit = 4 * 1024 * 1024;
+    expect(Math.max(...sizes)).toBeLessThanOrEqual(limit);
+    // It ends early only because the next release, of about 31 KB, does not fit.
+    expect(pages[0]?.items.length).toBeLessThan(50);
+    expect(sizes[0]).toBeGreaterThan(limit - 32 * 1024);
+    // Each of the 100 releases once, although their alternatives are spread over two pages.
+    const hashes = pages.flatMap(({ items }) => items.map(({ release }) => release.infoHash));
+    expect(hashes).toHaveLength(100);
+    expect(new Set(hashes).size).toBe(100);
   });
 
   it('holds a limited amount of data, and leaves the other providers to the next page', async () => {

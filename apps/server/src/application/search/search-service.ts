@@ -108,7 +108,7 @@ export function createSearchService(options: SearchServiceOptions): SearchServic
       // Not in one step with the line above, which would overwrite what others added meanwhile.
       buffered += bytes;
     };
-    while (collector.size < allowed && collector.bytes < MAX_RESPONSE_BYTES) {
+    while (collector.size < allowed) {
       const source = nextInTurn(sources);
       if (source === undefined) return;
       if (source.empty) {
@@ -120,10 +120,15 @@ export function createSearchService(options: SearchServiceOptions): SearchServic
         await forEachBounded(waiting, settings.concurrency, load);
         continue;
       }
-      const taken = source.take();
+      const next = source.peek();
       const { manifest } = source.participant;
-      if (taken === undefined || !matches(taken.candidate, query, manifest)) continue;
-      if (collector.add(manifest, taken)) source.releases += 1;
+      if (next !== undefined && matches(next.candidate, query, manifest)) {
+        const outcome = collector.add(manifest, next);
+        // What does not fit is the first release of the next response.
+        if (outcome === 'full') return;
+        if (outcome === 'added') source.releases += 1;
+      }
+      source.advance();
     }
   }
 
@@ -139,7 +144,12 @@ export function createSearchService(options: SearchServiceOptions): SearchServic
     const continuation =
       request.cursor === undefined ? undefined : codec.decode(binding, request.cursor);
     const sources = sourcesOf(plan, continuation);
-    const collector = new Collector({ seen: continuation?.seen ?? [], digest, releaseId });
+    const collector = new Collector({
+      maxBytes: MAX_RESPONSE_BYTES,
+      seen: continuation?.seen ?? [],
+      digest,
+      releaseId,
+    });
     const left = settings.maxResults - (continuation?.seen.length ?? 0);
 
     await collect(plan, sources, collector, Math.min(query.pageSize, left), signal);

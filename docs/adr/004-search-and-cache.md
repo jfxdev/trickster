@@ -45,7 +45,7 @@ or circuit breaker: those belong to the network governor (ADR 003).
 
 A page is measured while it is copied, and refused as `INVALID_OUTPUT` above 2 MiB. One search asks for no
 more pages once it holds 32 MiB; those already on their way may exceed that. A response ends early, with a
-cursor, at 4 MiB.
+cursor, before its items would take more than 4 MiB as JSON.
 
 ### Cache
 

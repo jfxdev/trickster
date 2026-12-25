@@ -125,14 +125,15 @@ export async function createApplication(options: ApplicationOptions): Promise<Ap
     });
 
   let ready = true;
-  const app = buildApp({
-    logger: root,
-    apiKey: secrets.apiKey,
-    throttle: createFailureThrottle(clock),
-    isReady: () => ready,
-    ...(options.routes === undefined ? {} : { routes: options.routes }),
-  });
+  let app: ReturnType<typeof buildApp>;
   try {
+    app = buildApp({
+      logger: root,
+      apiKey: secrets.apiKey,
+      throttle: createFailureThrottle(clock),
+      isReady: () => ready,
+      ...(options.routes === undefined ? {} : { routes: options.routes }),
+    });
     await app.ready();
   } catch (error) {
     // Nobody gets an application to stop, so what has been started must end here.

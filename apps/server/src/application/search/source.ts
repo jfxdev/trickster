@@ -123,14 +123,18 @@ export class Source {
     return bytes;
   }
 
-  /** The next release of the current page. */
-  take(): Taken | undefined {
+  /** The next release of the current page. It stays the next one until `advance`. */
+  peek(): Taken | undefined {
     const page = this.#page;
     const candidate = page?.items[this.#at.offset];
     if (page === undefined || candidate === undefined) return undefined;
+    return { candidate, stale: page.stale };
+  }
+
+  /** Moves past the release that `peek` has shown. */
+  advance(): void {
     this.#at = { ...this.#at, offset: this.#at.offset + 1, position: this.#at.position + 1 };
     this.#turn();
-    return { candidate, stale: page.stale };
   }
 
   /** Moves on to the next page once the current one has been used up. */

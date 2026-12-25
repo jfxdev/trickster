@@ -9,7 +9,16 @@ interface Collected {
   readonly alternatives: SourceRelease[];
 }
 
+/** Left out as `duplicate`, or not taken because the response is `full`. */
+type Outcome = 'added' | 'duplicate' | 'full';
+
+/** What JSON puts around an item and around an alternative, commas included. */
+const ITEM_BYTES = ',"alternatives":[],'.length;
+const ALTERNATIVE_BYTES = ','.length;
+
 export interface CollectorOptions {
+  /** Limit for the items as JSON. The first one is always taken, so that every page moves on. */
+  readonly maxBytes: number;
   /** Fingerprints of the releases returned on earlier pages. */
   readonly seen: readonly string[];
   digest(text: string): string;
@@ -32,7 +41,7 @@ export class Collector {
   readonly #options: CollectorOptions;
   readonly #before: ReadonlySet<string>;
   readonly #items = new Map<string, Collected>();
-  #bytes = 0;
+  #bytes = '[]'.length;
   #duplicates = 0;
 
   constructor(options: CollectorOptions) {
@@ -44,11 +53,6 @@ export class Collector {
     return this.#items.size;
   }
 
-  /** Size of the items, alternatives included. */
-  get bytes(): number {
-    return this.#bytes;
-  }
-
   get duplicates(): number {
     return this.#duplicates;
   }
@@ -58,19 +62,18 @@ export class Collector {
     return [...this.#before, ...this.#items.keys()];
   }
 
-  /** Returns whether the release becomes part of the response. */
-  add({ id, version }: ProviderIdentity, { candidate, stale }: Taken): boolean {
+  add({ id, version }: ProviderIdentity, { candidate, stale }: Taken): Outcome {
     const identity = this.#options.digest(identityOf({ id, version }, candidate));
     if (this.#before.has(identity)) {
       this.#duplicates += 1;
-      return false;
+      return 'duplicate';
     }
     const { ref, ...described } = candidate;
     const same = this.#items.get(identity);
     const known = same === undefined ? [] : [same.first, ...same.alternatives];
     if (known.some((other) => other.provider.id === id && other.ref === ref)) {
       this.#duplicates += 1;
-      return false;
+      return 'duplicate';
     }
     const provider = Object.freeze({ id, version });
     const release: Release = Object.freeze({
@@ -79,10 +82,12 @@ export class Collector {
       ...described,
     });
     const found: SourceRelease = Object.freeze({ release, provider, ref, stale });
+    const bytes = jsonSize(found) + (same === undefined ? ITEM_BYTES : ALTERNATIVE_BYTES);
+    if (this.size > 0 && this.#bytes + bytes > this.#options.maxBytes) return 'full';
+    this.#bytes += bytes;
     if (same === undefined) this.#items.set(identity, { first: found, alternatives: [] });
     else same.alternatives.push(found);
-    this.#bytes += jsonSize(found);
-    return true;
+    return 'added';
   }
 
   results(): readonly SearchResult[] {

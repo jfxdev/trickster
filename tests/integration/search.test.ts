@@ -159,18 +159,32 @@ describe('with Redis', () => {
     await redis.stop();
   });
 
-  it('leaves no connection behind when the service cannot start', async () => {
-    const redis = await startFakeRedis();
-    await expect(
-      createApplication({
-        env: { ...ENV, TRICKSTER_REDIS_URL: redis.url },
-        loader: staticProviderLoader([]),
-        logDestination: captureLogs().destination,
-        routes: (_app, _options, done) => {
+  it.each<[string, PropertyDescriptor]>([
+    [
+      'be built',
+      {
+        get: () => {
+          throw new Error('broken routes');
+        },
+      },
+    ],
+    [
+      'get ready',
+      {
+        value: (_app: unknown, _options: unknown, done: (error: Error) => void) => {
           done(new Error('broken routes'));
         },
-      }),
-    ).rejects.toThrow('broken routes');
+      },
+    ],
+  ])('leaves no connection behind when the application cannot %s', async (_step, routes) => {
+    const redis = await startFakeRedis();
+    const options = {
+      env: { ...ENV, TRICKSTER_REDIS_URL: redis.url },
+      loader: staticProviderLoader([]),
+      logDestination: captureLogs().destination,
+    };
+    const starting = createApplication(Object.defineProperty(options, 'routes', routes));
+    await expect(starting).rejects.toThrow('broken routes');
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(redis.connections()).toBe(0);
     await redis.stop();

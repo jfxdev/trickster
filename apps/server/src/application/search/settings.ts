@@ -56,5 +56,5 @@ export const MAX_PAGE_BYTES = 2 * MIB;
  * already on their way, at most `concurrency`, may still exceed it.
  */
 export const MAX_BUFFERED_BYTES = 32 * MIB;
-/** One response. It ends early, with a cursor, once it reaches this size. */
+/** The items of one response, as JSON. It ends early, with a cursor, before it would exceed this. */
 export const MAX_RESPONSE_BYTES = 4 * MIB;
