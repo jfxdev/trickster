@@ -113,7 +113,7 @@ export async function openFilesystemPluginStore({
     }
   }
 
-  async function load(): Promise<Committed> {
+  async function load(isRetry = false): Promise<Committed> {
     let bytes: Buffer;
     try {
       bytes = await readLockfile();
@@ -125,6 +125,8 @@ export async function openFilesystemPluginStore({
       // The first change writes a lockfile before anything else, so these cannot be there first.
       const traces = [...(await list(at(ARTIFACTS))), ...(await list(at(RECOVERY)))];
       if (traces.length === 0) return { state: NO_PLUGINS };
+      // Unless another process has made the first change in the meantime.
+      if (!isRetry) return load(true);
       throw new PluginManagementError(
         'LOCKFILE_MISSING',
         'the lockfile is gone, but there are plugins; restore it from a backup',
@@ -165,14 +167,15 @@ export async function openFilesystemPluginStore({
     }
   }
 
-  async function commit(next: Buffer, { bytes }: Committed, lease: Lease): Promise<void> {
+  /** Makes `next` the committed state, and keeps `copy` to go back to. */
+  async function commit(next: Buffer, copy: Buffer | undefined, lease: Lease): Promise<void> {
     const temporary = temporaryName(lease.generation);
     const confirm = (): void => {
       lease.assertHeld();
     };
-    if (bytes !== undefined) {
+    if (copy !== undefined) {
       const recovery = at(RECOVERY);
-      await replaceFile(join(recovery, LOCKFILE), join(recovery, temporary), bytes, confirm);
+      await replaceFile(join(recovery, LOCKFILE), join(recovery, temporary), copy, confirm);
       await syncDirectory(recovery);
     }
     await replaceFile(at(LOCKFILE), at(temporary), next, confirm);
@@ -237,7 +240,7 @@ export async function openFilesystemPluginStore({
       let committed = await load();
       if (committed.bytes === undefined) {
         const bytes = serializeLockfile(NO_PLUGINS);
-        await commit(bytes, committed, lease);
+        await commit(bytes, undefined, lease);
         committed = { ...committed, bytes };
       }
       for (const path of [ARTIFACTS, STAGING, RECOVERY]) await ensureDirectory(at(path));
@@ -250,7 +253,12 @@ export async function openFilesystemPluginStore({
       // Before anything is stored: what cannot be read back must not be committed.
       const state = parseLockfile(bytes);
       if (next.add !== undefined) await add(next.add, lease);
-      await commit(bytes, committed, lease);
+      // A repair changes nothing that one could want back, and the state before it leads to the
+      // damaged files, which are about to be removed.
+      const isRepair = versionsOf(committed.state).some(
+        ({ id, version }) => id === next.add?.id && version.version === next.add.version.version,
+      );
+      await commit(bytes, isRepair ? bytes : committed.bytes, lease);
 
       try {
         lease.assertHeld();

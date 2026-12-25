@@ -330,6 +330,23 @@ describe('the desired state', () => {
   });
 });
 
+describe('the version to go back to', () => {
+  it('is not one that only has the name of the running one', async () => {
+    const { digests } = pluginPackage({ version: '1.0.0' });
+    const { manager } = await data.open({
+      active: [{ id: 'sample', version: '1.0.0', ...digests }],
+    });
+    // 1.0.0 is running, but what is installed under that name now has never run.
+    await manager.install(v('1.1.0'));
+    await manager.install(installRequest({ version: '1.0.0' }, 'other content'));
+    await manager.install(v('1.2.0'));
+    await expect(manager.selectVersion('sample', '1.2.0')).resolves.toMatchObject({
+      plugins: [{ desiredVersion: '1.2.0', previousVersion: '1.1.0' }],
+    });
+    await expect(manager.removeVersion('sample', '1.0.0')).resolves.toBeDefined();
+  });
+});
+
 describe('removing', () => {
   it('keeps the versions that are in use', async () => {
     const { digests } = pluginPackage({ version: '1.2.0' });

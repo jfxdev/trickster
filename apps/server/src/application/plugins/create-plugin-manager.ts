@@ -54,6 +54,12 @@ export function createPluginManager(options: PluginManagerOptions): PluginManage
   const { store, active, limits, hasher, clock, logger, sdkVersion = SDK_VERSION } = options;
   const running = new Map(active?.map((plugin) => [plugin.id, plugin]));
 
+  /** The installed version whose content this process runs. Its name alone could be reused. */
+  const runningVersion = ({ id, versions }: ManagedPlugin): string | undefined => {
+    const runs = running.get(id);
+    return runs && versions.find((version) => sameContent(version, runs))?.version;
+  };
+
   const describe = (state: PluginState): PluginManagementStatus => {
     const wanted = new Map(activationOf(state).map((plugin) => [plugin.id, plugin]));
     const plugins = state.plugins.map((plugin): ManagedPluginStatus => {
@@ -183,13 +189,13 @@ export function createPluginManager(options: PluginManagerOptions): PluginManage
         await assertUsable(id, findVersion(plugin, version));
         return plugin.desiredVersion === version
           ? undefined
-          : selectVersion(plugin, version, running.get(id)?.version);
+          : selectVersion(plugin, version, runningVersion(plugin));
       }),
 
     removeVersion: (id, version) =>
       change(id, 'plugin version removed', (plugin) => {
         findVersion(plugin, version);
-        const used = [plugin.desiredVersion, plugin.previousVersion, running.get(id)?.version];
+        const used = [plugin.desiredVersion, plugin.previousVersion, runningVersion(plugin)];
         if (used.includes(version)) {
           throw new PluginManagementError('VERSION_IN_USE', 'the version is still in use', id);
         }

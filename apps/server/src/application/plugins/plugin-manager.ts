@@ -68,7 +68,10 @@ export interface PluginManager {
   disable(id: string): Promise<PluginManagementStatus>;
   /** Verifies an installed version and makes it the desired one. Remembers the one before. */
   selectVersion(id: string, version: string): Promise<PluginManagementStatus>;
-  /** Removes a version that is neither desired, previous nor running. */
+  /**
+   * Removes a version that is neither desired, previous nor running in this process. A process that
+   * runs no plugins cannot know what a server runs, and so cannot protect it.
+   */
   removeVersion(id: string, version: string): Promise<PluginManagementStatus>;
   /** Removes a plugin with all its versions. */
   remove(id: string): Promise<PluginManagementStatus>;

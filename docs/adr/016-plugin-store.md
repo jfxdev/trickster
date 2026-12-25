@@ -72,7 +72,8 @@ Every change goes through one function:
 3. Compute the new state from the committed one. Rules and quotas are applied here.
 4. For a new version: write it to `staging`, `fsync`, **read it back and compare the digests**, rename it to
    its place, `fsync` the directory.
-5. Copy the current lockfile to `recovery`.
+5. Copy the current lockfile to `recovery`. After a repair the copy is the new one instead: the one before
+   would lead to the damaged files.
 6. Write the new lockfile to a temporary file and `fsync` it. Check the lock, rename in the same synchronous
    step, `fsync` the directory. **This rename is the commit.**
 7. Remove what is no longer referred to. Release the lock.
@@ -143,11 +144,14 @@ by itself**.
 - **#12, API and CLI.** Every method of `PluginManager` is one operation, and `reason` maps to a status code.
   `inspect` shows what is about to be trusted, `approval` carries the operator's explicit confirmation and,
   if given, the expected digests. The manager does not know who calls: adapters demand the password.
-  `Application.plugins` is absent in manual mode.
+  `Application.plugins` is absent in manual mode. Only the server knows what it runs. A command-line tool
+  that opens the store itself can remove the version that a server is running: the server goes on, but
+  cannot go back to that version. The tool should therefore ask the server while there is one, or warn.
 - **#13, declarative mode.** The lockfile's `mode` says who owns the desired state. A declarative store is
   refused by this version, and a reconciler can recognize a managed one instead of overwriting it.
 - **#14, lifecycle.** `install` never changes what is desired; `selectVersion` does, in one commit, and
-  records `previousVersion`: the running version, which is known to work, or else the one desired before.
+  records `previousVersion`: the running version, compared by content, which is known to work, or else the one
+  desired before.
   Both stay in the store until something else is selected. An upgrade or rollback policy, draining and
   recovery from a failed start build on that.
 - **#19, backup and migration.** A backup is `plugins.lock.json` and `plugins/artifacts`, taken together

@@ -7,10 +7,11 @@ import { acquireLease } from '../../src/infrastructure/plugin-store/lease.js';
 import { captureLogs, ENV } from '../../../../tests/support/env.js';
 import { dataDirectory, installRequest, reasonOf } from '../support/plugin-store.js';
 
-// What another process does right after a file was opened, or right before its times are set.
+// What another process does right after a file was opened or not found, or right before its times are set.
 const other = vi.hoisted(
   (): {
     afterOpen?: ((path: string) => void) | undefined;
+    afterNotFound?: ((path: string) => void) | undefined;
     beforeUtimes?: (() => void) | undefined;
   } => ({}),
 );
@@ -23,6 +24,11 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       other.afterOpen?.(path);
       return handle;
     },
+    realpath: (path: string) =>
+      original.realpath(path).catch((error: unknown) => {
+        other.afterNotFound?.(path);
+        throw error;
+      }),
     utimes: (...args: Parameters<typeof original.utimes>) => {
       other.beforeUtimes?.();
       return original.utimes(...args);
@@ -36,6 +42,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   other.afterOpen = undefined;
+  other.afterNotFound = undefined;
   other.beforeUtimes = undefined;
   data.remove();
 });
@@ -62,6 +69,24 @@ describe('a lockfile that is replaced while it is being opened', () => {
     await manager.install(installRequest());
     replaceOnOpen(Number.POSITIVE_INFINITY);
     await expect(reasonOf(manager.status())).resolves.toBe('LOCKFILE_INVALID');
+  });
+});
+
+describe('a store in which another process makes the first change', () => {
+  it('is not mistaken for one whose lockfile is gone', async () => {
+    const elsewhere = dataDirectory();
+    try {
+      await (await elsewhere.open()).manager.install(installRequest());
+      other.afterNotFound = (path) => {
+        if (path !== data.lockfile) return;
+        other.afterNotFound = undefined;
+        cpSync(elsewhere.root, data.root, { recursive: true });
+      };
+      const { manager } = await data.open();
+      await expect(manager.status()).resolves.toMatchObject({ plugins: [{ id: 'sample' }] });
+    } finally {
+      elsewhere.remove();
+    }
   });
 });
 

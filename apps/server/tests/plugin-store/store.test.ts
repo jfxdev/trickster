@@ -223,6 +223,24 @@ describe('an unusable lockfile', () => {
   });
 });
 
+describe('the copy of the lockfile after a repair', () => {
+  it('leads to the repaired files, not to the damaged ones', async () => {
+    const { manager } = await install();
+    await manager.enable('sample');
+    rmSync(at(VERSION, 'plugin.mjs'));
+    await manager.install(installRequest());
+    writeFileSync(data.lockfile, 'broken');
+    cpSync(at('plugins/recovery/plugins.lock.json'), data.lockfile);
+
+    // What a start does.
+    const { store } = await data.open();
+    await store.recover();
+    const { plugins } = await store.read();
+    expect(plugins).toMatchObject([{ id: 'sample', enabled: true }]);
+    for (const version of plugins[0]?.versions ?? []) await store.verify('sample', version);
+  });
+});
+
 describe('leftovers', () => {
   it('are removed by the next change, whatever they are', async () => {
     const { manager } = await install();

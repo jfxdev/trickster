@@ -89,8 +89,8 @@ cp plugins.lock.json plugins.lock.json.broken   # keep it, to find out what happ
 cp plugins/recovery/plugins.lock.json plugins.lock.json
 ```
 
-Compare the two files first. The copy holds one step only, and after an interrupted change it can be the same as
-the current state. Then it undoes nothing, and you need a backup.
+Compare the two files first. The copy holds one step only, and after a repair or an interrupted change it can be
+the same as the current state. Then it undoes nothing, and you need a backup.
 
 The copy does not bring back files either. Those of a removed plugin or version are deleted at once. If the copy
 mentions them, take them from a backup of `plugins/artifacts`, or install the version again; until then it fails
