@@ -5,7 +5,7 @@ import type { TokenSealer } from '../ports.js';
 /** Raised when the state below changes, so that cursors of an older server are refused. */
 const FORMAT = 3;
 /** Far above what a hundred providers with cursors of the greatest length need. */
-const MAX_CURSOR_LENGTH = 1024 * 1024;
+export const MAX_CURSOR_LENGTH = 1024 * 1024;
 
 /** Where one provider is to continue. */
 export interface SourcePosition {

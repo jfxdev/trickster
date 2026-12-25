@@ -2,6 +2,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { providerIdSchema } from '@trickster/sdk';
 import { parse } from 'yaml';
 import { z } from 'zod';
+import { API_CEILINGS, DEFAULT_API, type ApiSettings } from '../application/admission/settings.js';
 import {
   CACHE_CEILINGS,
   CACHE_MAY_BE_ZERO,
@@ -43,6 +44,26 @@ export type LogLevel = (typeof LOG_LEVELS)[number];
 const hostSchema = z.string().min(1).max(253);
 const portSchema = z.int().min(0).max(65_535);
 const levelSchema = z.enum(LOG_LEVELS);
+
+/**
+ * Where clients reach the service. Links are built from it and never from a request, whose `Host` header
+ * anybody can choose.
+ */
+const publicUrlSchema = z
+  .string()
+  .max(500)
+  .refine((value) => {
+    if (!/^https?:\/\/[\x21-\x7E]+$/i.test(value) || !URL.canParse(value)) return false;
+    const { username, password } = new URL(value);
+    return username === '' && password === '' && !/[?#]/.test(value);
+  }, 'must be an http(s) URL without credentials, query or fragment')
+  .transform((value) => new URL(value).href.replace(/\/+$/, ''));
+
+/** Addresses and networks only. A network that covers everything would trust everybody. */
+const proxySchema = z
+  .union([z.ipv4(), z.ipv6(), z.cidrv4(), z.cidrv6()], 'must be an IP address or a CIDR range')
+  .refine((value) => !value.endsWith('/0'), 'must not cover every address');
+const proxiesSchema = z.array(proxySchema).max(50);
 
 type Limits<K extends string> = Readonly<Record<K, number>>;
 
@@ -104,7 +125,15 @@ const pluginsSchema = z
 
 const fileSchema = z.strictObject({
   version: z.literal(1),
-  server: z.strictObject({ host: hostSchema.optional(), port: portSchema.optional() }).default({}),
+  server: z
+    .strictObject({
+      host: hostSchema.optional(),
+      port: portSchema.optional(),
+      publicUrl: publicUrlSchema.optional(),
+      trustedProxies: proxiesSchema.optional(),
+    })
+    .default({}),
+  api: limitsSchema(API_CEILINGS),
   logging: z.strictObject({ level: levelSchema.optional() }).default({}),
   scraper: limitsSchema(
     LIMIT_CEILINGS,
@@ -128,8 +157,18 @@ const fileSchema = z.strictObject({
     .default({}),
 });
 
+export interface ServerSettings {
+  readonly host: string;
+  readonly port: number;
+  /** Where clients reach the service, without a slash at the end. */
+  readonly publicUrl: string | undefined;
+  /** Reverse proxies whose statement about the address of a client is believed. */
+  readonly trustedProxies: readonly string[];
+}
+
 export interface Settings {
-  readonly server: { readonly host: string; readonly port: number };
+  readonly server: ServerSettings;
+  readonly api: ApiSettings;
   readonly logging: { readonly level: LogLevel };
   readonly scraper: NetworkLimits;
   readonly search: SearchSettings;
@@ -183,11 +222,19 @@ export function loadSettings(env: NodeJS.ProcessEnv): Settings {
   }
   const file = parsed.data;
   const digits = (value: string) => (/^\d+$/.test(value) ? Number(value) : value);
+  const list = (value: string) => value.split(',').map((item) => item.trim());
   return {
     server: {
       host: fromEnvironment(env, 'TRICKSTER_HOST', hostSchema) ?? file.server.host ?? '127.0.0.1',
       port: fromEnvironment(env, 'TRICKSTER_PORT', portSchema, digits) ?? file.server.port ?? 8080,
+      publicUrl:
+        fromEnvironment(env, 'TRICKSTER_PUBLIC_URL', publicUrlSchema) ?? file.server.publicUrl,
+      trustedProxies:
+        fromEnvironment(env, 'TRICKSTER_TRUSTED_PROXIES', proxiesSchema, list) ??
+        file.server.trustedProxies ??
+        [],
     },
+    api: withDefaults(DEFAULT_API, file.api),
     logging: {
       level:
         fromEnvironment(env, 'TRICKSTER_LOG_LEVEL', levelSchema) ?? file.logging.level ?? 'info',

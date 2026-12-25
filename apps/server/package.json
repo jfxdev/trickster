@@ -11,6 +11,8 @@
     }
   },
   "dependencies": {
+    "@fastify/swagger": "9.10.0",
+    "@fastify/swagger-ui": "6.1.5",
     "@ghostery/adblocker": "2.20.3",
     "@redis/client": "6.4.0",
     "@trickster/sdk": "workspace:*",

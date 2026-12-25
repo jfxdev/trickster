@@ -1,0 +1,128 @@
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { Validator } from '@seriousme/openapi-schema-validator';
+import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { API_KEY, PASSWORD } from '../../../../tests/support/env.js';
+import { basic, createApiHarness } from '../support/api.js';
+
+const { start, stop, remove } = createApiHarness();
+afterEach(stop);
+afterAll(remove);
+
+interface Operation {
+  readonly operationId: string;
+  readonly security?: readonly Readonly<Record<string, unknown>>[];
+  readonly responses: Readonly<Record<string, { readonly description: string }>>;
+}
+interface Document {
+  readonly paths: Readonly<Record<string, Readonly<Record<string, Operation>>>>;
+  readonly components: { readonly schemas: Readonly<Record<string, unknown>> };
+}
+
+describe('/openapi.json', () => {
+  it('is valid and describes every public route with its credential', async () => {
+    const { get } = await start();
+    const response = await get('/openapi.json', basic());
+    expect(response.headers['content-type']).toContain('application/json');
+    const document = response.json<Document>();
+    await expect(
+      new Validator().validate(response.json<Record<string, unknown>>()),
+    ).resolves.toMatchObject({
+      valid: true,
+    });
+
+    const described = Object.entries(document.paths).flatMap(([path, methods]) =>
+      Object.entries(methods).map(([method, { security }]) => [
+        `${method.toUpperCase()} ${path}`,
+        (security ?? []).flatMap((entry) => Object.keys(entry)),
+      ]),
+    );
+    expect(Object.fromEntries(described)).toEqual({
+      'GET /healthz': [],
+      'GET /readyz': [],
+      'GET /api/v1/providers': ['ApiKey'],
+      'POST /api/v1/search': ['ApiKey'],
+      'POST /api/v1/releases/{id}/resolve': ['ApiKey'],
+      'GET /torznab/api': ['ApiKey', 'TorznabKey'],
+      'GET /torznab/download': [],
+    });
+  });
+
+  it('describes metadata as an open map, and every response in words', async () => {
+    const { get } = await start();
+    const { components, paths } = (await get('/openapi.json', basic())).json<Document>();
+    expect(components.schemas['Metadata']).toMatchObject({
+      properties: { attributes: { type: 'object', additionalProperties: {} } },
+    });
+    for (const methods of Object.values(paths)) {
+      for (const { responses, operationId } of Object.values(methods)) {
+        expect(operationId).not.toBe('');
+        for (const { description } of Object.values(responses)) {
+          expect(description).not.toMatch(/^(Default Response)?$/);
+        }
+      }
+    }
+  });
+
+  it('contains no credential, address or path of this installation', async () => {
+    const { get } = await start();
+    const { body } = await get('/openapi.json', basic());
+    for (const secret of [API_KEY, PASSWORD, 'trickster.example', '/tmp', 'yaml']) {
+      expect(body).not.toContain(secret);
+    }
+  });
+});
+
+describe('a route that nobody has described', () => {
+  it('stays out of the document', async () => {
+    const { get } = await start({
+      routes: (api, _options, done) => {
+        api.get('/internal', () => ({}));
+        done();
+      },
+    });
+    expect((await get('/api/internal')).statusCode).toBe(200);
+    expect((await get('/openapi.json', basic())).body).not.toContain('internal"');
+  });
+});
+
+describe('/docs', () => {
+  it('serves a page that loads nothing from elsewhere', async () => {
+    const { get } = await start();
+    const page = await get('/docs', basic());
+    expect(page.statusCode).toBe(200);
+    const policy = String(page.headers['content-security-policy']);
+    expect(policy).toContain("default-src 'none'; script-src 'self'");
+    expect(policy).not.toMatch(/https?:|unsafe-eval|script-src[^;]*unsafe-inline/);
+
+    const assets = [...page.body.matchAll(/(?:src|href)="([^"]+)"/g)].map(([, url = '']) => url);
+    expect(assets.length).toBeGreaterThan(4);
+    for (const url of assets) {
+      expect(url).toMatch(/^\/docs\//);
+      expect((await get(url, basic())).statusCode).toBe(200);
+      expect((await get(url, {})).statusCode).toBe(401);
+    }
+  });
+
+  it('neither stores credentials nor asks a validator on the Internet', async () => {
+    const { get } = await start();
+    const { body } = await get('/docs/static/swagger-initializer.js', basic());
+    expect(body).toContain('"persistAuthorization":false');
+    expect(body).toContain('"validatorUrl":null');
+    for (const secret of [API_KEY, PASSWORD, 'preauthorize']) expect(body).not.toContain(secret);
+  });
+
+  it('names the version of Swagger UI whose notices are shipped', () => {
+    const { resolve } = createRequire(new URL('../../src/api/docs.ts', import.meta.url));
+    const contained = JSON.parse(
+      readFileSync(new URL('package.json', `file://${resolve('@fastify/swagger-ui')}`), 'utf8'),
+    ) as { devDependencies: Record<string, string> };
+    const licensing = readFileSync(
+      new URL('../../../../docs/licensing.md', import.meta.url),
+      'utf8',
+    );
+    expect(licensing).toContain(
+      `Swagger UI ${contained.devDependencies['swagger-ui-dist'] ?? 'of no version'} (`,
+    );
+  });
+});

@@ -7,7 +7,7 @@ const PURPOSE = 'release-reference';
 /** Raised when the content below changes, so that references of another server are refused. */
 const FORMAT = 1;
 /** The SDK's limit for the ID of a release. */
-const MAX_LENGTH = 4096;
+export const MAX_REFERENCE_LENGTH = 4096;
 
 /** What a public release ID stands for. */
 export interface ReleaseReference {
@@ -68,7 +68,7 @@ export function createReferenceCodec(options: ReferenceCodecOptions): ReferenceC
       return sealer.seal(`${JSON.stringify(header)}\n${ref}`);
     },
     open: (releaseId) => {
-      if (releaseId.length > MAX_LENGTH) return 'INVALID_REFERENCE';
+      if (releaseId.length > MAX_REFERENCE_LENGTH) return 'INVALID_REFERENCE';
       const [, header, ref] = /^(\{.*\})\n(.+)$/.exec(sealer.open(releaseId) ?? '') ?? [];
       if (header === undefined || ref === undefined) return 'INVALID_REFERENCE';
       // Only this service can have written it, but another version of it may have.
