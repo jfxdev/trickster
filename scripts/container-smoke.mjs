@@ -159,6 +159,7 @@ function isConfined() {
     'providers',
   ]);
   assert.equal(providers.stdout, '', 'the image contains a provider');
+  assert.match(inside(['cat', '/licenses/licensing.md']).stdout, /The EasyList authors/);
   const setuid = inside(['find', '/usr', '-perm', '/6000', '-type', 'f']).stdout;
   assert.equal(setuid, '', 'the image contains setuid programs');
 }
@@ -200,6 +201,7 @@ function stops() {
   assert.equal(state.OOMKilled, false);
 
   const { output } = compose(['logs', '--no-color']);
+  assert.doesNotMatch(output, /filter lists are not downloaded/);
   for (const secret of [password, apiKey]) {
     assert.equal(output.includes(secret), false, 'a secret reached the log');
   }

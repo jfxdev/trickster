@@ -27,15 +27,14 @@ browser refuses to start under the default profile.
 
 **Reproducible.** Pinned inputs, a pinned BuildKit, and timestamps set to those of the commit.
 
-**Filter lists are not in the image.** Their license could not be read at its source. The operator
-downloads them into a volume; digests are checked both times. This replaces the advice in ADR 006 to
-fetch them while building the image. See [licensing.md](../licensing.md).
+**Filter lists.** The pinned EasyList and EasyPrivacy are in the image, which their license allows with
+the notice in [licensing.md](../licensing.md). Digests are checked during the build and at every start.
 
 **Publishing fails closed.** One gate checks the acceptance issue, a reviewed environment and a
 recorded list of blockers. Tested artifacts are published as they are, not rebuilt.
 
 **Architectures.** Only amd64 is supported. arm64 is built and smoke-tested natively by CI, in a job
-that may fail. Supporting it means making that job mandatory, publishing both and changing this ADR.
+that may fail; it passed when this was written. Supporting it means making that job mandatory, publishing both and changing this ADR.
 
 ## Alternatives
 
@@ -47,6 +46,8 @@ that may fail. Supporting it means making that job mandatory, publishing both an
   pulls in, is the largest package in the image, but removing it would break package dependencies.
 - **Playwright's published seccomp profile.** Allows every kind of namespace and `setns`, and is based
   on an older default.
+- **Let the operator download the filter lists.** Avoids the license notice, but most would run without
+  them, and a volume of old lists would stop the service after an upgrade that changes the digests.
 - **`SYS_ADMIN` or `--no-sandbox`.** Common advice, and gives up what protects the host.
 
 ## Consequences
