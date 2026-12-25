@@ -95,6 +95,18 @@ Release `manifest.json` and `plugin.mjs` with their digests, and never replace r
 sha256sum manifest.json plugin.mjs
 ```
 
+For [managed installation](plugin-management.md#where-plugins-come-from), also release both files in a `.tgz` archive,
+side by side, at the top or in one directory. Other files are ignored; links and special files are refused.
+
+```sh
+npm pack --ignore-scripts                             # with "files": ["manifest.json", "plugin.mjs"]
+tar -czf plugin-1.0.0.tgz manifest.json plugin.mjs    # or attach this to a GitHub release
+sha256sum *.tgz                                       # publish this as well, not only next to the file
+```
+
+At most 16 MiB, 64 MiB unpacked and 1000 entries. `package.json` is not read: nothing in it is installed or run, so the
+bundle must be self-contained.
+
 ## Compatibility
 
 `sdk` in the manifest is the range you have tested, with an upper bound. While the SDK is `0.x`, each

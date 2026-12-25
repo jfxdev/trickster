@@ -1,6 +1,6 @@
 # ADR 006: network security and threat model
 
-Status: accepted (issue #3); egress proxy amended by issue #24
+Status: accepted (issue #3); egress proxy amended by issue #24, plugin sources by issue #11
 
 ## Threats
 
@@ -78,6 +78,9 @@ Because other hosts are refused anyway, it matters for ads served by a declared 
 written for this repository is always active. EasyList and EasyPrivacy are pinned by commit and
 SHA-256 in `filters.lock.json` and downloaded with `pnpm filters:fetch`; they carry their own
 licenses, so they are not committed. A downloaded list that does not match its digest stops startup.
+
+**Plugin sources** (ADR 019) are reached through the same dialer, TLS and HTTP code. Their hosts are constants in the
+code instead of a manifest, and only downloads are redirected.
 
 ## Container prerequisites (for #8)
 

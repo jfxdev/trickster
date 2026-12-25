@@ -12,8 +12,8 @@ There are two ways to say which plugins run. They exclude each other.
 Manual mode is described in [External providers](external-providers.md#install-a-plugin). This page is about
 managed mode.
 
-> **Status.** The store and its operations exist, but nothing exposes them to an operator yet. That needs
-> issues #11 (npm, GitHub and local packages) and #12 (API and command line). Until then use manual mode.
+> **Status.** Plugins can be stored, and fetched from npm, GitHub or an upload, but nothing exposes this to an
+> operator yet. That needs issue #12 (administrative API). Until then use manual mode.
 
 **A plugin runs inside the server process and is not sandboxed.** Installing one is a decision to trust it.
 Anyone who can write to the data directory can make the server run code of their choice.
@@ -71,6 +71,51 @@ status says `restartRequired`.
 
 Versions are immutable: other content under an installed version is refused. Installing the same content
 again repairs damaged files.
+
+## Where plugins come from
+
+You choose one exact package. There is no catalog, no search and no automatic update.
+
+| Source   | You name                                     | Vouched for by                                        |
+| -------- | -------------------------------------------- | ----------------------------------------------------- |
+| npm      | Package and exact version                    | The SHA-512 digest in the public registry             |
+| GitHub   | Repository, tag and file of a public release | The SHA-256 digest that GitHub shows, if there is one |
+| Uploaded | A `.tgz` file that you send                  | Nobody but you                                        |
+
+1. **Preview.** Trickster downloads the archive, checks its digest, and shows the manifest, the hosts the plugin
+   wants to reach, all digests, and whether it is installed already. It keeps nothing and runs nothing.
+2. **Compare the digest** with the one its author published, somewhere other than the source itself if possible.
+   If `published` and `expected` are both `absent`, only this comparison protects you.
+3. **Approve** the archive by its digest. It is fetched and checked again, and only installed if it is the same.
+4. Enable the plugin and restart, as above.
+
+You can skip the preview if you have the digest from the author: hexadecimal SHA-256, or `sha512-…` as npm shows it.
+[External providers](external-providers.md#build) describes what the archive has to contain.
+
+The server needs HTTPS access to `registry.npmjs.org`, or to `api.github.com`,
+`release-assets.githubusercontent.com` and `objects.githubusercontent.com`. It connects directly, not through a proxy,
+and without credentials, so private packages and repositories have to be uploaded. Installed plugins need none of this.
+
+### When a plugin cannot be fetched
+
+These have the code `PLUGIN_ACQUISITION_FAILED`. The store has not been changed.
+
+| Reason                                  | What to do                                                                                                                                                                                                          |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SELECTION_INVALID`                     | Name one exact version, tag or file, and no URL                                                                                                                                                                     |
+| `NOT_APPROVED`                          | Confirm the installation with the digest of the archive                                                                                                                                                             |
+| `DIGEST_MISMATCH`                       | **Do not install it.** The archive is not the published or approved one. Ask the author                                                                                                                             |
+| `INTEGRITY_MISSING`                     | npm has no SHA-512 digest of this version, which is probably very old. Ask for a new release                                                                                                                        |
+| `NOT_FOUND`                             | Check the names. The source may be private, or have been renamed                                                                                                                                                    |
+| `ARCHIVE_INVALID`, `ARCHIVE_UNSAFE`     | The archive is damaged, or contains links or unsafe names. Ask the author                                                                                                                                           |
+| `LAYOUT_INVALID`                        | It is not a Trickster plugin, or was not packed as described                                                                                                                                                        |
+| `TOO_LARGE`                             | The archive exceeds 16 MiB, 64 MiB unpacked or 1000 entries, or the plugin [its own limits](external-providers.md#install-a-plugin). If npm or GitHub describes it with more than 2 MiB, upload the archive instead |
+| `RATE_LIMITED`                          | Wait. GitHub allows 60 requests per hour and address                                                                                                                                                                |
+| `SOURCE_REFUSED`                        | The source denied access or asked for a challenge. GitHub also does this at its rate limit, so waiting may help. Otherwise get the archive in a way you are authorized to, and upload it                            |
+| `SOURCE_UNAVAILABLE`, `TIMEOUT`, `BUSY` | Try again. Downloads take at most two minutes, two at a time                                                                                                                                                        |
+| `SOURCE_INVALID`                        | The source answered unexpectedly. Try again later, or upload the archive                                                                                                                                            |
+| `DESTINATION_REFUSED`                   | The source led to a host other than those above, or a name to an address that is not public. Check the DNS server; if the file is kept elsewhere, upload it                                                         |
+| `CANCELLED`                             | The request was ended, or the server is stopping                                                                                                                                                                    |
 
 ## Errors
 
