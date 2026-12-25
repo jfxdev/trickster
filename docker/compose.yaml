@@ -19,7 +19,6 @@ services:
       - data:/data
       # Only plugins on the allowlist are read. See docs/external-providers.md.
       - ./plugins:/plugins:ro
-      - filters:/app/apps/server/assets/filters/vendor:ro
     read_only: true
     tmpfs:
       # Browser profiles and shared memory. What is stored here counts as memory.
@@ -39,20 +38,5 @@ services:
       driver: json-file
       options: { max-size: 10m, max-file: '3' }
 
-  # One-off: `docker compose run --rm filters` downloads the pinned EasyList and EasyPrivacy.
-  filters:
-    image: ${TRICKSTER_IMAGE:-trickster:local}
-    profiles: [setup]
-    command: [/app/scripts/fetch-filters.mjs]
-    healthcheck: { disable: true }
-    volumes:
-      - filters:/app/apps/server/assets/filters/vendor
-    read_only: true
-    cap_drop: [ALL]
-    security_opt: [no-new-privileges:true]
-    mem_limit: 256m
-    pids_limit: 64
-
 volumes:
   data:
-  filters:

@@ -11,7 +11,6 @@ You need Docker with BuildKit and Compose v2.
 ```sh
 cp docker/env.example docker/.env && chmod 600 docker/.env   # then fill in both secrets
 docker compose -f docker/compose.yaml build
-docker compose -f docker/compose.yaml run --rm filters        # optional: full ad and tracker lists
 docker compose -f docker/compose.yaml up -d --wait
 curl http://127.0.0.1:8080/healthz
 ```
@@ -31,12 +30,11 @@ Secrets are read from environment variables, which anyone who may use Docker on 
 one, change `docker/.env` and run `up -d` again. A missing, short or placeholder secret stops the
 container with exit code 1 and names the variable, never its value.
 
-| Path                                      | Mount                 | Purpose                                                     |
-| ----------------------------------------- | --------------------- | ----------------------------------------------------------- |
-| `/data`                                   | volume                | For the plugin manager (issue #10). Nothing is stored yet   |
-| `/plugins`                                | bind mount, read-only | [Plugins](external-providers.md), readable by user 10001    |
-| `/app/apps/server/assets/filters/vendor/` | volume, read-only     | EasyList and EasyPrivacy, see [licensing.md](licensing.md)  |
-| `/tmp`                                    | tmpfs                 | Browser profiles and shared memory. Counts towards `memory` |
+| Path       | Mount                 | Purpose                                                     |
+| ---------- | --------------------- | ----------------------------------------------------------- |
+| `/data`    | volume                | For the plugin manager (issue #10). Nothing is stored yet   |
+| `/plugins` | bind mount, read-only | [Plugins](external-providers.md), readable by user 10001    |
+| `/tmp`     | tmpfs                 | Browser profiles and shared memory. Counts towards `memory` |
 
 The service runs as user and group 10001. A directory you mount at `/data` must be writable for it.
 
@@ -64,16 +62,17 @@ Measured on amd64 with 4 CPUs, the limits of `compose.yaml`, Chromium 153, and t
 elements open at once. They describe that machine and are not guarantees; low-power hardware is
 measured in issue #9.
 
-|                                          | Measured     | Limit in `compose.yaml` |
-| ---------------------------------------- | ------------ | ----------------------- |
-| Image, compressed / unpacked             | 297 / 795 MB |                         |
-| Start until `/healthz` answers           | 0.8 to 1.1 s |                         |
-| Server, no browser, built-in filter list | 162 MiB RSS  |                         |
-| Server, no browser, full filter lists    | 310 MiB RSS  |                         |
-| Container with browser and two pages     | 424 MiB      | 2 GiB                   |
-| Processes and threads then               | 90           | 512                     |
-| Stop, idle                               | 0.3 s        | 15 s                    |
-| CPU                                      | not measured | 2                       |
+|                                      | Measured     | Limit in `compose.yaml` |
+| ------------------------------------ | ------------ | ----------------------- |
+| Image, compressed / unpacked         | 299 / 799 MB |                         |
+| Start until `/healthz` answers       | 1.8 s        |                         |
+| Server without browser               | 265 MiB RSS  |                         |
+| Container with browser and two pages | 529 MiB      | 2 GiB                   |
+| Processes and threads then           | 88           | 512                     |
+| Stop, idle                           | 0.3 s        | 15 s                    |
+| CPU                                  | not measured | 2                       |
+
+Reading the full filter lists accounts for about 100 MiB and 0.7 s of this.
 
 - **Memory:** 2 GiB is the budget for the default limits of two browser contexts and 5 MiB responses.
   Real pages can need far more than the test pages. Swap is off, so that a runaway page is killed instead

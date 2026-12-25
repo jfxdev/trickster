@@ -58,20 +58,12 @@ COPY docker/install-browser.mjs /tmp/
 RUN node /tmp/install-browser.mjs \
       /app/apps/server/node_modules/playwright-core /tmp/chromium.zip /opt/browsers "$CHROMIUM_VERSION"
 
-# Off unless whoever builds the image has checked that they may pass the lists on. See
-# docs/licensing.md. The digests in filters.lock.json are verified here and again at startup.
+# EasyList and EasyPrivacy, under the terms in docs/licensing.md. The digests in filters.lock.json are
+# verified here and again at startup.
 FROM toolchain AS filters
-ARG BUNDLE_FILTER_LISTS=false
 COPY scripts/fetch-filters.mjs scripts/
 COPY apps/server/assets/filters apps/server/assets/filters
-RUN mkdir -p apps/server/assets/filters/vendor \
-  # A volume mounted here takes over this owner, so that `fetch-filters.mjs` can fill it.
-  && chown 10001:10001 apps/server/assets/filters/vendor \
-  && case "$BUNDLE_FILTER_LISTS" in \
-       true) node scripts/fetch-filters.mjs ;; \
-       false) ;; \
-       *) echo "BUNDLE_FILTER_LISTS must be true or false" >&2; exit 1 ;; \
-     esac
+RUN node scripts/fetch-filters.mjs
 
 FROM ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09 AS runtime
 # Move this forward to take security updates.
@@ -114,7 +106,6 @@ COPY --from=dependencies /app/apps/server apps/server
 COPY --from=build /app/packages/sdk/dist packages/sdk/dist
 COPY --from=build /app/apps/server/dist apps/server/dist
 COPY --from=filters /app/apps/server/assets/filters apps/server/assets/filters
-COPY scripts/fetch-filters.mjs scripts/
 COPY docker/healthcheck.mjs docker/
 
 # The environment overrides a mounted configuration file, so address and port are set here only.
