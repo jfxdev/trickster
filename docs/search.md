@@ -54,14 +54,15 @@ truncated pagination.
   resolution service:
 
 ```ts
-// The application has parsed the artifact itself, and its hash does not contradict `release.infoHash`.
-identities.record({ id, version }, ref, { infoHash, basis: 'torrent' }); // or 'magnet'
+// The application has computed the hash itself, and it does not contradict `release.infoHash`.
+identities.record({ id, version }, ref, { infoHash, basis: 'torrent' });
 // NOT_FOUND, a mismatch, or an artifact that did not pass validation.
 identities.forget({ id, version }, ref);
 ```
 
-- `infoHash` must come from the application's own parser: computed from the `info` dictionary, or read from the
-  resolved magnet link. **Never pass on `artifact.infoHash` or `release.infoHash`,** which are declarations.
+- `infoHash` must be computed by the application from the original bytes of the `info` dictionary. **Never pass on
+  `artifact.infoHash`, `release.infoHash` or the hash in a magnet link,** which are declarations. A release that
+  resolves to a magnet link stays `declared`.
 - Do not record a late result, one of a cancelled call, or one whose hash differs from a declared one.
 - Later searches then merge equal releases by themselves. Search needs no change.
 
