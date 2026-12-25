@@ -200,3 +200,6 @@ Depends on #10, #11, #14. Explicit managed vs declarative mode; exact versions a
 
 ### #undefined Implement plugin lifecycle upgrades and rollback
 Depends on #10, #11. Stage install while running, activate on restart, report restart_required; disable new operations and drain existing work; no hot unload. Atomic desired/active state, retain previous verified version, rollback on operator request, startup failure recovery documented. Never claim same-process isolation.
+
+## Final MVP scope freeze
+Approved issues #15 ranking and optional metadata port (no external integrations), #16 ProviderExecutor in-process only, #17 password-only diagnostics, #18 external developer CLI and synthetic template, #19 safe mode, backup, migrations and upgrade preflight. Follow detailed issue acceptance and dependencies. Scope frozen at #1–#19; further features require explicit approval and ADR where applicable. Deferred: SSE, external metadata integrations, process/container isolation, hot reload, marketplace, UI, distributed runtime. Start #2. #9 final acceptance depends on #10–#19; final release only after #9 passes. Preserve 80% coverage gates, trusted plugin caveat and external-only real providers. TRICKSTER_SAFE_MODE=true starts core/admin without importing plugins.
