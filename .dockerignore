@@ -1,0 +1,20 @@
+# Only what the build needs. Everything else, such as `.env` files, never reaches the builder.
+*
+!.npmrc
+!LICENSE
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.base.json
+!apps
+!docker/healthcheck.mjs
+!docker/install-browser.mjs
+!docs/licensing.md
+!packages
+!providers/mock/package.json
+!scripts/fetch-filters.mjs
+**/node_modules
+**/dist
+**/tests
+**/.env*
+apps/server/assets/filters/vendor

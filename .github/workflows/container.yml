@@ -1,0 +1,97 @@
+name: Container
+
+# Builds, runs and scans the image. Publishes nothing: release.yml calls this and does that.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '23 4 * * 1'
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: container-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  TRIVY: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+
+# Explicit, because only then does a failure inside a pipe count.
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  image:
+    name: Image (${{ matrix.architecture }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    # arm64 is only evaluated. It is not published or supported until ADR 012 says so.
+    continue-on-error: ${{ matrix.architecture != 'amd64' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { architecture: amd64, runner: ubuntu-24.04 }
+          - { architecture: arm64, runner: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+
+      - name: Build
+        run: |
+          # A made-up secret where people keep real ones. It must reach neither image nor log.
+          canary="canary-$(openssl rand -hex 16)"
+          echo "TRICKSTER_PASSWORD=$canary" | tee .env apps/server/.env docker/.env > /dev/null
+          echo "SMOKE_FORBIDDEN=$canary" >> "$GITHUB_ENV"
+          mkdir -p out
+          scripts/container-build.sh out/image.tar 2>&1 | tee build.log
+          if grep -q "$canary" build.log; then echo '::error::A secret is in the build log'; exit 1; fi
+          rm .env apps/server/.env docker/.env
+          scripts/container-digest.sh out/image.tar | tee out/digest.txt
+
+      - name: Load
+        run: skopeo copy oci-archive:out/image.tar docker-daemon:trickster:ci
+
+      - name: Smoke test
+        run: node scripts/container-smoke.mjs trickster:ci out/smoke.json
+
+      - name: Summary
+        run: |
+          {
+            echo "### Image (${{ matrix.architecture }})"
+            echo "Archive: $(du -m out/image.tar | cut -f1) MB, digest \`$(cat out/digest.txt)\`"
+            echo '```json'
+            cat out/smoke.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Finds known problems in Ubuntu and npm packages, and secrets. It cannot see Chromium, which
+      # scripts/check-browser.mjs covers.
+      - name: Scan
+        run: |
+          docker save trickster:ci -o scan.tar
+          docker run --rm -v "$PWD/scan.tar:/image.tar:ro" "$TRIVY" image --input /image.tar \
+            --scanners vuln,secret --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
+            --no-progress --skip-version-check
+
+      - name: Build again and compare
+        if: github.event_name == 'schedule'
+        run: |
+          scripts/container-build.sh again.tar --no-cache
+          test "$(scripts/container-digest.sh again.tar)" = "$(cat out/digest.txt)"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-${{ matrix.architecture }}
+          path: out
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
