@@ -1,0 +1,133 @@
+# External providers
+
+A provider connects Trickster to exactly one source. Real providers are separate projects with their
+own license and maintainers; this repository contains only synthetic examples.
+
+**A plugin runs inside the server process and is not sandboxed.** It can read the server's memory,
+environment and secrets, and can bypass the SDK. Verification proves that a plugin is the one you
+chose, not that it is safe. Only use sources you are authorized to access.
+
+## Write one
+
+Depend on `@trickster/sdk` and your own code only. `@trickster/provider-testing` is a development
+dependency. Neither package is published yet: run `pnpm pack` in `packages/sdk` and
+`packages/provider-testing` and depend on the resulting files.
+
+[`tests/external-consumer`](../tests/external-consumer) is a complete, minimal example that CI builds
+outside the workspace. [`providers/mock`](../providers/mock) shows pagination, parsing and fixtures.
+
+```text
+manifest.json     plain data, shipped next to the bundle
+plugin.ts         default export: defineProvider({ manifest, search, resolve, health })
+fixtures/ tests/  recorded or invented responses, conformance scenarios
+README.md         scope, authorization, hosts, limits, fixture origin and license
+```
+
+Import the manifest, so that the file and the code cannot disagree. The server compares the two and
+refuses a plugin whose manifests differ.
+
+```ts
+import { defineProvider, providerManifestSchema } from '@trickster/sdk';
+import manifest from './manifest.json' with { type: 'json' };
+
+export default defineProvider({
+  manifest: providerManifestSchema.parse(manifest),
+  // search, resolve, health
+});
+```
+
+The [SDK reference](../packages/sdk/README.md) describes the manifest, data and errors.
+
+- Call `assertActive(context)` first, and reach the source only through `context.scraper`.
+- Return one bounded page per call. Do not retry, cache, schedule or start background work.
+- Keep unknown values `null`. Report rate limits, refusals and challenges; never work around them.
+- Reject references and cursors you did not issue.
+- Report changed markup as `PARSE_FAILED`, so that it is not mistaken for a network failure.
+- Do no work at import time. A module that takes longer than 10 seconds to load stops the server.
+
+## Test
+
+Run the [conformance checks](../packages/provider-testing/README.md) against fixtures for a normal,
+an empty, a malformed and a changed response. They need no network. Keep a test against the real
+source optional and out of CI. Remove personal data, cookies and tokens from recorded fixtures.
+
+## Build
+
+The artifact is one ES module with every dependency, including the SDK, inside it:
+
+```sh
+esbuild plugin.ts --bundle --platform=node --format=esm --outfile=plugin.mjs --metafile=meta.json
+```
+
+The module is loaded from memory. Relative, package and remote imports fail, `import.meta.url` is not
+a file, and there are no neighboring files to read. In `meta.json`, the `imports` of the output must
+be empty or start with `node:`.
+
+Release `manifest.json` and `plugin.mjs` with their digests, and never replace released files:
+
+```sh
+sha256sum manifest.json plugin.mjs
+```
+
+## Compatibility
+
+`sdk` in the manifest is the range you have tested, with an upper bound. While the SDK is `0.x`, each
+minor version may break providers, so use `^0.2.0` rather than a wider range. The server refuses an
+incompatible plugin before running it. See [ADR 008](adr/008-compatibility.md).
+
+## Install a plugin
+
+1. Put both files in their own directory:
+
+   ```text
+   /plugins/external/manifest.json    at most 128 KiB
+   /plugins/external/plugin.mjs       at most 10 MiB
+   ```
+
+2. Allow it by digest, and enable it. Compare the digests with those the author published.
+
+   ```yaml
+   version: 1
+   plugins:
+     directory: /plugins # or TRICKSTER_PLUGIN_DIR; absolute
+     allow:
+       - id: external
+         path: external # relative to the directory; defaults to the ID
+         manifestSha256: <sha256 of manifest.json>
+         artifactSha256: <sha256 of plugin.mjs>
+   providers:
+     external: { enabled: true, config: {} }
+   ```
+
+3. Restart. Plugins are only loaded at startup.
+
+Mount the directory read-only; the server never writes to it. Symbolic links below it are refused.
+Plugins that are not listed are ignored.
+
+To update, install the new version, change the digests and restart. To keep the old one for a
+rollback, give each version its own `path`, such as `external/1.1.0`. To stop using a plugin, set
+`enabled: false`; to remove it, delete both entries.
+
+## When startup fails
+
+A listed plugin that cannot be verified stops the server, even if it is disabled, and no plugin runs.
+
+| Code                 | Cause                                                                   |
+| -------------------- | ----------------------------------------------------------------------- |
+| `DIRECTORY_INVALID`  | The plugin directory is unset, relative or unreadable                   |
+| `DUPLICATE_ID`       | The ID is allowed more than once                                        |
+| `UNSAFE_PATH`        | `path` is not a plain relative path, or a symbolic link is involved     |
+| `NOT_FOUND`          | A file is missing                                                       |
+| `UNREADABLE`         | A file cannot be read or is not a regular file                          |
+| `TOO_LARGE`          | A file exceeds its limit                                                |
+| `DIGEST_MISMATCH`    | A file is not the one you allowed. Find out why before changing the pin |
+| `MANIFEST_MALFORMED` | `manifest.json` is not a JSON object                                    |
+| `ID_MISMATCH`        | The manifest declares another ID                                        |
+
+These are reported as `PLUGINS_INVALID`. `PROVIDERS_INVALID` means that the files are genuine but the
+manifest, SDK range, configuration or the module itself is not acceptable.
+
+## Deprecate
+
+Set `deprecation` in the manifest and release a new version. The server still loads it and logs a
+warning. Announce a removal date and, if there is one, the replacement.

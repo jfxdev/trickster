@@ -5,8 +5,8 @@ distribution sources. It returns normalized release descriptions and validated a
 references; it never transfers payloads.
 
 > **Status:** early development. The provider contract, registry, conformance toolkit, a secured
-> HTTP skeleton and the shared scraper exist (issues #2 and #3). There is no search or resolution
-> API, Docker image or plugin loading from disk yet. See epic #1.
+> HTTP skeleton, the shared scraper and plugin loading from a local directory exist. There is no
+> search or resolution API or Docker image yet. See epic #1.
 
 Trickster ships no real source integrations. Providers are independently maintained plugins, and
 you are responsible for being authorized to use the sources they access. **Plugins run inside the
@@ -47,6 +47,7 @@ Put TLS in front of the service. Rotate a secret by changing it and restarting.
 | `TRICKSTER_PORT`        | `8080`      |                                                                |
 | `TRICKSTER_LOG_LEVEL`   | `info`      | `fatal`, `error`, `warn`, `info`, `debug`, `silent`            |
 | `TRICKSTER_CONFIG_FILE` | none        | Optional YAML file                                             |
+| `TRICKSTER_PLUGIN_DIR`  | none        | Absolute path of the plugin directory; may be read-only        |
 
 Environment variables override the file. Unknown keys are rejected.
 
@@ -54,11 +55,19 @@ Environment variables override the file. Unknown keys are rejected.
 version: 1
 server: { host: 127.0.0.1, port: 8080 }
 logging: { level: info }
+plugins:
+  directory: /plugins # or TRICKSTER_PLUGIN_DIR
+  allow: # only plugins listed here are read
+    - id: example-id
+      manifestSha256: <sha256 of manifest.json>
+      artifactSha256: <sha256 of plugin.mjs>
 providers:
   example-id:
     enabled: true # providers are disabled unless enabled
     config: {} # validated against the provider's schema
 ```
+
+See [External providers](docs/external-providers.md#install-a-plugin) for installing a plugin.
 
 ## Scraper
 
@@ -83,6 +92,9 @@ Ten wrong API keys from one address within a minute block that address for the r
 Behind a reverse proxy all clients share one address, so this blocks everyone.
 
 ## Write a provider
+
+Real providers live outside this repository. [External providers](docs/external-providers.md)
+explains how to build, test and package one.
 
 Use [`providers/mock`](providers/mock) as the template, and read the
 [SDK reference](packages/sdk/README.md) and [testing toolkit](packages/provider-testing/README.md).
