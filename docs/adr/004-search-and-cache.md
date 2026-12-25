@@ -69,9 +69,10 @@ heuristic: a mistake in one direction costs a request, but a secret in an unusua
 
 Redis is a second level behind the local cache, used only if `TRICKSTER_REDIS_URL` is set. It keeps pages over
 a restart. Each value is validated again when it is read. If it is out of reach when an answer is withdrawn,
-the local cache hides the copy it still has, though not over a restart. A command may take 250 ms. During an
-outage commands are skipped at once, the local cache goes on, one line is logged, and the connection is
-retried in the background.
+the local cache hides the copy it still has. That is best effort: a restart, or a local cache so full that it
+drops the mark, can bring the copy back until it expires, after 15 minutes at the latest by default.
+Remembering more would need unbounded memory. A command may take 250 ms. During an outage commands are skipped
+at once, the local cache goes on, one line is logged, and the connection is retried in the background.
 
 **Redis does not make several replicas safe.** Rate limits, cooldowns, single-flight and concurrency
 remain local to a process. Run one replica.
