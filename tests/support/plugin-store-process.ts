@@ -1,7 +1,9 @@
 // A process of its own that works on a plugin store, for tests/integration/plugin-store.test.ts.
-// Usage: node <bundle> <data directory> <plugin ID> [version]. Reports every change that has been made.
-// Stops while it is storing the given version, reports `ready` and waits to be killed.
+// Usage: node <bundle> <data directory> <plugin ID> [version | hold]. Waits until it owns the store, installs five
+// versions and reports each. Stops while it is storing the given version, reports `ready` and waits for a signal.
+// With `hold` it tries only once, starts a program that outlives it, reports that one's process ID and waits.
 // Imports the modules themselves, because the server's entry point leads to all of its libraries.
+import { spawn } from 'node:child_process';
 import { writeSync } from 'node:fs';
 import { createPluginManager } from '../../apps/server/src/application/plugins/create-plugin-manager.js';
 import type { PluginStore } from '../../apps/server/src/application/plugins/plugin-store.js';
@@ -15,7 +17,22 @@ import { sampleManifestInput } from './sample-provider.js';
 const [, , directory = '', id = '', stopAt] = process.argv;
 const silent = () => undefined;
 const logger = { debug: silent, info: silent, warn: silent, error: silent };
-const store = await openFilesystemPluginStore({ directory, clock: systemClock, logger });
+const open = async (): Promise<PluginStore> => {
+  try {
+    return await openFilesystemPluginStore({ directory, logger });
+  } catch (error) {
+    if (!(error instanceof PluginManagementError) || error.reason !== 'STORE_BUSY') throw error;
+    if (stopAt === 'hold') process.exit(3);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    return open();
+  }
+};
+const store = await open();
+if (stopAt === 'hold') {
+  const child = spawn('sleep', ['60'], { detached: true, stdio: 'ignore' });
+  process.stdout.write(`${String(child.pid)}\n`);
+  await new Promise(() => setTimeout(() => undefined, 60_000));
+}
 /** Hands over an artifact that is never read. By then the manifest has been written. */
 const stopping: PluginStore = {
   ...store,
@@ -28,8 +45,9 @@ const stopping: PluginStore = {
         manifest,
         get artifact(): Uint8Array {
           writeSync(1, 'ready\n');
-          Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 30_000);
-          throw new Error('was not killed');
+          // A stopped process needs a moment to stop, and one that goes on must not wait for long.
+          Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000);
+          return next.add?.files.artifact ?? new Uint8Array();
         },
       };
       return { ...next, add: { ...next.add, files } };
@@ -37,28 +55,23 @@ const stopping: PluginStore = {
 };
 const manager = createPluginManager({
   store: stopping,
-  active: undefined,
+  active: [],
   limits: DEFAULT_PLUGIN_STORE,
   hasher: contentHasher,
   clock: systemClock,
   logger,
 });
 
-for (let patch = 0; patch < 5;) {
+for (let patch = 0; patch < 5; patch += 1) {
   const version = `1.0.${String(patch)}`;
-  try {
-    await manager.install({
-      files: {
-        manifest: Buffer.from(JSON.stringify({ ...sampleManifestInput, id, version })),
-        artifact: Buffer.from(`throw new Error('must not run'); // ${'x'.repeat(1_000_000)}`),
-      },
-      source: { type: 'local' },
-      approval: { trusted: true },
-    });
-    process.stdout.write(`${version}\n`);
-    patch += 1;
-  } catch (error) {
-    if (!(error instanceof PluginManagementError) || error.reason !== 'STORE_BUSY') throw error;
-    await new Promise((resolve) => setTimeout(resolve, 5));
-  }
+  await manager.install({
+    files: {
+      manifest: Buffer.from(JSON.stringify({ ...sampleManifestInput, id, version })),
+      artifact: Buffer.from(`throw new Error('must not run'); // ${'x'.repeat(1_000_000)}`),
+    },
+    source: { type: 'local' },
+    approval: { trusted: true },
+  });
+  process.stdout.write(`${version}\n`);
 }
+await manager.close();

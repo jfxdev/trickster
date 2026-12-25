@@ -10,14 +10,12 @@ import {
   rmSync,
   statSync,
   symlinkSync,
-  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
-import { createFakeClock, createFakeLogger } from '@trickster/provider-testing';
+import { createFakeLogger } from '@trickster/provider-testing';
 import { openFilesystemPluginStore } from '@trickster/server';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { acquireLease, LEASE_MS } from '../../src/infrastructure/plugin-store/lease.js';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { dataDirectory, installRequest, pluginPackage, reasonOf } from '../support/plugin-store.js';
 
 let data: ReturnType<typeof dataDirectory>;
@@ -25,7 +23,6 @@ beforeEach(() => {
   data = dataDirectory();
 });
 afterEach(() => {
-  vi.useRealTimers();
   data.remove();
 });
 
@@ -52,7 +49,6 @@ describe('the data directory', () => {
   ])('must not be %s', async (_name, directory) => {
     const pending = openFilesystemPluginStore({
       directory: directory(),
-      clock: data.clock,
       logger: createFakeLogger(),
     });
     await expect(pending).rejects.toMatchObject({ reason: 'STORE_UNAVAILABLE' });
@@ -68,7 +64,7 @@ describe('the data directory', () => {
   it('is readable for the owner only', async () => {
     await install();
     const mode = (path: string) => (statSync(at(path)).mode & 0o777).toString(8);
-    for (const path of ['plugins', 'plugins/artifacts', 'plugins/lock', VERSION]) {
+    for (const path of ['plugins', 'plugins/artifacts', 'plugins/recovery', VERSION]) {
       expect(mode(path), path).toBe('700');
     }
     expect(mode('plugins.lock.json')).toBe('600');
@@ -84,19 +80,19 @@ describe('the data directory', () => {
   // Root may write everywhere.
   it.skipIf(process.getuid?.() === 0)('may be read-only as long as nothing changes', async () => {
     const { manager } = await install();
-    chmodSync(at('plugins/lock'), 0o500);
+    chmodSync(at('plugins/recovery'), 0o500);
     await expect(manager.status()).resolves.toMatchObject({ plugins: [{ id: 'sample' }] });
     const pending = manager.enable('sample');
     await expect(pending).rejects.toMatchObject({ reason: 'STORE_UNAVAILABLE' });
     await expect(pending).rejects.toThrow('EACCES');
     await expect(pending).rejects.not.toThrow(data.base);
-    chmodSync(at('plugins/lock'), 0o700);
+    chmodSync(at('plugins/recovery'), 0o700);
     await expect(manager.enable('sample')).resolves.toMatchObject({ plugins: [{ enabled: true }] });
   });
 });
 
 describe('links', () => {
-  it.each(['plugins', 'plugins/artifacts', 'plugins/lock', 'plugins/staging', 'plugins/recovery'])(
+  it.each(['plugins', 'plugins/artifacts', 'plugins/staging', 'plugins/recovery'])(
     'are not followed in place of %s',
     async (path) => {
       const { manager } = await install();
@@ -107,11 +103,7 @@ describe('links', () => {
       await expect(reasonOf(manager.install(installRequest({ version: '1.1.0' })))).resolves.toBe(
         'STORE_UNAVAILABLE',
       );
-      // The lock may have been taken; nothing else has changed.
-      const isLock = (name: unknown) => /^(lock\/)?\d+$/.test(String(name));
-      expect(readdirSync(outside, { recursive: true }).filter((name) => !isLock(name))).toEqual(
-        before.filter((name) => !isLock(name)),
-      );
+      expect(readdirSync(outside, { recursive: true })).toEqual(before);
     },
   );
 
@@ -258,33 +250,77 @@ describe('leftovers', () => {
   });
 });
 
-describe('what a later change has created', () => {
-  it('is not removed by an earlier one', async () => {
-    const { store } = await install();
-    const later = [
-      '.plugins.lock.json.9.tmp',
-      'plugins/recovery/.plugins.lock.json.9.tmp',
-      'plugins/staging/9/plugin.mjs',
-      `plugins/artifacts/other/1.0.0/9-${digests.artifactSha256}/plugin.mjs`,
-    ];
-    for (const path of later) {
-      mkdirSync(at(path, '..'), { recursive: true });
-      writeFileSync(at(path), 'x');
-    }
+describe('the files of running plugins', () => {
+  /** A server that runs what is enabled. */
+  const running = async () => {
+    const first = await install();
+    await first.manager.enable('sample');
+    const active = [{ id: 'sample', version: '1.0.0', ...digests }];
+    const server = await data.open({ active });
+    const { allow } = server.store.activate(await server.store.read());
+    expect(allow).toMatchObject([{ id: 'sample', path: VERSION }]);
+    return server;
+  };
+  const isStored = () => existsSync(at(VERSION, 'plugin.mjs'));
+
+  it('stay until the next start when the plugin is removed', async () => {
+    const { manager, store } = await running();
+    await expect(manager.remove('sample')).resolves.toMatchObject({ plugins: [] });
+    // Neither a later change nor a cleanup takes them.
+    await manager.install(installRequest({ id: 'other' }));
     await store.recover();
-    expect(data.files()).toEqual(expect.arrayContaining(later));
+    expect(isStored()).toBe(true);
+    // The same version again gets a place of its own.
+    const { plugins } = await manager.install(installRequest());
+    expect(plugins.find(({ id }) => id === 'sample')?.versions[0]?.generation).toBeGreaterThan(1);
+    expect(isStored()).toBe(true);
+
+    const next = await data.open();
+    await next.store.recover();
+    expect(isStored()).toBe(false);
+    for (const plugin of (await next.store.read()).plugins) {
+      for (const version of plugin.versions) await next.store.verify(plugin.id, version);
+    }
+  });
+
+  it('stay while a repair replaces them', async () => {
+    const { manager } = await running();
+    rmSync(at(VERSION, 'manifest.json'));
+    await manager.install(installRequest());
+    expect(isStored()).toBe(true);
+    expect(readdirSync(at('plugins/artifacts/sample/1.0.0'))).toHaveLength(2);
+  });
+
+  it('cannot be removed as a version, even if another one is desired', async () => {
+    const { manager } = await running();
+    for (const version of ['1.1.0', '1.2.0']) {
+      await manager.install(installRequest({ version }));
+      await manager.selectVersion('sample', version);
+    }
+    const before = data.files();
+    await expect(reasonOf(manager.removeVersion('sample', '1.0.0'))).resolves.toBe(
+      'VERSION_IN_USE',
+    );
+    expect(data.files()).toEqual(before);
   });
 });
 
-describe('a store that was restored without its lock', () => {
-  it('goes on with numbers that no installed version has', async () => {
+describe('numbers of changes', () => {
+  it('go on after a restart, so that no path is used twice', async () => {
+    await install();
+    for (const version of ['1.1.0', '1.2.0']) {
+      await (await data.open()).manager.install(installRequest({ version }));
+    }
+    const { plugins } = await (await data.open()).manager.status();
+    expect(plugins[0]?.versions.map(({ generation }) => generation)).toEqual([1, 2, 3]);
+  });
+
+  it('do not need what earlier versions used as a lock, which is removed', async () => {
     const { manager } = await install();
-    await manager.install(installRequest({ version: '1.1.0' }));
-    rmSync(at('plugins/lock'), { recursive: true });
-    const { plugins } = await manager.install(installRequest({ version: '1.2.0' }));
-    const numbers = plugins[0]?.versions.map(({ generation }) => generation) ?? [];
-    expect(new Set(numbers).size).toBe(3);
-    expect(Math.max(...numbers)).toBe(numbers.at(-1));
+    mkdirSync(at('plugins/lock'));
+    writeFileSync(at('plugins/lock/41'), '');
+    await manager.enable('sample');
+    expect(existsSync(at('plugins/lock'))).toBe(false);
   });
 });
 
@@ -307,21 +343,6 @@ describe('concurrent changes', () => {
     await expect(manager.enable('sample')).resolves.toBeDefined();
   });
 
-  it('of two processes: one is refused, and nothing is lost', async () => {
-    const [one, two] = [await data.open(), await data.open()];
-    const results = await Promise.allSettled([
-      one.manager.install(installRequest({ id: 'one' })),
-      two.manager.install(installRequest({ id: 'two' })),
-    ]);
-    const made = ['one', 'two'].filter((_, index) => results[index]?.status === 'fulfilled');
-    expect(made.length).toBeGreaterThan(0);
-    for (const result of results) {
-      if (result.status === 'rejected')
-        expect(result.reason).toMatchObject({ reason: 'STORE_BUSY' });
-    }
-    expect((await one.manager.status()).plugins.map(({ id }) => id)).toEqual(made);
-  });
-
   it('are refused once the store is closed, which waits for the last one', async () => {
     const { manager } = await data.open();
     const pending = manager.install(installRequest());
@@ -330,21 +351,26 @@ describe('concurrent changes', () => {
     await expect(pending).resolves.toMatchObject({ plugins: [{ id: 'sample' }] });
     await expect(reasonOf(manager.enable('sample'))).resolves.toBe('STORE_BUSY');
     await expect(manager.status()).resolves.toMatchObject({ plugins: [{ id: 'sample' }] });
+    // Twice does no harm, not even to the next owner.
+    const next = await data.open();
+    await manager.close();
+    await expect(next.manager.enable('sample')).resolves.toBeDefined();
   });
 
-  it('stop at a holder that was considered dead', async () => {
-    const { store } = await install();
-    const before = readFileSync(data.lockfile);
-    // Its clock stands still, as that of a suspended process does.
-    const suspended = await data.open({ clock: createFakeClock(data.clock.now()) });
-    const pending = suspended.store.update(async () => {
-      data.clock.advance(LEASE_MS);
-      await store.recover();
-      return { state: { plugins: [] } };
+  it('stop when the data directory has been replaced, and write nothing', async () => {
+    const { manager, store } = await install();
+    const moved = join(data.base, 'moved');
+    const pending = store.update((state) => {
+      renameSync(data.root, moved);
+      cpSync(moved, data.root, { recursive: true });
+      return { state: { plugins: state.plugins.map((plugin) => ({ ...plugin, enabled: true })) } };
     });
     await expect(reasonOf(pending)).resolves.toBe('LOCK_LOST');
-    expect(readFileSync(data.lockfile)).toEqual(before);
-    expect(existsSync(at(VERSION, 'plugin.mjs'))).toBe(true);
+    const files = data.files();
+    await expect(reasonOf(manager.remove('sample'))).resolves.toBe('LOCK_LOST');
+    expect(data.files()).toEqual(files);
+    expect(data.state()).toMatchObject({ plugins: [{ id: 'sample', enabled: false }] });
+    await expect(manager.status()).resolves.toMatchObject({ plugins: [{ enabled: false }] });
   });
 
   it('report a defect as what it is', async () => {
@@ -354,109 +380,5 @@ describe('concurrent changes', () => {
     };
     await expect(store.update(defect)).rejects.toBeInstanceOf(TypeError);
     await expect(store.recover()).resolves.toBeUndefined();
-  });
-});
-
-describe('the lock', () => {
-  const directory = () => at('lock');
-  beforeEach(() => {
-    mkdirSync(directory());
-  });
-  const acquire = () => acquireLease(directory(), data.clock);
-
-  it('has one holder at a time', async () => {
-    const lease = await acquire();
-    await expect(reasonOf(acquire())).resolves.toBe('STORE_BUSY');
-    lease.assertHeld();
-    await lease.release();
-    const next = await acquire();
-    expect(() => {
-      lease.assertHeld();
-    }).toThrow('LOCK_LOST');
-    next.assertHeld();
-    // Only the latest file is left.
-    expect(readdirSync(directory())).toEqual(['2']);
-    await next.release();
-  });
-
-  it('goes to exactly one of many who want it at once', async () => {
-    for (let round = 0; round < 20; round += 1) {
-      const results = await Promise.allSettled(Array.from({ length: 6 }, acquire));
-      const held = results.flatMap((result) =>
-        result.status === 'fulfilled' ? [result.value] : [],
-      );
-      expect(held.length).toBeLessThanOrEqual(1);
-      for (const lease of held) {
-        lease.assertHeld();
-        await lease.release();
-      }
-      // If all of them got in each other's way, a dead one's file may be left.
-      data.clock.advance(LEASE_MS);
-    }
-  });
-
-  it.each([
-    [
-      'a dead holder',
-      () => {
-        data.clock.advance(LEASE_MS);
-      },
-    ],
-    [
-      'a clock that was set back',
-      () => {
-        data.clock.advance(-3_600_000);
-      },
-    ],
-  ])('is freed after %s', async (_name, pass) => {
-    const dead = await acquire();
-    data.clock.advance(LEASE_MS - 1);
-    await expect(reasonOf(acquire())).resolves.toBe('STORE_BUSY');
-    data.clock.advance(1 - LEASE_MS);
-    pass();
-    const next = await acquire();
-    next.assertHeld();
-    expect(() => {
-      dead.assertHeld();
-    }).toThrow('LOCK_LOST');
-    // Too late, and harmless.
-    await dead.release();
-    next.assertHeld();
-    await next.release();
-  });
-
-  it('is not trusted by its holder for as long as others respect it', async () => {
-    const lease = await acquire();
-    data.clock.advance(LEASE_MS - 1000);
-    expect(() => {
-      lease.assertHeld();
-    }).toThrow('LOCK_LOST');
-    await lease.release();
-  });
-
-  it('is renewed while it is held', async () => {
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
-    const lease = await acquire();
-    for (let second = 0; second < 30; second += 3) {
-      data.clock.advance(3000);
-      vi.advanceTimersByTime(3000);
-      await vi.waitFor(() => {
-        expect(statSync(at('lock/1')).mtimeMs).toBe(data.clock.now());
-        lease.assertHeld();
-      });
-    }
-    await expect(reasonOf(acquire())).resolves.toBe('STORE_BUSY');
-    await lease.release();
-  });
-
-  it('ignores other files', async () => {
-    for (const name of ['0', '007', 'x', '99999999999999999999']) {
-      writeFileSync(at('lock', name), '');
-    }
-    writeFileSync(at('lock/41'), '');
-    utimesSync(at('lock/41'), 0, 0);
-    const lease = await acquire();
-    expect(existsSync(at('lock/42'))).toBe(true);
-    await lease.release();
   });
 });

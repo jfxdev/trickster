@@ -38,6 +38,11 @@ container with exit code 1 and names the variable, never its value.
 
 The service runs as user and group 10001. A directory you mount at `/data` must be writable for it.
 
+In managed mode one container owns `/data` for as long as it runs. A second one with the same volume ends with
+`STORE_BUSY`, so stop the old container before you start its successor. The volume must be on a local file system of a
+Linux machine; NFS, SMB, FUSE and directories of macOS or Windows are refused with `STORE_UNSUPPORTED`
+([details](plugin-management.md#turn-it-on)).
+
 ## Sandbox
 
 Pages are hostile input, so Chromium always runs in its own sandbox, and there is no setting to turn

@@ -18,11 +18,10 @@ import {
   type PluginState,
 } from '../../domain/managed-plugin.js';
 
-import { MAX_GENERATION } from './lease.js';
-
 export const LOCKFILE_SCHEMA_VERSION = 1;
 /** Who decides about the desired state. Other ways of managing plugins must not take over silently. */
 const MODE = 'managed';
+const MAX_GENERATION = 999_999_999_999_999;
 export const MAX_LOCKFILE_BYTES = 4 * 1024 * 1024;
 
 const digestSchema = z.string().regex(/^[0-9a-f]{64}$/);

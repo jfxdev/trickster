@@ -22,9 +22,12 @@ export interface PluginChange {
   };
 }
 
-/** Persistence of managed plugins. Runs no plugin code. Rejects with `PluginManagementError`. */
+/**
+ * Persistence of managed plugins, for the one process that owns it. Everybody else has to ask that process. Runs no
+ * plugin code. Rejects with `PluginManagementError`.
+ */
 export interface PluginStore {
-  /** The committed state. Needs no lock and writes nothing. */
+  /** The committed state. Writes nothing. */
   read(): Promise<PluginState>;
   /**
    * Makes one change, alone and completely or not at all. `change` gets the committed state and
@@ -44,8 +47,11 @@ export interface PluginStore {
   verify(id: string, version: InstalledVersion): Promise<void>;
   /** Removes what interrupted changes left behind. */
   recover(): Promise<void>;
-  /** Where the loader finds the plugins that are to run. It verifies them again. */
-  source(state: PluginState): PluginSource;
-  /** Refuses further changes and waits for the current one. */
+  /**
+   * Where the loader finds the plugins that are to run. It verifies them again. No change removes their files any
+   * more, not even that of the plugin itself, until the store is opened the next time.
+   */
+  activate(state: PluginState): PluginSource;
+  /** Refuses further changes, waits for the current one and lets another process own the store. */
   close(): Promise<void>;
 }

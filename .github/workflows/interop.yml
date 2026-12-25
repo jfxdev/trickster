@@ -4,7 +4,7 @@ name: Interoperability
 on:
   pull_request:
     paths:
-      - apps/server/src/api/**
+      - apps/server/src/**
       - packages/sdk/src/**
       - tests/interop/**
       - scripts/interop.mjs

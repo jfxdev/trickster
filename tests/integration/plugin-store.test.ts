@@ -1,10 +1,9 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { appendFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { createFakeClock } from '@trickster/provider-testing';
 import { createApplication, type Application } from '@trickster/server';
 import { build } from 'esbuild';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -199,18 +198,44 @@ describe('managed plugins', () => {
     await expect(createApplication({ env })).rejects.toMatchObject({ reason: 'STORE_UNAVAILABLE' });
   });
 
-  it('start although another process is changing the store', async () => {
-    const { store } = await data.open({ clock: createFakeClock(Date.now()) });
-    const { application } = await new Promise<{ application: Application }>((resolve, reject) => {
-      store
-        .update(async () => {
-          resolve({ application: await start() });
-          return undefined;
-        })
-        .catch(reject);
+  it('belong to one server: a second one does not start, and the first one goes on', async () => {
+    const first = await start();
+    await managerOf(first).install(request('1.0.0'));
+    await expect(start()).rejects.toMatchObject({ reason: 'STORE_BUSY' });
+    await expect(managerOf(first).enable('sample')).resolves.toBeDefined();
+    const second = await restart();
+    expect(versions(second)).toEqual([['sample', '1.0.0', true]]);
+  });
+
+  it('keep what runs until the next start, even if it is removed', async () => {
+    const first = await start();
+    await managerOf(first).install(request('1.0.0', {}, 'removed'));
+    await managerOf(first).enable('sample');
+    const second = await restart();
+    const files = () => data.files().filter((path) => path.endsWith('plugin.mjs'));
+    const before = files();
+    await expect(managerOf(second).remove('sample')).resolves.toMatchObject({
+      plugins: [],
+      removed: [{ id: 'sample' }],
+      restartRequired: true,
     });
-    expect(versions(application)).toEqual([]);
-    expect(logs.text()).toContain('could not be cleaned up');
+    expect(files()).toEqual(before);
+    expect(versions(second)).toEqual([['sample', '1.0.0', true]]);
+    expect(versions(await restart())).toEqual([]);
+    expect(files()).toEqual([]);
+  });
+
+  it('let the next server have the store when one could not start', async () => {
+    const first = await start();
+    await managerOf(first).install(request('1.0.0', {}, 'broken'));
+    await managerOf(first).enable('sample');
+    const providers = { sample: { config: { unknown: true } } };
+    await expect(restart({ providers })).rejects.toMatchObject({ code: 'PROVIDERS_INVALID' });
+    const content = readFileSync(data.lockfile);
+    writeFileSync(data.lockfile, 'broken');
+    await expect(start()).rejects.toMatchObject({ reason: 'LOCKFILE_INVALID' });
+    writeFileSync(data.lockfile, content);
+    expect(versions(await start())).toEqual([['sample', '1.0.0', true]]);
   });
 
   it('cannot be changed once the server stops', async () => {
@@ -255,7 +280,7 @@ describe('manual plugins', () => {
   });
 });
 
-describe('processes that share a store', () => {
+describe('processes that want the same store', () => {
   let script: string;
   beforeAll(async () => {
     const source = (path: string) => fileURLToPath(new URL(path, import.meta.url));
@@ -281,7 +306,7 @@ describe('processes that share a store', () => {
     return { child, lines: createInterface({ input: child.stdout }), exit: once(child, 'exit') };
   };
 
-  it('lose no change', async () => {
+  it('get it one after the other, and lose no change', async () => {
     const all = ['one', 'two', 'three'].map((id) => launch(id));
     for (const { exit } of all) await expect(exit).resolves.toEqual([0, null]);
     const { manager } = await data.open();
@@ -306,13 +331,67 @@ describe('processes that share a store', () => {
       expect(reported).toHaveLength(round + 1);
       expect(readdirSync(join(data.root, 'plugins/staging'))).toHaveLength(1);
 
-      const { store } = await data.open({ clock: createFakeClock(Date.now() + 15_000) });
+      // At once: the kernel has freed the lock.
+      const { store } = await data.open();
       await store.recover();
       const { plugins } = await store.read();
       const plugin = plugins.find(({ id }) => id === `p${String(round)}`);
       expect(plugin?.versions.map(({ version }) => version).sort()).toEqual(reported);
       for (const version of plugin?.versions ?? []) await store.verify(plugin?.id ?? '', version);
       expect(readdirSync(join(data.root, 'plugins/staging'))).toEqual([]);
+      await store.close();
+    }
+  });
+
+  it('cannot take it from one that is suspended, however old its change is', async () => {
+    const { child, lines, exit } = launch('slow', '1.0.0');
+    const reported: string[] = [];
+    let stopped: Promise<void> | undefined;
+    for await (const line of lines) {
+      if (line !== 'ready') {
+        reported.push(line);
+        continue;
+      }
+      child.kill('SIGSTOP');
+      stopped = (async () => {
+        // Long after the time that the process itself wanted to wait.
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        const files = data.files();
+        await expect(data.open()).rejects.toMatchObject({ reason: 'STORE_BUSY' });
+        expect(data.files()).toEqual(files);
+        expect(reported).toEqual([]);
+        child.kill('SIGCONT');
+      })();
+    }
+    await stopped;
+    await expect(exit).resolves.toEqual([0, null]);
+    const { store } = await data.open();
+    const { plugins } = await store.read();
+    expect(plugins[0]?.versions).toHaveLength(5);
+    for (const version of plugins[0]?.versions ?? []) await store.verify('slow', version);
+  });
+
+  it('start at once: one of them wins, and its end frees the store although its child lives', async () => {
+    const all = Array.from({ length: 4 }, () => launch('none', 'hold'));
+    const outcomes = await Promise.all(
+      all.map(async ({ child, lines, exit }) => {
+        const [first] = (await Promise.race([once(lines, 'line'), exit])) as [string | number];
+        return { child, exit, first };
+      }),
+    );
+    const winners = outcomes.filter(({ first }) => typeof first === 'string');
+    expect(winners).toHaveLength(1);
+    expect(outcomes.filter(({ first }) => first === 3)).toHaveLength(3);
+    const [winner] = winners;
+    const grandchild = Number(winner?.first);
+    try {
+      await expect(data.open()).rejects.toMatchObject({ reason: 'STORE_BUSY' });
+      winner?.child.kill('SIGKILL');
+      await winner?.exit;
+      expect(process.kill(grandchild, 0)).toBe(true);
+      await expect(data.open()).resolves.toBeDefined();
+    } finally {
+      process.kill(grandchild);
     }
   });
 });

@@ -31,11 +31,8 @@ import {
 
 export interface PluginManagerOptions {
   readonly store: PluginStore;
-  /**
-   * What is running. `undefined` in a process that does not know, because a server of its own may be
-   * using the store. An empty list says that nothing runs, so be sure of it.
-   */
-  readonly active: readonly ActivePlugin[] | undefined;
+  /** What this process runs. Nobody else can run something from the store, because it has one owner. */
+  readonly active: readonly ActivePlugin[];
   readonly limits: PluginStoreLimits;
   readonly hasher: ContentHasher;
   readonly clock: Clock;
@@ -55,7 +52,7 @@ function checkApproval({ approval }: InstallRequest, actual: PluginDigests, id: 
 
 export function createPluginManager(options: PluginManagerOptions): PluginManager {
   const { store, active, limits, hasher, clock, logger, sdkVersion = SDK_VERSION } = options;
-  const running = new Map(active?.map((plugin) => [plugin.id, plugin]));
+  const running = new Map(active.map((plugin) => [plugin.id, plugin]));
 
   /** The installed version whose content this process runs. Its name alone could be reused. */
   const runningVersion = ({ id, versions }: ManagedPlugin): string | undefined => {
@@ -76,8 +73,8 @@ export function createPluginManager(options: PluginManagerOptions): PluginManage
           ...version,
           compatible: isSdkCompatible(version.sdk, sdkVersion),
         })),
-        active: active === undefined ? undefined : (runs ?? null),
-        pendingActivation: active === undefined ? undefined : !settled,
+        active: runs ?? null,
+        pendingActivation: !settled,
       });
     });
     const removed = [...running.values()].filter(
@@ -87,9 +84,7 @@ export function createPluginManager(options: PluginManagerOptions): PluginManage
       plugins,
       removed,
       restartRequired:
-        active === undefined
-          ? undefined
-          : removed.length > 0 || plugins.some(({ pendingActivation }) => pendingActivation),
+        removed.length > 0 || plugins.some(({ pendingActivation }) => pendingActivation),
     });
   };
 
@@ -201,14 +196,6 @@ export function createPluginManager(options: PluginManagerOptions): PluginManage
         const used = [plugin.desiredVersion, plugin.previousVersion, runningVersion(plugin)];
         if (used.includes(version)) {
           throw new PluginManagementError('VERSION_IN_USE', 'the version is still in use', id);
-        }
-        // It might be the only one that is known to work.
-        if (active === undefined) {
-          throw new PluginManagementError(
-            'VERSION_IN_USE',
-            'a server may be running the version, which this process cannot tell',
-            id,
-          );
         }
         return { ...plugin, versions: plugin.versions.filter((v) => v.version !== version) };
       }),

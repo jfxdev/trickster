@@ -13,16 +13,11 @@ import type { PluginManager } from './application/plugins/plugin-manager.js';
 import { createProviderCalls, type ProviderCalls } from './application/provider-calls.js';
 import type { ContextDependencies } from './application/provider-context.js';
 import type { ProviderHealthService } from './application/provider-health.js';
-import {
-  registerProviders,
-  type ProviderRegistration,
-  type ProviderRegistry,
-} from './application/provider-registry.js';
+import { registerProviders, type ProviderRegistry } from './application/provider-registry.js';
 import type { ArtifactResolutionService } from './application/resolution/resolution-service.js';
 import type { SearchService } from './application/search/search-service.js';
 import { createMemoryStore } from './infrastructure/cache/memory-store.js';
 import { AppError } from './domain/errors.js';
-import { PluginError } from './domain/plugin.js';
 import { ajvConfigValidator } from './infrastructure/config-validator.js';
 import { loadSettings, type Settings } from './infrastructure/config.js';
 import { createInProcessExecutor } from './infrastructure/execution/in-process-executor.js';
@@ -82,30 +77,13 @@ export interface Application {
   stop(): Promise<void>;
 }
 
-/** Loads the plugins, again if another process has changed them before they were verified. */
-async function loadPlugins(
-  settings: Settings,
-  options: ApplicationOptions,
-  clock: Clock,
-  root: ReturnType<typeof createRootLogger>,
-  attempts = 3,
-): Promise<{ startup: PluginStartup; registration: ProviderRegistration }> {
-  const logger = createScopedLogger(root);
-  const startup = await preparePlugins({ settings, clock, logger });
-  try {
-    const registration = await registerProviders({
-      loader: options.loader ?? directoryProviderLoader(startup.source),
-      settings: startup.providers,
-      validator: ajvConfigValidator,
-      logger,
-    });
-    return { startup, registration };
-  } catch (error) {
-    // A `PluginError` means that no plugin has run yet.
-    const again = error instanceof PluginError && attempts > 1 && (await startup.isOutdated());
-    if (!again) throw error;
-    return loadPlugins(settings, options, clock, root, attempts - 1);
-  }
+/** What has to be there before anything can be put together. */
+interface Foundation {
+  readonly secrets: ReturnType<typeof loadSecrets>;
+  readonly configured: Settings;
+  readonly clock: Clock;
+  readonly root: ReturnType<typeof createRootLogger>;
+  readonly startup: PluginStartup;
 }
 
 export async function createApplication(options: ApplicationOptions): Promise<Application> {
@@ -117,7 +95,28 @@ export async function createApplication(options: ApplicationOptions): Promise<Ap
   if (options.loader !== undefined && configured.pluginStore.mode === 'managed') {
     throw new AppError('CONFIG_INVALID', 'The plugin store cannot be combined with a loader');
   }
-  const { startup, registration } = await loadPlugins(configured, options, clock, root);
+  const logger = createScopedLogger(root);
+  const startup = await preparePlugins({ settings: configured, clock, logger });
+  try {
+    return await assemble(options, { secrets, configured, clock, root, startup });
+  } catch (error) {
+    // Nobody gets an application to stop, and the next attempt needs the store.
+    await startup.close();
+    throw error;
+  }
+}
+
+async function assemble(
+  options: ApplicationOptions,
+  { secrets, configured, clock, root, startup }: Foundation,
+): Promise<Application> {
+  const { env } = options;
+  const registration = await registerProviders({
+    loader: options.loader ?? directoryProviderLoader(startup.source),
+    settings: startup.providers,
+    validator: ajvConfigValidator,
+    logger: createScopedLogger(root),
+  });
   const settings: Settings = { ...configured, providers: startup.providers };
   const { registry } = registration;
   const plugins = startup.manage();
@@ -231,8 +230,10 @@ export async function createApplication(options: ApplicationOptions): Promise<Ap
         .close(DRAIN_GRACE_MS)
         .then(() => network?.close(Math.max(0, DRAIN_GRACE_MS - (performance.now() - started))));
       // All finish even if one fails, so nothing is still running when this settles.
-      const results = await Promise.allSettled([app.close(), drained, plugins?.close()]);
+      const results = await Promise.allSettled([app.close(), drained]);
       searching.dispose();
+      // Last, because then the next server may own the store and remove what this one has run.
+      results.push(...(await Promise.allSettled([plugins?.close()])));
       for (const result of results) {
         if (result.status === 'rejected') throw result.reason;
       }

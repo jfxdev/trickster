@@ -103,9 +103,11 @@ export interface ActivePlugin extends PluginDigests {
 export type PluginManagementReason =
   /** The data directory or something in it cannot be used. */
   | 'STORE_UNAVAILABLE'
-  /** Another change is being made, by this or another process. */
+  /** It cannot be made sure that only one process uses the data directory. */
+  | 'STORE_UNSUPPORTED'
+  /** Another server uses the data directory, or this one has too many changes waiting or is stopping. */
   | 'STORE_BUSY'
-  /** This process was considered dead and another one took over. Nothing was committed. */
+  /** The data directory was replaced by another one while it was in use. Nothing was committed. */
   | 'LOCK_LOST'
   | 'LOCKFILE_INVALID'
   /** Written by a newer version, or for another way of managing plugins. */
