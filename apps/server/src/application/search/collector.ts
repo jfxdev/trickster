@@ -1,4 +1,4 @@
-import type { Release, ReleaseCandidate, ReleaseRef } from '@trickster/sdk';
+import type { Release, ReleaseCandidate } from '@trickster/sdk';
 import type { ProviderIdentity } from '../execution/provider-executor.js';
 import type { VerifiedIdentities, VerifiedIdentity } from '../identity/verified-identities.js';
 import { jsonSize } from './normalize.js';
@@ -24,7 +24,7 @@ export interface CollectorOptions {
   readonly seen: readonly string[];
   readonly identities: VerifiedIdentities;
   readonly digest: (text: string) => string;
-  readonly releaseId: (provider: ProviderIdentity, ref: ReleaseRef) => string;
+  readonly releaseId: (provider: ProviderIdentity, candidate: ReleaseCandidate) => string;
 }
 
 /** A verified identity that contradicts what the source says by now is out of date. */
@@ -94,7 +94,7 @@ export class Collector {
       return 'duplicate';
     }
     const release: Release = Object.freeze({
-      id: releaseId(provider, ref),
+      id: releaseId(provider, candidate),
       providerId: id,
       ...described,
     });

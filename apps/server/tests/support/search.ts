@@ -75,7 +75,7 @@ export function createHarness(options: HarnessOptions) {
     settings,
     priorityOf: (id) => options.priorities?.[id] ?? 0,
     identities,
-    releaseId,
+    releaseId: (provider, { ref }) => releaseId(provider, ref),
   });
   const search = (request: Partial<SearchRequest> = {}, signal = new AbortController().signal) =>
     service.search({ query: MOVIE, ...request }, { signal });

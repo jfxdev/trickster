@@ -5,9 +5,9 @@ distribution sources. It returns normalized release descriptions and validated a
 references; it never transfers payloads.
 
 > **Status:** early development. The provider contract, registry, conformance toolkit, a secured
-> HTTP skeleton, the shared scraper, plugin loading from a local directory and search exist, and a
-> container image can be built locally. Search has no HTTP endpoint yet, and there is no resolution or
-> official release. See epic #1.
+> HTTP skeleton, the shared scraper, plugin loading from a local directory, search and resolution exist,
+> and a container image can be built locally. Search and resolution have no HTTP endpoint yet, and there is
+> no official release. See epic #1.
 
 Trickster ships no real source integrations. Providers are independently maintained plugins, and
 you are responsible for being authorized to use the sources they access. **Plugins run inside the
@@ -88,6 +88,11 @@ See [External providers](docs/external-providers.md#install-a-plugin) for instal
 A search asks all enabled providers for the category at once and merges what they return. A provider that
 fails or is slow does not fail the search. Results are cached in memory. See
 [Searching](docs/search.md) for limits, cache lifetimes and Redis, and run a single replica.
+
+## Resolution
+
+The ID of a release leads to a magnet link or to torrent metadata, through the provider that found it and no
+other. Trickster checks both and never downloads content. See [Resolving releases](docs/resolution.md).
 
 ## Scraper
 

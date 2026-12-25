@@ -16,6 +16,11 @@ import {
 } from '../application/network/limits.js';
 import type { ProviderSettings } from '../application/provider-registry.js';
 import {
+  DEFAULT_RESOLUTION,
+  RESOLUTION_CEILINGS,
+  type ResolutionSettings,
+} from '../application/resolution/settings.js';
+import {
   DEFAULT_SEARCH,
   SEARCH_CEILINGS,
   type SearchSettings,
@@ -89,6 +94,7 @@ const fileSchema = z.strictObject({
     new Set(['requestsPerSecond', 'globalRequestsPerSecond']),
   ),
   search: limitsSchema(SEARCH_CEILINGS, new Set(['queueSize'])),
+  resolution: limitsSchema(RESOLUTION_CEILINGS),
   cache: limitsSchema(CACHE_CEILINGS, CACHE_MAY_BE_ZERO),
   plugins: pluginsSchema,
   providers: z
@@ -108,6 +114,7 @@ export interface Settings {
   readonly logging: { readonly level: LogLevel };
   readonly scraper: NetworkLimits;
   readonly search: SearchSettings;
+  readonly resolution: ResolutionSettings;
   readonly cache: CacheSettings;
   readonly plugins: PluginSource;
   readonly providers: Readonly<Record<string, ProviderSettings>>;
@@ -167,6 +174,7 @@ export function loadSettings(env: NodeJS.ProcessEnv): Settings {
     },
     scraper: withDefaults(DEFAULT_LIMITS, file.scraper),
     search: withDefaults(DEFAULT_SEARCH, file.search),
+    resolution: withDefaults(DEFAULT_RESOLUTION, file.resolution),
     cache: withDefaults(DEFAULT_CACHE, file.cache),
     plugins: {
       directory:

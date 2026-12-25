@@ -49,7 +49,7 @@ function start({ allow = [pin], enabled = true } = {}) {
         createFixtureScraper({
           manifest,
           signal,
-          routes: [{ path: '/search', body: '["External Reel"]' }],
+          routes: [{ path: '/search', body: '["External Reel"]' }, { path: '/item' }],
         }),
     },
     logDestination: captureLogs().destination,
@@ -99,6 +99,27 @@ describe('an external plugin', () => {
           release: { providerId: 'external', metadata: { name: 'External Reel' } },
         },
       ],
+    });
+    await application.stop();
+  });
+
+  it('resolves what it has found', async () => {
+    const application = await start();
+    const { signal } = new AbortController();
+    const { items } = await application.search.search(
+      { query: { category: 'movie', title: 'reel' } },
+      { signal },
+    );
+    const infoHash = 'b'.repeat(40);
+    expect(
+      await application.resolution.resolve(items[0]?.release.id ?? '', { signal }),
+    ).toMatchObject({
+      ok: true,
+      value: {
+        provider: { id: 'external', version: '1.0.0' },
+        artifact: { type: 'magnet', uri: `magnet:?xt=urn:btih:${infoHash}`, infoHash },
+        identity: { status: 'declared', infoHash },
+      },
     });
     await application.stop();
   });

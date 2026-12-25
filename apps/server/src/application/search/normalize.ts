@@ -96,10 +96,13 @@ function normalizeProvenance(
   return Object.freeze(known);
 }
 
-export function normalizeCandidate(candidate: ReleaseCandidate): ReleaseCandidate {
-  const { category, metadata, provenance } = candidate;
+type Described = Pick<ReleaseCandidate, 'category' | 'metadata' | 'provenance'>;
+
+/** Gives a release or an artifact the spelling that all of them share. */
+export function normalizeDescribed<T extends Described>(described: T): T {
+  const { category, metadata, provenance } = described;
   return Object.freeze({
-    ...candidate,
+    ...described,
     metadata: Object.freeze({
       ...metadata,
       attributes: normalizeAttributes(category, metadata.attributes),
@@ -113,7 +116,7 @@ export function normalizePage(page: SearchPage, maxBytes = MAX_PAGE_BYTES): Size
   const items: ReleaseCandidate[] = [];
   let bytes = 0;
   for (const candidate of page.items) {
-    const item = normalizeCandidate(candidate);
+    const item = normalizeDescribed(candidate);
     bytes += jsonSize(item);
     if (bytes > maxBytes) return undefined;
     items.push(item);

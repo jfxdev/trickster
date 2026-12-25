@@ -36,8 +36,7 @@ or circuit breaker: those belong to the network governor (ADR 003).
   say about them, an info hash included, never merges anything.
 - **No mixing.** The first description stays as it is, and the others become its `alternatives`. Every value
   keeps its source, version and reference, and conflicting values stay side by side.
-- **IDs.** The public `id` of a release is a keyed digest of its provider, version and reference. Resolving
-  it is up to #5.
+- **IDs.** The public `id` of a release is a sealed reference that can be resolved (ADR 015).
 
 ### Identity of a release
 
@@ -53,7 +52,7 @@ providers agree. `identity` of a release tells what is known:
 
 - **Otherwise a release is its provider, version and reference.** That is what keeps it from being returned
   twice.
-- **Resolution (#5) establishes identities** through
+- **Resolution (ADR 015) establishes identities** through
   [`IdentityLedger`](../../apps/server/src/application/identity/verified-identities.ts), and search only
   reads them. Only an info hash that the application has computed from the original `info` dictionary counts.
   One read from a resolved magnet link does not: the provider wrote the link, so it is one more declaration.
@@ -62,7 +61,7 @@ providers agree. `identity` of a release tells what is known:
 - **It is kept in memory,** for at most 10,000 releases. After a restart, releases stay apart until they are
   resolved again. Nothing is resolved just to merge, which would cost sources a request for each result.
 
-So before #5 nothing is merged, and afterwards most results of a first search still are not.
+So most results of a first search are not merged.
 
 ### Memory
 

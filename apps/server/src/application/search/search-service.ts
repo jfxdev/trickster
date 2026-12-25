@@ -1,4 +1,4 @@
-import type { Clock, Logger, ReleaseRef } from '@trickster/sdk';
+import type { Clock, Logger, ReleaseCandidate } from '@trickster/sdk';
 import { AppError } from '../../domain/errors.js';
 import type { ProviderIdentity } from '../execution/provider-executor.js';
 import type { VerifiedIdentities } from '../identity/verified-identities.js';
@@ -27,8 +27,8 @@ export interface SearchServiceOptions extends Pick<PlanningContext, 'priorityOf'
   readonly instrumentation: Instrumentation;
   /** What resolution has verified. Only this makes releases of two sources one item. */
   readonly identities: VerifiedIdentities;
-  /** Issues the public ID of a release. The ID must not reveal the reference. */
-  readonly releaseId: (provider: ProviderIdentity, ref: ReleaseRef) => string;
+  /** Issues the public ID of a release. Called once for every release returned. */
+  readonly releaseId: (provider: ProviderIdentity, candidate: ReleaseCandidate) => string;
 }
 
 export interface SearchService {

@@ -1,15 +1,13 @@
 import type { Clock, Logger, ReleaseRef } from '@trickster/sdk';
-import { PROVIDER_CACHE_SHARE } from './application/cache/settings.js';
-import {
-  createIdentityLedger,
-  type IdentityLedger,
-} from './application/identity/verified-identities.js';
+import { KNOWN_RELEASES_SHARE, PROVIDER_CACHE_SHARE } from './application/cache/settings.js';
+import { createIdentityLedger } from './application/identity/verified-identities.js';
 import type { Instrumentation } from './application/instrumentation.js';
 import type { ProviderIdentity } from './application/execution/provider-executor.js';
 import type { ProviderCalls } from './application/provider-calls.js';
 import { createProviderHealth, type ProviderHealthService } from './application/provider-health.js';
 import type { ProviderRegistry } from './application/provider-registry.js';
 import { createPageLoader } from './application/search/pages.js';
+import type { ArtifactResolutionService } from './application/resolution/resolution-service.js';
 import { createSearchService, type SearchService } from './application/search/search-service.js';
 import { createMemoryStore } from './infrastructure/cache/memory-store.js';
 import { createRedisStore } from './infrastructure/cache/redis-store.js';
@@ -17,6 +15,7 @@ import { createTieredStore } from './infrastructure/cache/tiered-store.js';
 import type { Settings } from './infrastructure/config.js';
 import type { Secrets } from './infrastructure/secrets.js';
 import { createTokenSealer } from './infrastructure/token-sealer.js';
+import { createResolutionRuntime } from './resolution-composition.js';
 
 export interface SearchRuntimeOptions {
   readonly calls: ProviderCalls;
@@ -31,8 +30,7 @@ export interface SearchRuntimeOptions {
 export interface SearchRuntime {
   readonly search: SearchService;
   readonly health: ProviderHealthService;
-  /** Resolution (#5) records here what it has verified, and search reads it. */
-  readonly identities: IdentityLedger;
+  readonly resolution: ArtifactResolutionService;
   /** Accepts no more searches. What is running goes on. */
   refuse(): void;
   /** Gives up the connection to a shared cache. */
@@ -44,7 +42,9 @@ export function createSearchRuntime(options: SearchRuntimeOptions): SearchRuntim
   const { calls, instrumentation, registry, settings, secrets, clock, logger } = options;
   const memory = createMemoryStore({
     clock,
-    maxBytes: Math.floor(settings.cache.maxBytes * (1 - PROVIDER_CACHE_SHARE)),
+    maxBytes: Math.floor(
+      settings.cache.maxBytes * (1 - PROVIDER_CACHE_SHARE - KNOWN_RELEASES_SHARE),
+    ),
     maxEntries: settings.cache.maxEntries,
   });
   const redis =
@@ -70,10 +70,11 @@ export function createSearchRuntime(options: SearchRuntimeOptions): SearchRuntim
       return [entry.manifest.id, sealer.digest(`config:${config}`)];
     }),
   );
-  // Identifies a release without revealing its reference. What can be resolved is up to #5.
-  const releaseId = ({ id, version }: ProviderIdentity, ref: ReleaseRef) =>
+  // Names a release in memory without revealing its reference.
+  const keyOf = ({ id, version }: ProviderIdentity, ref: ReleaseRef) =>
     sealer.digest(JSON.stringify(['release', id, version, ref]));
-  const identities = createIdentityLedger({ clock, keyOf: releaseId });
+  const identities = createIdentityLedger({ clock, keyOf });
+  const { resolution, publish } = createResolutionRuntime({ ...options, identities, keyOf });
   const shared = {
     calls,
     store,
@@ -90,12 +91,12 @@ export function createSearchRuntime(options: SearchRuntimeOptions): SearchRuntim
     settings: settings.search,
     priorityOf: (providerId) => settings.providers[providerId]?.priority ?? 0,
     identities,
-    releaseId,
+    releaseId: publish,
   });
 
   return Object.freeze({
     search,
-    identities,
+    resolution,
     health: createProviderHealth({ ...shared, store: memory, settings: settings.cache }),
     refuse: () => {
       search.close();

@@ -25,7 +25,7 @@ else calls `search`, `resolve` or `health` on a provider.
 | Rate limits, network queue, retries, circuit breaker, cooldown            | Network governor (ADR 003)           |
 | Provider concurrency, queue, turns, limit on calls that never returned    | `ProviderCalls`                      |
 | Fan-out, priority, pagination, cache, deduplication                       | Search orchestration (#4)            |
-| Public release IDs, magnet and torrent validation                         | Resolution (#5)                      |
+| Public release IDs, magnet and torrent validation                         | Resolution (ADR 015)                 |
 
 ### Contract
 

@@ -9,11 +9,14 @@ const response = await application.search.search(
   { query: { category: 'movie', title: 'Example', pageSize: 25 } },
   { signal },
 );
-response.items; // releases, each with its `identity` and its `alternatives`
+response.items; // releases, each with its `id`, `identity` and `alternatives`
 response.nextCursor; // absent at the end
 response.providers; // one report per provider: ok, stale or failed
 response.partial; // some provider failed, was stale or was cut short
 ```
+
+To get the magnet link or torrent metadata of a release, [resolve](resolution.md) its `id`. Releases are merged
+only once both have been resolved to torrent metadata with the same info hash.
 
 For the next page, send the same request with `cursor: response.nextCursor`. A page may be empty and still have
 a next one.
@@ -39,32 +42,11 @@ truncated pagination.
 
 ## For the issues that build on this
 
-- **#5:** see [below](#for-resolution-5).
-- **#7:** do not send `ref` to clients. A cursor can take tens of kilobytes, so accept it in a body. The
+- **#7:** do not send `ref` to clients; [`id`](resolution.md) is what they resolve. It differs in every response,
+  so use something else where a stable identifier is needed. A cursor can take tens of kilobytes, so accept it in a body. The
   time limit of a search is `search.deadlineMs`; abort `signal` when the client disconnects.
 - **#9:** publish the counters. Their names contain provider IDs and fixed words only.
 - **#15:** see [below](#for-ranking-15).
-
-### For resolution (#5)
-
-- `item.provider` and `item.ref`, and those of every alternative, identify a release for
-  [`calls.resolve`](provider-execution.md#for-resolution-5). `release.id` is stable for a provider version and API
-  key, but nothing maps it back yet.
-- The composition root has the ledger of verified identities as `searching.identities`. Pass it to the
-  resolution service:
-
-```ts
-// The application has computed the hash itself, and it does not contradict `release.infoHash`.
-identities.record({ id, version }, ref, { infoHash, basis: 'torrent' });
-// NOT_FOUND, a mismatch, or an artifact that did not pass validation.
-identities.forget({ id, version }, ref);
-```
-
-- `infoHash` must be computed by the application from the original bytes of the `info` dictionary. **Never pass on
-  `artifact.infoHash`, `release.infoHash` or the hash in a magnet link,** which are declarations. A release that
-  resolves to a magnet link stays `declared`.
-- Do not record a late result, one of a cancelled call, or one whose hash differs from a declared one.
-- Later searches then merge equal releases by themselves. Search needs no change.
 
 ### For ranking (#15)
 
@@ -72,6 +54,7 @@ identities.forget({ id, version }, ref);
   because what has been returned does not depend on the order. Do not reorder inside `Collector` or `Source`.
 - `identity.status` tells verified from declared. Do not treat equal declared hashes as the same release, and do
   not add up their seeders.
+- `release.id` differs in every response. For a stable tie-break use the provider and `ref`.
 - Every alternative has its own `release`, `ref` and `identity`. Choosing another one to show first is fine if
   the whole `SourceRelease` moves and the former one becomes an alternative. Do not mix fields.
 
@@ -96,7 +79,7 @@ cache: # a lifetime of 0 turns it off
   emptyTtlSeconds: 30 # 3600
   healthTtlSeconds: 30 # 3600
   staleIfErrorSeconds: 600 # 3600
-  maxBytes: 134217728 # 1073741824, everything cached in memory
+  maxBytes: 134217728 # 1073741824, everything cached in memory; 1/16 is for resolution
   maxEntries: 10000 # 100000
 providers:
   example-id: { enabled: true, priority: 10 } # -100 to 100, default 0; breaks ties only
