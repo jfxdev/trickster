@@ -218,6 +218,43 @@ function failsClosed() {
   assert.match(result.error ?? 'the browser started', /browser is not available/);
 }
 
+/** In managed mode and with one volume: a second server must not start, and a killed one must not be in the way. */
+async function ownsItsStore() {
+  const volume = `${project}-store`;
+  const options = [
+    '--cap-drop=ALL',
+    '--security-opt=no-new-privileges:true',
+    `--security-opt=seccomp=${path('docker/seccomp.json')}`,
+    '--read-only',
+    '--tmpfs=/tmp',
+    `--volume=${volume}:/data`,
+    '--env=TRICKSTER_PASSWORD',
+    '--env=TRICKSTER_API_KEY',
+    '--env=TRICKSTER_PLUGIN_MODE=managed',
+  ];
+  const ready = "const r = await fetch('http://127.0.0.1:8080/readyz'); process.exit(r.ok ? 0 : 1)";
+  const starts = async (name) => {
+    docker(['run', '--detach', '--name', name, ...options, image]);
+    const probe = ['exec', name, 'node', '--input-type=module', '-e', ready];
+    const started = performance.now();
+    while (docker(probe, { status: null }).status !== 0) {
+      assert.ok(performance.now() - started < 30_000, docker(['logs', name]).output);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  };
+  const names = [`${volume}-1`, `${volume}-2`];
+  try {
+    await starts(names[0]);
+    const second = docker(['run', '--rm', ...options, image], { status: 1 }).output;
+    assert.match(second, /STORE_BUSY/);
+    docker(['kill', names[0]]);
+    await starts(names[1]);
+  } finally {
+    docker(['rm', '--force', ...names], { status: null });
+    docker(['volume', 'rm', volume], { status: null });
+  }
+}
+
 function stops() {
   const id = compose(['ps', '-q', 'trickster']).stdout;
   const started = performance.now();
@@ -251,6 +288,7 @@ try {
   await check('runs unprivileged on a read-only file system', isConfined);
   await check('Chromium runs inside its sandbox', sandboxWorks);
   await check('Chromium does not start without its sandbox', failsClosed);
+  await check('one server owns the plugin store', ownsItsStore);
   await check('stops cleanly and keeps /data', stops);
   console.log(JSON.stringify(report, null, 2));
   if (reportFile) writeFileSync(reportFile, `${JSON.stringify(report, null, 2)}\n`);

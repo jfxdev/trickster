@@ -63,6 +63,16 @@ An adapter over the same services, with its own error format.
   within bounds for results, searches and time. Pages come from the cache, so later windows usually cost the sources
   nothing. The adapter keeps no state. The alternative, remembering cursors for offsets, needs a store and breaks on
   restart.
+- **What is new.** Clients ask it without a title when they are set up, and later at regular intervals. No provider can
+  be asked for it, and an empty answer made Prowlarr, Sonarr and Radarr refuse the indexer. So **the operator names
+  titles that stand in for it** (`torznab.feed`), and the answer is what a search finds for them: real releases with
+  links that work. Up to three titles for each category keep it below the limit of ten searches. Without titles the
+  answer is an error that names the setting. It has the HTTP status 200, the only one that does, because the
+  applications show the description only then.
+- **The year behind a title.** Radarr sends `Title 2021` in `q` if there is no search by identifiers. For movies both
+  readings are searched and merged by GUID: title with year, and the text as it is, because a title can end in a year.
+  This costs a second search. For series nothing is split off: their year is that of the first episode, while releases
+  state their own.
 - **Missing dates.** RSS clients refuse an item without `pubDate`. It is the release date if known, else the time of the
   answer. This is the one place where something unknown is not left out, and [Torznab](../torznab.md) says so.
 - **`infohash` only if verified,** because clients act on it without asking.
@@ -90,13 +100,19 @@ only harmless ASCII characters. Trickster opens no address from an artifact.
 - **A session for the documentation** needs a login page, storage and protection against CSRF for no gain.
 - **The API key in Torznab links** gives everything to whoever sees one link: the download client, its log, a proxy.
 - **No signature, the ID as the permission,** would make each ID in the REST API a secret.
-- **HTTP 200 for Torznab errors,** as some indexers do, hides failures from proxies and monitoring.
+- **HTTP 200 for all Torznab errors,** as some indexers do, hides failures from proxies and monitoring.
+- **An invented entry for clients that ask what is new** makes registration succeed without a setting, but is a release
+  that does not exist. A client may want it.
+- **Showing what was searched for last** gives a feed without a setting, but an empty one after every restart, and it would
+  tell each client what the others have looked for.
+- **A capability for new releases in the SDK** is the real solution. It changes the contract of providers, so it needs an
+  issue and an ADR of its own.
 
 ## Consequences
 
 - Rotating the API key ends links, IDs and cursors, and gives every release a new GUID (ADR 017).
 - A signed link works for anybody who sees it, until it expires. Proxies log it unless told not to.
-- Torznab clients cannot watch for new releases until a provider can be asked for them. That needs a change of the SDK
-  and an issue of its own.
+- Torznab clients see new releases only of the titles in `torznab.feed` until a provider can be asked for what is new.
+- Sonarr and Radarr cannot be used without that setting. The error says so, and so does [Torznab](../torznab.md).
 - Release IDs are part of a path and up to 4,096 characters long, which some proxies must be configured for.
 - A connection may hold torrent metadata of 5 MiB several times over while it is encoded, at most 32 at once by default.

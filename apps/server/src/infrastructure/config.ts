@@ -1,5 +1,5 @@
 import { readFileSync, statSync } from 'node:fs';
-import { providerIdSchema } from '@trickster/sdk';
+import { displayText, providerIdSchema, type Category } from '@trickster/sdk';
 import { parse } from 'yaml';
 import { z } from 'zod';
 import { API_CEILINGS, DEFAULT_API, type ApiSettings } from '../application/admission/settings.js';
@@ -33,6 +33,7 @@ import {
   RESOLUTION_CEILINGS,
   type ResolutionSettings,
 } from '../application/resolution/settings.js';
+import { MAX_FEED_TITLES, NO_FEED, type FeedSettings } from '../application/search/feed.js';
 import {
   DEFAULT_SEARCH,
   SEARCH_CEILINGS,
@@ -108,6 +109,9 @@ function withDefaults<T extends object>(defaults: T, changes: object): T {
   return { ...defaults, ...(Object.fromEntries(set) as Partial<T>) };
 }
 
+/** As in a query, so that a mistake is found at startup and not with every request. */
+const feedTitlesSchema = z.array(displayText(200)).max(MAX_FEED_TITLES).optional();
+
 const directorySchema = z.string().min(1).max(4096);
 /**
  * `manual`: the operator lists the plugins of a read-only directory. `managed`: the plugin store
@@ -157,6 +161,17 @@ const fileSchema = z.strictObject({
   ),
   search: limitsSchema(SEARCH_CEILINGS, new Set(['queueSize'])),
   ranking: z.strictObject({ weights: weightsSchema }).default({ weights: {} }),
+  torznab: z
+    .strictObject({
+      feed: z
+        .strictObject({
+          movie: feedTitlesSchema,
+          series: feedTitlesSchema,
+          game: feedTitlesSchema,
+        } satisfies Record<Category, unknown>)
+        .default({}),
+    })
+    .default({ feed: {} }),
   resolution: limitsSchema(RESOLUTION_CEILINGS),
   cache: limitsSchema(CACHE_CEILINGS, CACHE_MAY_BE_ZERO),
   plugins: pluginsSchema,
@@ -188,6 +203,7 @@ export interface Settings {
   readonly scraper: NetworkLimits;
   readonly search: SearchSettings;
   readonly ranking: RankingSettings;
+  readonly torznab: { readonly feed: FeedSettings };
   readonly resolution: ResolutionSettings;
   readonly cache: CacheSettings;
   /** For the mode `manual`. Empty in the mode `managed`. */
@@ -289,6 +305,7 @@ export function loadSettings(env: NodeJS.ProcessEnv): Settings {
     scraper: withDefaults(DEFAULT_LIMITS, file.scraper),
     search: withDefaults(DEFAULT_SEARCH, file.search),
     ranking: { weights: withDefaults(DEFAULT_RANKING.weights, file.ranking.weights) },
+    torznab: { feed: withDefaults(NO_FEED, file.torznab.feed) },
     resolution: withDefaults(DEFAULT_RESOLUTION, file.resolution),
     cache: withDefaults(DEFAULT_CACHE, file.cache),
     plugins,

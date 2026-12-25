@@ -1,11 +1,12 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type * as fs from 'node:fs';
 import type * as fsPromises from 'node:fs/promises';
-import { cpSync, readFileSync, rmSync } from 'node:fs';
+import { closeSync, cpSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { createFakeClock, FAKE_EPOCH } from '@trickster/provider-testing';
+import { createFakeLogger } from '@trickster/provider-testing';
 import {
   directoryProviderLoader,
+  openFilesystemPluginStore,
   type PluginManagementStatus,
   type PluginManager,
   type PluginState,
@@ -16,7 +17,7 @@ import { dataDirectory, installRequest } from '../support/plugin-store.js';
 /**
  * Stops a process at any of its changes to the disk. Every call that changes something first asks
  * the process it belongs to. In a dead one that never settles, so the operation does not go on, clean
- * up or release its lock, just like that of a process that was killed.
+ * up or release its lock, just like that of a process that was killed. The kernel does the latter.
  */
 interface Process {
   /** Whether the process is alive to make the change. Throws if the disk refuses it. */
@@ -27,6 +28,8 @@ interface Process {
 const disk = vi.hoisted(() => ({
   current: undefined as AsyncLocalStorage<Process> | undefined,
   handles: [] as { close(): Promise<void> }[],
+  /** The descriptor that holds the lock of the last process, which the kernel closes when it dies. */
+  lock: undefined as number | undefined,
 }));
 const isAlive = (name: string): boolean => disk.current?.getStore()?.beforeWrite(name) ?? true;
 
@@ -52,7 +55,6 @@ vi.mock('node:fs/promises', async (importOriginal) => {
     mkdir: gated('mkdir', original.mkdir as (...args: unknown[]) => Promise<unknown>),
     rename: gated('rename', original.rename),
     rm: gated('rm', original.rm),
-    utimes: gated('utimes', original.utimes),
     open: async (path: string, flags: string | number, mode?: number) => {
       if (flags === 'wx') await gate('create');
       const handle = await original.open(path, flags, mode);
@@ -75,6 +77,12 @@ vi.mock('node:fs', async (importOriginal) => {
   const original = await importOriginal<typeof fs>();
   return {
     ...original,
+    openSync: (...args: Parameters<typeof original.openSync>) => {
+      const fd = original.openSync(...args);
+      // The next one is that of the self-test, which is closed at once.
+      disk.lock ??= fd;
+      return fd;
+    },
     renameSync: (from: string, to: string) => {
       // Cannot wait. The error ends the operation, whose cleanup then waits forever.
       if (!isAlive('commit')) throw new Error('this process is dead');
@@ -86,7 +94,6 @@ vi.mock('node:fs', async (importOriginal) => {
 // Dozens of transactions each, all of which wait for the disk.
 const SLOW = 60_000;
 
-let processes: Process = { beforeWrite: () => true };
 let data: ReturnType<typeof dataDirectory>;
 beforeEach(() => {
   data = dataDirectory();
@@ -132,12 +139,12 @@ const operations: Record<string, Operation> = {
 /** Prepares the store once, and gives every attempt a copy of it. */
 async function startingFrom({ fresh = false, before }: Operation) {
   if (!fresh) {
-    const { manager } = await data.open({ active: [] });
+    const { manager } = await data.open();
     await manager.install(old);
     await manager.enable('sample');
     await before?.(manager);
   }
-  const { manager } = await data.open({ active: [] });
+  const { manager } = await data.open();
   const original = summary(await manager.status());
   const template = data;
   return {
@@ -154,10 +161,16 @@ async function startingFrom({ fresh = false, before }: Operation) {
   };
 }
 
+/** Starts a process whose lock can be freed without its help. */
+async function openMortal(): Promise<PluginManager> {
+  await (await data.open()).store.close();
+  disk.lock = undefined;
+  return (await data.open()).manager;
+}
+
 /** Runs until the write with the given number and returns whether it was reached. */
 async function dieBefore(run: (manager: PluginManager) => Promise<unknown>, at: number) {
-  // Its own clock, which stands still, so that a dead process renews nothing.
-  const { manager } = await data.open({ active: [], clock: createFakeClock(data.clock.now()) });
+  const manager = await openMortal();
   const seen: string[] = [];
   let dead = false;
   let die: (value: 'died') => void;
@@ -173,24 +186,26 @@ async function dieBefore(run: (manager: PluginManager) => Promise<unknown>, at: 
   disk.current ??= new AsyncLocalStorage<Process>();
   const finished = disk.current.run({ beforeWrite }, () => run(manager));
   const outcome = await Promise.race([finished.then(() => 'finished' as const), died]);
+  if (outcome === 'died') {
+    data.abandon();
+    closeSync(disk.lock ?? -1);
+  }
   return { outcome, seen };
 }
 
 /** Everything that must hold after a crash at any point. Returns the committed state. */
 async function inspectAfterCrash(): Promise<ReturnType<typeof summary>> {
-  const { store, manager } = await data.open({ active: [] });
+  const { store, manager } = await data.open();
   const state = await store.read();
   // Everything the lockfile refers to is complete, and what is enabled can be loaded.
   for (const plugin of state.plugins) {
     for (const version of plugin.versions) await store.verify(plugin.id, version);
   }
-  const loader = directoryProviderLoader(store.source(state));
+  const loader = directoryProviderLoader(store.activate(state));
   await expect(loader.discover()).resolves.toHaveLength(
     state.plugins.filter(({ enabled }) => enabled).length,
   );
 
-  // Another process has to wait until the dead one's lease has expired, and then recovers.
-  data.clock.advance(15_000);
   await store.recover();
   await expect(store.read()).resolves.toEqual(state);
   const versions = state.plugins.flatMap(({ id, versions: all }) =>
@@ -236,7 +251,7 @@ describe.each(Object.entries(operations))('a crash during %s', (_name, operation
           expect(seen, context).toContain('commit');
         } else {
           // The same request succeeds afterwards.
-          const { manager } = await data.open({ active: [] });
+          const { manager } = await data.open();
           expect(summary(await run(manager)), context).not.toEqual(start.original);
         }
       }
@@ -257,15 +272,14 @@ describe('a crash during a repair', () => {
       },
     });
     const generationIn = ({ plugins }: PluginState) => plugins[0]?.versions[0]?.generation ?? 0;
-    const { store: untouched } = await data.open({ active: [] });
+    const { store: untouched } = await data.open();
     const damaged = generationIn(await untouched.read());
     let onlyInCopy = 0;
     for (let at = 0; ; at += 1) {
       start.reset();
       const { outcome, seen } = await dieBefore((manager) => manager.install(old), at);
       if (outcome === 'finished') break;
-      data.clock.advance(15_000);
-      const { store } = await data.open({ active: [] });
+      const { store } = await data.open();
       await store.recover();
       const isCommitted = generationIn(await store.read()) !== damaged;
 
@@ -290,7 +304,7 @@ describe('a crash during a repair', () => {
 
 /** Runs with a disk that refuses the write with the given number. */
 async function failAt(run: (manager: PluginManager) => Promise<unknown>, at: number, code: string) {
-  const { manager, logger } = await data.open({ active: [] });
+  const { manager, logger } = await data.open();
   let writes = 0;
   const beforeWrite = (): boolean => {
     if (writes++ !== at) return true;
@@ -337,7 +351,7 @@ describe.each(Object.entries(operations))('a disk error during %s', (name, opera
         });
       }
       if (JSON.stringify(found) === JSON.stringify(start.original)) {
-        const { manager } = await data.open({ active: [] });
+        const { manager } = await data.open();
         expect(summary(await run(manager))).not.toEqual(start.original);
       }
     }
@@ -346,10 +360,11 @@ describe.each(Object.entries(operations))('a disk error during %s', (name, opera
   });
 });
 
+let processes: Process;
 describe.each(['an installation', 'the removal of a version'])(
-  'a process that is suspended during %s and goes on after its successor',
+  'a process that is suspended during %s',
   (name) => {
-    it('changes nothing any more, wherever it was', { timeout: SLOW }, async () => {
+    it('cannot be replaced, and finishes its change', { timeout: SLOW }, async () => {
       const operation = operations[name];
       if (operation === undefined) throw new Error('no such operation');
       const { run } = operation;
@@ -361,49 +376,38 @@ describe.each(['an installation', 'the removal of a version'])(
         let where = '';
         let resume = (): void => undefined;
         const reached = new Promise<'reached'>((resolve) => {
-          const suspend = (what: string) => {
-            if (seen++ !== at) return undefined;
-            where = `${String(at)}, ${what}`;
-            resolve('reached');
-            return new Promise<void>((go) => {
-              resume = go;
-            });
+          processes = {
+            beforeWrite: () => true,
+            suspend(what) {
+              if (seen++ !== at) return undefined;
+              where = `${String(at)}, ${what}`;
+              resolve('reached');
+              return new Promise<void>((go) => {
+                resume = go;
+              });
+            },
           };
-          disk.current ??= new AsyncLocalStorage<Process>();
-          processes = { suspend, beforeWrite: () => true };
         });
-        // Its clock stands still, so it does not notice how long it was away.
-        const slow = await data.open({ active: [], clock: createFakeClock(data.clock.now()) });
-        const finished = disk.current?.run(processes, () =>
-          run(slow.manager).then(
-            () => undefined,
-            (error: unknown) => error,
-          ),
-        );
+        const slow = await data.open();
+        disk.current ??= new AsyncLocalStorage<Process>();
+        const finished = disk.current.run(processes, () => run(slow.manager));
         if ((await Promise.race([reached, finished])) !== 'reached') break;
         suspended += 1;
 
-        // The successor does the same and more, so that both work on the same version.
-        data.clock.advance(15_000);
-        const { manager, store } = await data.open({ active: [] });
-        await run(manager).catch((error: unknown) => {
-          // The other one had already finished the change.
-          expect(error, where).toMatchObject({ reason: 'UNKNOWN_VERSION' });
+        // However long it takes: who comes later is refused before it has touched anything.
+        data.clock.advance(3_600_000);
+        const files = data.files();
+        const successor = openFilesystemPluginStore({
+          directory: data.root,
+          logger: createFakeLogger(),
         });
-        await manager.install(installRequest({ id: 'other' }));
-        const state = await store.read();
-        resume();
-        const error = await finished;
-        if (error !== undefined) {
-          expect(error, where).toMatchObject({ code: 'PLUGIN_MANAGEMENT_FAILED' });
-        }
+        await expect(successor, where).rejects.toMatchObject({ reason: 'STORE_BUSY' });
+        expect(data.files(), where).toEqual(files);
 
-        await expect(store.read(), where).resolves.toEqual(state);
-        for (const plugin of state.plugins) {
-          for (const version of plugin.versions) {
-            await expect(store.verify(plugin.id, version), where).resolves.toBeUndefined();
-          }
-        }
+        resume();
+        const state = summary(await finished);
+        expect(state, where).not.toEqual(start.original);
+        await expect(inspectAfterCrash(), where).resolves.toEqual(state);
       }
       expect(suspended).toBeGreaterThan(20);
       start.dispose();
@@ -414,10 +418,7 @@ describe.each(['an installation', 'the removal of a version'])(
 describe('a crash while the store is being created', () => {
   it('does not make the next start believe that something is missing', async () => {
     await dieBefore((manager) => manager.install(old), 6);
-    const { manager } = await data.open({
-      active: [],
-      clock: createFakeClock(FAKE_EPOCH + 60_000),
-    });
+    const { manager } = await data.open();
     await expect(manager.status()).resolves.toMatchObject({ plugins: [] });
     await manager.install(old);
     expect(readFileSync(join(data.root, 'plugins.lock.json'), 'utf8')).toContain('"sample"');

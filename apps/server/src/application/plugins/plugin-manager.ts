@@ -31,10 +31,10 @@ export interface VersionStatus extends InstalledVersion {
 
 export interface ManagedPluginStatus extends ManagedPlugin {
   readonly versions: readonly VersionStatus[];
-  /** What this process runs; `null` if nothing, `undefined` if this process does not know. */
-  readonly active: ActivePlugin | null | undefined;
-  /** Whether a restart would change what runs. `undefined` if not known. */
-  readonly pendingActivation: boolean | undefined;
+  /** What this process runs; `null` if nothing. */
+  readonly active: ActivePlugin | null;
+  /** Whether a restart would change what runs. */
+  readonly pendingActivation: boolean;
 }
 
 export interface PluginManagementStatus {
@@ -42,8 +42,8 @@ export interface PluginManagementStatus {
   readonly plugins: readonly ManagedPluginStatus[];
   /** Removed from the store, but still running until the next start. */
   readonly removed: readonly ActivePlugin[];
-  /** Whether the desired state differs from what runs. `undefined` if not known. */
-  readonly restartRequired: boolean | undefined;
+  /** Whether the desired state differs from what runs. */
+  readonly restartRequired: boolean;
 }
 
 /**
@@ -68,13 +68,10 @@ export interface PluginManager {
   disable(id: string): Promise<PluginManagementStatus>;
   /** Verifies an installed version and makes it the desired one. Remembers the one before. */
   selectVersion(id: string, version: string): Promise<PluginManagementStatus>;
-  /**
-   * Removes a version that is neither desired, previous nor running. A process that does not know
-   * what is running is refused with `VERSION_IN_USE`.
-   */
+  /** Removes a version that is neither desired, previous nor running. */
   removeVersion(id: string, version: string): Promise<PluginManagementStatus>;
-  /** Removes a plugin with all its versions. */
+  /** Removes a plugin with all its versions. The files of one that runs stay until the next start. */
   remove(id: string): Promise<PluginManagementStatus>;
-  /** Refuses further changes and waits for the current one. */
+  /** Refuses further changes, waits for the current one and gives up the store. */
   close(): Promise<void>;
 }

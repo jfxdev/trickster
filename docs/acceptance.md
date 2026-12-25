@@ -1,4 +1,4 @@
-# Acceptance of #4, #5, #6 and #16
+# Acceptance of #4, #5, #6, #7, #10 and #16
 
 What these issues ask for, where it is, and which test shows it. `server/` stands for `apps/server/src`, and
 test names without a directory are in `apps/server/tests`. "Superseded" means that a later decision in the same
@@ -9,6 +9,8 @@ issue replaces the requirement.
 | #4 Search orchestration            | Close          | CI passes                                   |
 | #5 Artifact resolution             | Close          | CI passes                                   |
 | #6 Reference provider and guide    | Close          | CI passes                                   |
+| #7 REST, Torznab and OpenAPI       | Close          | CI passes, with the job _Interoperability_  |
+| #10 Plugin store                   | Close          | CI passes, with the container smoke test    |
 | #16 Execution and trust boundaries | Close          | CI passes and #5 is merged, as #16 requires |
 
 The bodies of the issues repeat plans for the whole product. What belongs to another issue is listed
@@ -76,6 +78,50 @@ two pinned files through search, ranking, pagination, resolution, verification a
 disabled plugin, an update, an incompatible SDK and a changed file. Vitest runs it against the sources, and
 `pnpm test:pack` against a plugin built elsewhere with the packed packages.
 
+## #7 REST API, Torznab and OpenAPI
+
+"Interop" is [`scripts/interop.mjs`](../scripts/interop.mjs): the real Prowlarr, Sonarr and Radarr in pinned versions
+against two synthetic providers ([versions and results](torznab.md#tested-applications)).
+
+| Criterion                                                                                  | Implementation                                                                | Evidence                                                                                                         |
+| ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Search, resolve, provider list and state, health and readiness; DTOs apart from the domain | `server/api/v1`, `server/api/app.ts` (ADR 018)                                | `api/rest.test.ts`: "publishes exactly the documented fields", "lists capabilities and state, but no internals"  |
+| Typed errors, partial results, cursors bound to the query, limits and cancellation         | `server/api/errors.ts`, `server/application/admission`                        | `api/rest.test.ts`; `api/access.test.ts`: admission                                                              |
+| API key and operator password are separate, with bounded attempts                          | `server/api/access.ts`                                                        | `api/access.test.ts`: two credentials, throttling; interop: the password as API key                              |
+| OpenAPI and Swagger UI from local files, for the operator only                             | `server/api/docs.ts`                                                          | `api/docs.test.ts`; container smoke test: documentation                                                          |
+| Registration and capabilities in real applications                                         | `server/api/torznab`                                                          | Interop: registration; `api/torznab.test.ts`: capabilities                                                       |
+| Generic, movie and television searches, categories, `offset` and `limit`, attributes       | `torznab/request.ts`, `window.ts`, `documents.ts`                             | Interop: searches, 130 releases in two pages; `api/torznab.test.ts`: requests of common clients                  |
+| Only supported capabilities are advertised                                                 | `torznab/documents.ts`                                                        | Interop: "reads no search by identifiers"; `api/torznab.test.ts`: "name only what an enabled provider can do"    |
+| Stable GUIDs across searches, restarts and provider versions                               | `identity/release-guid.ts` (ADR 017)                                          | Interop: restart; `api/torznab.test.ts`: GUIDs; `api/identity.test.ts`                                           |
+| Signed links to torrent metadata and magnet links                                          | `torznab/routes.ts`                                                           | Interop: downloads, directly and through Prowlarr; `api/torznab.test.ts`: links                                  |
+| Public URL, trusted proxies, `Host` header                                                 | `server/infrastructure/config.ts`, [Behind a reverse proxy](reverse-proxy.md) | Interop runs behind a proxy, below a path and with a forged `Host`; `api/access.test.ts`: addresses in responses |
+| No credentials, references, passkeys or signed links in logs and XML                       | ADR 018                                                                       | Interop: leaks; `api/torznab.test.ts`; `tests/integration/api`: "has left nothing private in the log"            |
+| RSS                                                                                        | `torznab.feed` (ADR 018)                                                      | Interop: RSS sync. **A substitute with limits:** [New releases](torznab.md#new-releases)                         |
+| IMDb, TMDB and TVDB                                                                        | Not supported and not advertised; numbers in results only                     | [Limits](torznab.md#limits); interop: capabilities                                                               |
+
+Torrent files and magnet links carry the trackers of their source, and so a passkey if there is one, because they do not
+work without them. They go only to whoever has the API key or a signed link.
+
+## #10 Plugin store
+
+| Criterion                                                         | Implementation                              | Evidence                                                                                                                     |
+| ----------------------------------------------------------------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Manager owned by the application; desired and active state apart  | `server/application/plugins` (ADR 016)      | `plugin-store/manager.test.ts`: desired and active state                                                                     |
+| Immutable versioned artifacts, staging, digests read back         | `server/infrastructure/plugin-store`        | `plugin-store/manager.test.ts`, `plugin-store/store.test.ts`                                                                 |
+| Atomic lockfile, unusable ones are left alone                     | `lockfile.ts`, `files.ts`                   | `plugin-store/lockfile.test.ts`; `plugin-store/store.test.ts`: an unusable lockfile                                          |
+| Recovery after a crash or disk error at any write, old state kept | `filesystem-plugin-store.ts`                | `plugin-store/interruption.test.ts` stops it before every single write                                                       |
+| Quotas, links and paths, incompatible manifests                   | Same, `state.ts`, `inspect-package.ts`      | `plugin-store/store.test.ts`: links; `plugin-store/manager.test.ts`                                                          |
+| Manual mode unchanged                                             | `server/plugin-composition.ts`              | `tests/integration/plugin-store`: manual plugins                                                                             |
+| **Follow-up:** one writer, by a lock of the kernel                | `ownership.ts`                              | `plugin-store/ownership.test.ts`; container smoke test: "one server owns the plugin store"                                   |
+| **Follow-up:** suspended writers                                  | Nobody can take over                        | `plugin-store/interruption.test.ts`: suspended at every step; `tests/integration/plugin-store`: a real process and `SIGSTOP` |
+| **Follow-up:** concurrent startup                                 | The lock is taken before anything is read   | `tests/integration/plugin-store`: "start at once: one of them wins", "belong to one server"                                  |
+| **Follow-up:** killed processes and stale ownership               | The kernel frees the lock                   | `tests/integration/plugin-store`: "recover from one that was killed", also with a child that lives on                        |
+| **Follow-up:** unsupported file systems are refused               | List of types and a second attempt          | `plugin-store/ownership.test.ts`: ownership is refused                                                                       |
+| **Follow-up:** files of running plugins stay                      | `activate`                                  | `plugin-store/store.test.ts`: the files of running plugins; `tests/integration/plugin-store`: "keep what runs"               |
+| **Follow-up:** clients use the server's API                       | The store cannot be opened next to a server | ADR 016, contract for #12                                                                                                    |
+
+Not shown by a test: power failures, and the supported file systems other than ext4.
+
 ## #16 Provider execution and trust boundaries
 
 | Criterion                                                            | Implementation                                                | Evidence                                                                      |
@@ -129,12 +175,12 @@ This is a review of the parts named here, not an exhaustive security audit.
 
 ## Left to other issues
 
-| What                                                                 | Issue      |
-| -------------------------------------------------------------------- | ---------- |
-| REST, Torznab and OpenAPI, including the open attributes map         | #7         |
-| Publishing the packages and the image                                | #8         |
-| Metrics endpoint, benchmarks on low-power hardware, final acceptance | #9         |
-| Plugin store, sources, administration, reconciliation, upgrades      | #10 to #14 |
-| Diagnostics                                                          | #17        |
-| Developer CLI and a generated template                               | #18        |
-| Safe mode                                                            | #19        |
+| What                                                                 | Issue                         |
+| -------------------------------------------------------------------- | ----------------------------- |
+| Publishing the packages and the image                                | #8                            |
+| Metrics endpoint, benchmarks on low-power hardware, final acceptance | #9                            |
+| Plugin sources, administration, reconciliation, upgrades             | #11 to #14                    |
+| Asking providers for new releases, and by identifiers                | No issue yet; changes the SDK |
+| Diagnostics                                                          | #17                           |
+| Developer CLI and a generated template                               | #18                           |
+| Safe mode                                                            | #19                           |

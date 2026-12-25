@@ -1,6 +1,7 @@
 # ADR 016: plugin manager and persistent artifact store
 
-Status: accepted (issue #10)
+Status: accepted (issue #10). The [lock](#ownership) was replaced in the follow-up to #10: a lease with a gap became a
+lock of the kernel, held for the life of the server.
 
 ## Context
 
@@ -19,8 +20,8 @@ full disks and two processes at once. There is no database.
 - **Active** state is what a process has loaded. It is known to that process only and never written down,
   because a file could claim something that is no longer true.
 - `restartRequired` is the difference between the two. Operations change the desired state and nothing
-  else: **no operation loads, unloads or runs code.** A process that runs no plugins, such as a command-line
-  tool, does not know the active state and says so (`undefined`).
+  else: **no operation loads, unloads or runs code.** Only the server has the store open, so whoever
+  can change the desired state always knows the active one, too.
 
 ### Parts
 
@@ -29,7 +30,7 @@ full disks and two processes at once. There is no database.
 | [`managed-plugin.ts`](../../apps/server/src/domain/managed-plugin.ts)              | Types, provenance, `PluginManagementError` with a typed `reason`           |
 | [`PluginManager`](../../apps/server/src/application/plugins/plugin-manager.ts)     | Operations and their rules. Knows no HTTP, no paths and no artifact source |
 | [`PluginStore`](../../apps/server/src/application/plugins/plugin-store.ts)         | Port: read, change atomically, verify                                      |
-| [`infrastructure/plugin-store`](../../apps/server/src/infrastructure/plugin-store) | Files, lock and lockfile                                                   |
+| [`infrastructure/plugin-store`](../../apps/server/src/infrastructure/plugin-store) | Files, ownership and lockfile                                              |
 | [`plugin-composition.ts`](../../apps/server/src/plugin-composition.ts)             | Turns desired state into what the existing loader takes                    |
 
 ### Layout
@@ -42,10 +43,10 @@ full disks and two processes at once. There is no database.
     artifacts/<id>/<version>/<number>-<artifact digest>/{manifest.json,plugin.mjs}   files 0400
     staging/<number>/                     one package, while it is being checked
     recovery/plugins.lock.json            the lockfile before the last change
-    lock/<number>                         see below
 ```
 
-`<number>` is that of the change that created the entry (see [Lock](#lock)). ID, version and digest are
+`<number>` is that of the change that created the entry. It is one more than every number in use, so no two changes
+ever write to the same path. `plugins/lock`, from the first version of the store, is removed. ID, version and digest are
 validated before they become part of a path, and the lockfile contains no
 paths at all. Links below the data directory are refused.
 
@@ -66,17 +67,18 @@ Anything unexpected stops the server and every operation, and the file is left a
 
 Every change goes through one function:
 
-1. Refuse an unusable lockfile. Take the lock. On first use write an empty lockfile.
-2. Remove everything that the lockfile does not refer to and no later change created: leftovers of
-   interrupted changes.
+1. Check that the data directory is still the one that is [owned](#ownership). Refuse an unusable lockfile. On first
+   use write an empty one.
+2. Remove everything that is neither installed nor running: leftovers of interrupted changes, and what the last
+   server ran.
 3. Compute the new state from the committed one. Rules and quotas are applied here.
 4. For a new version: write it to `staging`, `fsync`, **read it back and compare the digests**, rename it to
    its place, `fsync` the directory.
 5. Copy the current lockfile to `recovery`. For a repair the copy is the new one instead: the one before
    would lead to the damaged files.
-6. Write the new lockfile to a temporary file and `fsync` it. Check the lock, rename in the same synchronous
-   step, `fsync` the directory. **This rename is the commit.**
-7. Remove what is no longer referred to. Release the lock.
+6. Write the new lockfile to a temporary file and `fsync` it. Check the ownership again, rename in the same
+   synchronous step, `fsync` the directory. **This rename is the commit.**
+7. Remove what is neither installed nor running any more.
 
 So an artifact is always complete before the lockfile mentions it, and is deleted only after the lockfile
 has stopped mentioning it. No separate journal is needed. A failure before the commit leaves the old
@@ -86,34 +88,43 @@ state and at most one unused package. An error after the rename is always
 A repair is no exception. When a version is installed again and its stored files are damaged, the new ones get
 a place of their own, and the commit points the version to them.
 
-### Lock
+### Ownership
 
-Node.js has no file locks, and process IDs mean nothing between containers that share a volume. The lock is
-a lease:
+**One server owns the store from its start to its end, and is the only one that writes.** Everybody else, such as a
+command-line tool, asks that server through its API.
 
-- The holder creates `lock/<highest number + 1>` exclusively and touches it every 3 seconds. The highest
-  number counts, and a number is never reused.
-- A holder that has not touched its file for 15 seconds is considered dead, and the next number may be taken.
-  After a crash in the middle of a change, changes are refused for up to 15 seconds.
-- A holder trusts its own lease for only 10 seconds since the last touch, and checks it right before each
-  commit. One that was suspended gets `LOCK_LOST` and commits nothing.
+- The server opens the data directory and takes an exclusive `flock(2)` on it. Node.js has no function for that, so
+  the program `flock` of util-linux does it for the open directory that it inherits. The lock belongs to the open
+  file, so it stays with the server when the program has ended.
+- **The kernel keeps it for as long as the server lives.** Nobody can take over from a process that is suspended,
+  however long, so there is no writer that comes too late. No clock is involved.
+- **The kernel frees it when the process ends,** also after `SIGKILL`. The next start need not wait. Programs that the
+  server starts do not inherit the open directory, so a browser that outlives it does not keep the lock.
+- A second server ends at startup with `STORE_BUSY`, before it has read or changed anything.
+- The lock is on the directory itself. There is no lock file that somebody could delete or replace. If the whole
+  directory is replaced while the server runs, changes are refused with `LOCK_LOST`.
 
-No check can stop a system call that a suspended process has already begun, so the checks are not what the
-files depend on. **Every holder works under names that carry its own number, and never deletes anything with
-a higher one.** What it does after it has been replaced therefore cannot touch the files of its successors:
-its package and temporary files are leftovers that the next change removes.
+**It fails closed.** `STORE_UNSUPPORTED` stops the start if nobody could rely on the lock:
 
-What remains is the commit itself, because all holders replace the same lockfile. The check and the rename are
-one synchronous step, so this takes a process that the system suspends exactly between two system calls, for
-more than five seconds, while another one makes a change. That change can then be lost. The process checks
-again afterwards and reports `STORE_UNAVAILABLE`, and startup verifies the enabled plugins as always, but
-neither brings the lost change back. This gap is accepted; [Alternatives](#alternatives) says what would
-close it.
+- on a file system that is not on the list: ext2, ext3, ext4, XFS, Btrfs, ZFS, F2FS, bcachefs, tmpfs, overlayfs. NFS
+  and SMB are missing because there it depends on the server and on mount options whether others notice a lock.
+  FUSE, 9p and virtiofs are missing because one type stands for programs that do and programs that do not. That
+  includes directories of the host in Docker Desktop, and the user shares of Unraid and mergerfs;
+- if a second attempt by the same process gets the lock, too, in spite of the list;
+- without the program `flock`, or on another system than Linux.
 
-The lock is held for **one change**, not for the life of the server, so that a command-line tool can work
-next to a running server. A second process is refused at once (`STORE_BUSY`). Within a process up to
-16 changes wait for each other. Reading and starting need no lock. If a change
-removes files while the server verifies them, startup reads the state again, up to three times in all.
+Within the server, changes wait for each other, up to 16. Reading needs no turn.
+
+### Files of running plugins
+
+The loader gets its files from `activate`, and from then on **no change removes them until the next start**, not even
+`remove` or a repair, which stores the new files next to the old ones. `removeVersion` refuses a version that runs
+(`VERSION_IN_USE`). So a server that has a plugin loaded can still read what it runs, and a removal can be undone from
+the disk. These files do not count towards `maxTotalBytes`: together the store can need the limit twice until the next
+start. This protects from the store itself, not from someone who deletes files by hand.
+
+The server gives up the store last when it stops, after requests and providers have ended, because the next owner
+removes what is no longer installed.
 
 ### Startup
 
@@ -144,10 +155,8 @@ by itself**.
 - **#12, API and CLI.** Every method of `PluginManager` is one operation, and `reason` maps to a status code.
   `inspect` shows what is about to be trusted, `approval` carries the operator's explicit confirmation and,
   if given, the expected digests. The manager does not know who calls: adapters demand the password.
-  `Application.plugins` is absent in manual mode. Only the server knows what it runs. A process that
-  does not know (`active` is `undefined`) cannot remove single versions (`VERSION_IN_USE`), because one of them
-  may be running and be the only one that is known to work. A command-line tool should therefore ask the
-  server while there is one. If it is certain that there is none, it says so with an empty list.
+  `Application.plugins` is absent in manual mode. **A command-line tool or another client must use the API.** It
+  cannot open the store next to a running server: that ends with `STORE_BUSY`.
 - **#13, declarative mode.** The lockfile's `mode` says who owns the desired state. A declarative store is
   refused by this version, and a reconciler can recognize a managed one instead of overwriting it.
 - **#14, lifecycle.** `install` never changes what is desired; `selectVersion` does, in one commit, and
@@ -156,7 +165,8 @@ by itself**.
   Both stay in the store until something else is selected. An upgrade or rollback policy, draining and
   recovery from a failed start build on that.
 - **#19, backup and migration.** A backup is `plugins.lock.json` and `plugins/artifacts`, taken together
-  while nothing changes. `staging`, `recovery` and `lock` are not part of it. A migration starts where
+  while nothing changes. `staging` and `recovery` are not part of it. A restore needs a stopped server, which
+  opening the store proves. A migration starts where
   `parseLockfile` finds another `schemaVersion`.
 
 ## Trust
@@ -171,16 +181,22 @@ same user ID, and a plugin is one.
 - **SQLite.** Transactions and locks for free, but a database file cannot be read or compared by people, and
   `node:sqlite` is not stable in every supported Node.js version.
 - **A write-ahead journal.** Needed if several files had to change together. Here one rename decides.
-- **A lock for the life of the server.** Simpler to reason about, but a tool could then only work while the
-  server is stopped, and a crash would delay the next start.
-- **A lock with a process ID.** Frees the lock at once after a crash, but every container starts its
-  server with the same few IDs.
-- **One state file per change.** Every change would create `<number>.json` exclusively, and the highest number
-  would count. A writer that comes too late could then only add an older file, which nobody reads, so the gap
-  described under [Lock](#lock) would not exist. But there would no longer be one lockfile that people can
-  read, compare, back up and restore, and #13 and #19 would have to deal with several. That is too much for a
-  gap that needs two processes that change plugins at once and a pause at exactly the wrong moment.
-- **A lock that the kernel enforces.** Would close the gap too, but needs a native dependency.
+- **A lease,** as in the first version: a file that its holder touches every few seconds, and that counts as abandoned
+  after 15. A holder that the system suspended between its last check and the rename could then replace the state of
+  its successor. No check closes that gap, because time passes between any check and what follows it. It also kept
+  changes waiting after a crash, and depended on clocks.
+- **A lock for each change** would let a tool work next to the server. But then somebody could remove what the server
+  runs, and a tool cannot know what that is.
+- **A lock with a process ID.** Means nothing between containers, which all start their server with the same few IDs.
+- **One state file per change,** created exclusively, would make late writers harmless without a lock, but there
+  would no longer be one lockfile that people can read, compare, back up and restore.
+- **A native module for `flock` or `fcntl`.** Has to be built for every platform and version of Node.js, and runs in the
+  process. The program is part of every common Linux distribution. `fcntl` locks also end as soon as the process closes
+  any descriptor of the file.
+- **An exclusive lock through SQLite.** Would work, but the module is not stable in every supported version of Node.js,
+  and its file would exist for nothing else.
+- **Trusting every file system** and only documenting which ones work. The failure would be silent, and rare enough that
+  nobody would connect it with its cause.
 - **Resetting a damaged lockfile from the copy.** Convenient, but would silently undo a change.
 - **Removing old versions automatically.** The one that is removed may be the only one that works.
 - **Staging that lasts across requests.** Would let an operator approve later what was uploaded before, but
@@ -190,8 +206,14 @@ same user ID, and a plugin is one.
 
 - The state of a killed process is safe, and tests stop it before every single write. Power failures rely on
   `fsync` as the file system implements it, which tests cannot show.
-- The data directory needs a file system with atomic renames and exclusive creation. Network file systems
-  are not tested.
+- The managed mode needs Linux, util-linux and a local file system. Tests run on ext4 and, in a container, on a Docker
+  volume. The other file systems on the list are there because of their documentation, not because of a test.
+- Two machines that mount the same block device are not noticed, and destroy an ordinary file system anyway.
+- A container that is replaced must have ended before its successor starts, or the successor ends with `STORE_BUSY`
+  and has to be started again. Rolling updates with two replicas are not possible.
+- The server starts a program at startup, twice, which takes a few milliseconds. It gets no environment variables of
+  the server.
+- A server of the first version does not know this lock. Stop it before the new one starts.
 - After `remove`, the copy in `recovery` refers to files that are gone. After an interrupted change it can
   equal the current state, so that there is no older one to go back to.
 - A plugin that is intact but fails while it is imported stops startup, as in manual mode. Until #14 and #19

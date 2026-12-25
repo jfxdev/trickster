@@ -10,6 +10,7 @@ import {
   DEFAULT_PLUGIN_STORE,
   PLUGIN_STORE_CEILINGS,
 } from '../src/application/plugins/settings.js';
+import { MAX_FEED_TITLES, NO_FEED } from '../src/application/search/feed.js';
 import { DEFAULT_RANKING, WEIGHT_BOUNDS } from '../src/application/ranking/settings.js';
 import { DEFAULT_RESOLUTION } from '../src/application/resolution/settings.js';
 import { DEFAULT_SEARCH, SEARCH_CEILINGS } from '../src/application/search/settings.js';
@@ -143,6 +144,28 @@ describe('ranking weights', () => {
   });
 });
 
+describe('titles for Torznab', () => {
+  const load = (feed: string) =>
+    loadSettings(file('feed.yaml', `version: 1\ntorznab: { feed: ${feed} }`)).torznab.feed;
+
+  it('are taken by category', () => {
+    expect(load('{ movie: [ " Reel " ], game: [Maze, Coil] }')).toEqual({
+      movie: ['Reel'],
+      series: [],
+      game: ['Maze', 'Coil'],
+    });
+  });
+
+  it.each([
+    ['too many', `{ movie: [${Array(MAX_FEED_TITLES + 1).join('x, ')}x] }`],
+    ['empty ones', '{ movie: [" "] }'],
+    ['too long ones', `{ movie: [${'x'.repeat(201)}] }`],
+    ['an unknown category', '{ music: [x] }'],
+  ])('are refused at startup if there are %s', (_name, feed) => {
+    expect(() => load(feed)).toThrow('torznab.feed');
+  });
+});
+
 describe('settings', () => {
   it('has safe defaults', () => {
     expect(loadSettings({})).toEqual({
@@ -152,6 +175,7 @@ describe('settings', () => {
       scraper: DEFAULT_LIMITS,
       search: DEFAULT_SEARCH,
       ranking: DEFAULT_RANKING,
+      torznab: { feed: NO_FEED },
       resolution: DEFAULT_RESOLUTION,
       cache: DEFAULT_CACHE,
       plugins: { directory: undefined, allow: [] },
@@ -180,6 +204,7 @@ describe('settings', () => {
       scraper: DEFAULT_LIMITS,
       search: DEFAULT_SEARCH,
       ranking: DEFAULT_RANKING,
+      torznab: { feed: NO_FEED },
       resolution: DEFAULT_RESOLUTION,
       cache: DEFAULT_CACHE,
       plugins: { directory: undefined, allow: [] },

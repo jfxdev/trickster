@@ -6,6 +6,7 @@ import { API_KEY } from '../../../../tests/support/env.js';
 import { fakeRelease } from '../../../../tests/support/fake-executor.js';
 import { torrentFileName } from '../../src/api/torznab/file-name.js';
 import { filterFor } from '../../src/api/torznab/categories.js';
+import type { FeedSettings } from '../../src/application/search/feed.js';
 import { readWindow } from '../../src/api/torznab/window.js';
 import { element } from '../../src/api/torznab/xml.js';
 import { AppError } from '../../src/domain/errors.js';
@@ -177,9 +178,10 @@ describe('feeds', () => {
 
 /** As the usual applications ask, by what is publicly documented about them. No recordings. */
 describe('requests of common clients', () => {
-  const ask = async (parameters: string) => {
+  const ask = async (parameters: string, feed?: Partial<FeedSettings>) => {
     const queried = sources.map(recording);
-    const { get } = await start({ sources: queried });
+    const settings = feed === undefined ? {} : { torznab: { feed } };
+    const { get } = await start({ sources: queried, settings });
     const response = await get(`/torznab/api?${parameters}&apikey=${API_KEY}`, {});
     return { response, queries: queried.flatMap(({ queries }) => queries) };
   };
@@ -212,6 +214,26 @@ describe('requests of common clients', () => {
     ],
     ['one category', 't=search&q=x&cat=2000', [{ category: 'movie' }]],
     ['games for PC', 't=search&q=x&cat=4050', [{ category: 'game' }]],
+    [
+      'a movie as Radarr does, with the year behind the title',
+      't=search&cat=2000,2010&q=Paper%20Lighthouse%202021',
+      [
+        { category: 'movie', title: 'Paper Lighthouse', year: 2021 },
+        { category: 'movie', title: 'Paper Lighthouse 2021', year: null },
+      ],
+    ],
+    [
+      'a movie with a year in its title',
+      't=movie&q=Lighthouse%201984%20(2021)',
+      [{ title: 'Lighthouse 1984', year: 2021 }, { title: 'Lighthouse 1984 (2021)' }],
+    ],
+    ['a movie named like a year', 't=movie&q=1984', [{ title: '1984', year: null }]],
+    ['a movie with two years', 't=movie&q=x%201984&year=2021', [{ title: 'x 1984', year: 2021 }]],
+    [
+      'a series with a year',
+      't=tvsearch&q=Harbour%202005',
+      [{ title: 'Harbour 2005', year: null }],
+    ],
   ])('asks for %s', async (_name, parameters, expected) => {
     const { response, queries } = await ask(parameters);
     expect(response.statusCode).toBe(200);
@@ -219,7 +241,7 @@ describe('requests of common clients', () => {
   });
 
   it.each([
-    ['what is new', 't=tvsearch&cat=5030,5040&extended=1&offset=0&limit=100'],
+    ['what is new in a category nobody has', 't=search&cat=3000'],
     ['a category nobody has', 't=search&q=x&cat=3000,7020'],
     ['categories of another function', 't=movie&q=x&cat=5000'],
     ['a distant offset', 't=search&q=x&offset=500'],
@@ -227,6 +249,28 @@ describe('requests of common clients', () => {
     const { response, queries } = await ask(parameters);
     expect(response.statusCode).toBe(200);
     expect(itemsOf(response.body)).toEqual([]);
+    expect(queries).toEqual([]);
+  });
+
+  it('answers what is new with what the titles of the operator find', async () => {
+    const feed = { movie: ['Reel', 'Coil'], series: ['Harbour'] };
+    const all = await ask('t=search&extended=1', feed);
+    // Both titles find the same movie, which is listed once.
+    expect(titlesOf(all.response.body).sort()).toEqual(['Harbour & Glass < S01E02', 'Reel']);
+    expect(all.queries.map(({ title }) => title)).toEqual(['Reel', 'Coil', 'Harbour']);
+    const series = await ask('t=tvsearch&cat=5030,5040&extended=1&offset=0&limit=100', feed);
+    expect(series.queries).toMatchObject([{ category: 'series', title: 'Harbour', season: null }]);
+    // Not an error: a client that asks regularly would stop using the indexer.
+    const games = await ask('t=search&cat=4050', feed);
+    expect([games.response.statusCode, titlesOf(games.response.body)]).toEqual([200, []]);
+  });
+
+  it('says what to configure when nothing stands in for what is new', async () => {
+    const { response, queries } = await ask('t=tvsearch&cat=5030,5040&extended=1');
+    // Applications show the description only with this status.
+    expect(response.statusCode).toBe(200);
+    expect(errorOf(response.body)).toBe(203);
+    expect(response.body).toContain('torznab.feed');
     expect(queries).toEqual([]);
   });
 
@@ -322,6 +366,26 @@ describe('offset and limit', () => {
     const { titles, total } = await feed(get, 'offset=0&limit=100000');
     expect(titles.length).toBeLessThanOrEqual(100);
     expect(total).toBeUndefined();
+  });
+});
+
+describe('GUIDs', () => {
+  it('survive a restart and a new version of the provider, but the old links do not', async () => {
+    const guidAndLink = async (version: string, find: FakeSource['find']) => {
+      const { get } = await start({ sources: [{ id: 'one', version, ...(find && { find }) }] });
+      const [item] = itemsOf((await get('/torznab/api?t=movie&q=reel')).body);
+      return { get, guid: one(item, 'guid')?.text, link: pathOf(item) };
+    };
+    const find = () => ({ items: [fakeRelease('one:1')] });
+    const before = await guidAndLink('1.0.0', find);
+    await stop();
+    const after = await guidAndLink('1.1.0', find);
+    expect(before.guid).toBeDefined();
+    expect(after.guid).toBe(before.guid);
+    expect(after.link).not.toBe(before.link);
+    const old = await after.get(before.link, {});
+    expect([old.statusCode, errorOf(old.body)]).toEqual([410, 300]);
+    expect((await after.get(after.link, {})).statusCode).toBe(302);
   });
 });
 

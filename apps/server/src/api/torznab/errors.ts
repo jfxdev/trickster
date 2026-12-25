@@ -45,6 +45,16 @@ export const incorrect = (name: string) =>
 export const noSuchFunction = () => new TorznabError(400, NO_SUCH_FUNCTION, 'No such function');
 export const notAvailable = () =>
   new TorznabError(400, FUNCTION_NOT_AVAILABLE, 'No enabled provider supports this function');
+/**
+ * With status 200, as Newznab has it: applications show the description to the operator only then. This is the one
+ * error whose text says what to do, and it appears when an indexer is set up.
+ */
+export const noFeed = () =>
+  new TorznabError(
+    200,
+    FUNCTION_NOT_AVAILABLE,
+    'This server has no list of new releases until torznab.feed is set in its configuration',
+  );
 export const failed = (status: 503 | 504, description: string) =>
   new TorznabError(status, UNKNOWN, description, 60_000);
 

@@ -11,6 +11,7 @@ import {
   type ActivePlugin,
   type InstallRequest,
   type PluginPackage,
+  type PluginStore,
   type PluginStoreLimits,
 } from '@trickster/server';
 import { contentHasher } from '../../src/infrastructure/content-hasher.js';
@@ -50,12 +51,13 @@ export function installRequest(
   };
 }
 
-/** A temporary data directory. Every manager stands for a process of its own. */
+/** A temporary data directory. Every `open` stands for a process of its own, which starts after the last has ended. */
 export function dataDirectory() {
   const base = realpathSync(mkdtempSync(join(tmpdir(), 'trickster-data-')));
   const root = join(base, 'data');
   mkdirSync(root);
   const clock = createFakeClock();
+  let owner: PluginStore | undefined;
   return {
     /** Holds the data directory; a place for files outside it. */
     base,
@@ -63,38 +65,42 @@ export function dataDirectory() {
     clock,
     lockfile: join(root, 'plugins.lock.json'),
     async open({
-      active,
+      active = [],
       limits = {},
       sdkVersion,
-      clock: own = clock,
     }: {
       active?: readonly ActivePlugin[];
       limits?: Partial<PluginStoreLimits>;
       sdkVersion?: string;
-      clock?: typeof clock;
     } = {}) {
       const logger = createFakeLogger();
-      const store = await openFilesystemPluginStore({ directory: root, clock: own, logger });
+      await owner?.close();
+      const store = await openFilesystemPluginStore({ directory: root, logger });
+      owner = store;
       const manager = createPluginManager({
         store,
         active,
         limits: { ...DEFAULT_PLUGIN_STORE, ...limits },
         hasher: contentHasher,
-        clock: own,
+        clock,
         logger,
         ...(sdkVersion === undefined ? {} : { sdkVersion }),
       });
       return { store, manager, logger };
     },
-    /** Paths of all files, without those of the lock. */
+    /** The last process has died, so it closes nothing. Whoever calls this has to free its lock. */
+    abandon: () => {
+      owner = undefined;
+    },
+    /** Paths of all files. */
     files: () =>
       readdirSync(root, { recursive: true, withFileTypes: true })
         .filter((entry) => !entry.isDirectory())
         .map((entry) => relative(root, join(entry.parentPath, entry.name)))
-        .filter((path) => !path.startsWith('plugins/lock/'))
         .sort(),
     state: () => JSON.parse(readFileSync(join(root, 'plugins.lock.json'), 'utf8')) as unknown,
     remove: () => {
+      void owner?.close();
       rmSync(base, { recursive: true, force: true });
     },
   };

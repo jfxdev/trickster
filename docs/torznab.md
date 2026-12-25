@@ -11,6 +11,19 @@ Set `TRICKSTER_PUBLIC_URL` to the address **under which the application reaches 
 results start with it. In a network of containers that may be `http://trickster:8080`. Without it, and without a
 fixed address to listen on, searches fail with an error that says so. Addresses are never guessed from a request.
 
+**Prowlarr, Sonarr and Radarr accept the indexer only if it has something to show for a search without a title.** They
+ask for new releases, which no provider can be asked for. So name something that your sources are certain to have:
+
+```yaml
+torznab:
+  feed: # up to three titles for each category
+    movie: [Title of a movie]
+    series: [Title of a series]
+```
+
+Sonarr needs a title under `series`, Radarr one under `movie`, and Prowlarr either. Without the setting they refuse the
+indexer and show that `torznab.feed` is missing. See [New releases](#new-releases) for what it does and does not do.
+
 ## Functions
 
 | `t`        | Categories | Parameters                                                       |
@@ -19,6 +32,10 @@ fixed address to listen on, searches fail with an error that says so. Addresses 
 | `search`   | all        | `q`, `cat`, `offset`, `limit`                                    |
 | `tvsearch` | TV         | the same and `season` (`1`, `S01`), `ep` (`2`, `E02`) and `year` |
 | `movie`    | movies     | the same and `year`                                              |
+
+A **year at the end of `q`** is searched in both ways if movies are searched and `year` is missing: `Some Title 2021` finds
+`Some Title` of 2021, and what a source finds for the whole text. Radarr writes the year there. For series the text
+stays as it is.
 
 `caps` lists only what an enabled provider can do. Whether a source filters by season or year itself depends on its
 provider; results that state another season, episode or year are left out either way.
@@ -56,11 +73,11 @@ formed and which torrent it is, not that its content is safe or authentic.
 
 ## Limits
 
-- **No list of new releases.** A request without `q` gets an empty feed, because no provider can be asked for what is
-  new. Automatic checks for new releases therefore find nothing, and an application may complain about an empty
-  answer when it tests the indexer. Use it for searches.
+- **No real list of new releases.** See [below](#new-releases).
 - **No search by IMDb, TMDB or TVDB numbers.** They are not advertised, and ignored beside `q`. Alone they are an
-  error, as are a season or episode without `q`.
+  error, as are a season or episode without `q`. The applications then search by title, so they can mix up works
+  with the same one. Radarr adds the year, Sonarr does not. IMDb and TMDB numbers **in results** are passed on if the
+  source states them; there is no place for a TVDB number in the metadata yet.
 - **No daily episodes** (`season=2024&ep=05/13`).
 - **`offset` goes no further than `search.maxResults`** (500 by default). Beyond that the feed is empty. The total is
   stated only if it is known.
@@ -70,18 +87,54 @@ formed and which torrent it is, not that its content is safe or authentic.
 - A feed has what was found in time. If no provider could answer, it is an error and not an empty feed.
 - No JSON (`o=json`), and no functions for music, books or details.
 
-**Tested** with requests written after the public description of the protocol, and with a strict XML parser. **Not
-tested** with the applications themselves.
+## New releases
+
+A request without `q` gets what the titles in `torznab.feed` find, each release once. **It is a search for the same
+titles again and again, not a list of what is new.** The automatic check of Sonarr and Radarr (_RSS Sync_) therefore
+notices new releases of these titles only. For everything else use their searches.
+
+- A category without a title has an empty feed. With no title at all the answer is error 203 with the HTTP status 200,
+  because the applications show the text of an error only with that status.
+- Each check costs one search for each title. The answers are cached like those of other searches.
+- Choose titles that will still be there in a year. If a source has nothing for them any more, the applications report
+  the indexer as broken the next time they test it.
+
+A list of what is new needs providers that can be asked for one, and thus a change of the SDK.
+
+## Tested applications
+
+[`scripts/interop.mjs`](../scripts/interop.mjs) runs the real applications against two invented sources, without access
+to the internet. CI runs it when the server or the SDK changes.
+
+| Checked on 2026-12-25                                                | Prowlarr 3.2.1.5871 | Sonarr 4.0.20.3014                 | Radarr 7.1.2.11103            |
+| -------------------------------------------------------------------- | ------------------- | ---------------------------------- | ----------------------------- |
+| Refuses a server without `torznab.feed`, and says why                | Yes                 | Yes                                | Yes                           |
+| Registration, capabilities and categories                            | Yes                 | Yes                                | Yes                           |
+| The operator password as API key is refused                          | Yes                 | Yes                                | Yes                           |
+| Searches                                                             | `search`            | `tvsearch` with season and episode | `search` with the year in `q` |
+| Several pages with `offset`                                          |                     | Yes, 130 releases                  |                               |
+| Torrent metadata arrives unchanged, magnet links with the right hash | Yes                 | Yes                                | Yes                           |
+| RSS sync takes a release of a title in the feed                      |                     | Yes                                | Yes                           |
+| Given the indexer by Prowlarr                                        |                     | Yes                                | Yes                           |
+
+Also checked: GUIDs stay the same after a restart with a new version of the provider while old links end with 410, a
+forged `Host` header changes nothing, and neither the log nor the XML contain the API key, the password, a passkey of a
+tracker or a reference of a provider. The log contains no signed link either.
+
+**Not tested:** other versions, other applications, transfers by a real download client (the test saves the files to a
+folder), daily episodes and anime, searches that Prowlarr offers for one category, and TLS between the applications and
+Trickster.
 
 ## Errors
 
-`<error code="…" description="…"/>`, with the HTTP status of the [REST API](api.md#errors) and not always 200.
+`<error code="…" description="…"/>`, with the HTTP status of the [REST API](api.md#errors). The only error with status 200 is
+the one for a missing `torznab.feed`.
 
-| Code     | Meaning                                            |
-| -------- | -------------------------------------------------- |
-| 100      | Wrong API key or signature                         |
-| 200, 201 | A parameter is missing or wrong                    |
-| 202, 203 | No such function, or no enabled provider for it    |
-| 300      | The release is gone, or its link has expired       |
-| 500      | Too many requests or wrong keys. See `Retry-After` |
-| 900      | Anything else, such as a source that fails         |
+| Code     | Meaning                                                            |
+| -------- | ------------------------------------------------------------------ |
+| 100      | Wrong API key or signature                                         |
+| 200, 201 | A parameter is missing or wrong                                    |
+| 202, 203 | No such function, no enabled provider for it, or no `torznab.feed` |
+| 300      | The release is gone, or its link has expired                       |
+| 500      | Too many requests or wrong keys. See `Retry-After`                 |
+| 900      | Anything else, such as a source that fails                         |

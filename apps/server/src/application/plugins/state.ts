@@ -1,4 +1,3 @@
-import { isDeepStrictEqual } from 'node:util';
 import {
   PluginManagementError,
   type ActivePlugin,
@@ -10,9 +9,6 @@ import {
 import type { PluginStoreLimits } from './settings.js';
 
 export const NO_PLUGINS: PluginState = Object.freeze({ plugins: Object.freeze([]) });
-
-export const sameState = (one: PluginState, other: PluginState): boolean =>
-  isDeepStrictEqual(one, other);
 
 export function findPlugin(state: PluginState, id: string): ManagedPlugin {
   const plugin = state.plugins.find((entry) => entry.id === id);

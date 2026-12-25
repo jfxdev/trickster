@@ -1,6 +1,6 @@
 import { mkdir, readdir, rename, rm, rmdir } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
-import type { Clock, Logger } from '@trickster/sdk';
+import { basename, dirname, join } from 'node:path';
+import type { Logger } from '@trickster/sdk';
 import type { PluginChange, PluginStore } from '../../application/plugins/plugin-store.js';
 import { findVersion, NO_PLUGINS } from '../../application/plugins/state.js';
 import {
@@ -19,21 +19,22 @@ import {
   syncDirectory,
   writeNewFile,
 } from './files.js';
-import { acquireLease, type Lease } from './lease.js';
 import { MAX_LOCKFILE_BYTES, parseLockfile, serializeLockfile } from './lockfile.js';
+import { acquireOwnership, type Ownership } from './ownership.js';
 
 export const LOCKFILE = 'plugins.lock.json';
 const ARTIFACTS = 'plugins/artifacts';
 const STAGING = 'plugins/staging';
 const RECOVERY = 'plugins/recovery';
+/** Of earlier versions, which had another kind of lock. */
+const OLD_LOCK = 'plugins/lock';
 const READ_ATTEMPTS = 10;
-/** Changes of this process that may wait for each other. */
+/** Changes that may wait for each other. */
 const MAX_PENDING = 16;
 
 export interface FilesystemPluginStoreOptions {
-  /** An existing directory that is writable and belongs to one server. */
+  /** An existing directory on a supported file system. */
   readonly directory: string;
-  readonly clock: Clock;
   readonly logger: Logger;
 }
 
@@ -59,10 +60,10 @@ const pinOf = (id: string, version: InstalledVersion): PluginPin => ({
 
 /** Unique to one change, and recognizable when it is left behind. */
 const temporaryName = (generation: number): string => `.${LOCKFILE}.${String(generation)}.tmp`;
-const TEMPORARY = /^\.plugins\.lock\.json\.(\d+)\.tmp$/;
+const TEMPORARY = /^\.plugins\.lock\.json\.\d+\.tmp$/;
 
-/** The change that created an entry. 0 for anything that does not belong here. */
-const generationOf = (name: string): number => Number(/^(\d+)(?:-|$)/.exec(name)?.[1] ?? 0);
+/** The change that created the files at a path of `versionPath`. */
+const generationOf = (path: string): number => Number(basename(path).split('-')[0]);
 
 const versionsOf = ({ plugins }: PluginState) =>
   plugins.flatMap(({ id, versions }) => versions.map((version) => ({ id, version })));
@@ -85,10 +86,13 @@ async function removeIfEmpty(directory: string): Promise<void> {
   }
 }
 
-/** Opens the plugin store below a data directory. See ADR 016 for its layout and transactions. */
+/**
+ * Opens the plugin store below a data directory, and makes this process its only owner until it is closed. Rejects
+ * at once with `STORE_BUSY` if there is another one, and with `STORE_UNSUPPORTED` if nobody could be sure of that.
+ * See ADR 016 for its layout and transactions.
+ */
 export async function openFilesystemPluginStore({
   directory,
-  clock,
   logger,
 }: FilesystemPluginStoreOptions): Promise<PluginStore> {
   const root = await resolveRoot(directory).catch(() => {
@@ -99,8 +103,19 @@ export async function openFilesystemPluginStore({
   });
   const at = (path: string): string => join(root, path);
 
+  let ownership: Ownership;
+  try {
+    ownership = acquireOwnership(root);
+  } catch (error) {
+    throw storeFailure(error);
+  }
+  /** Files that this process runs. They stay, whatever becomes of the plugin, until the store is opened again. */
+  let running: readonly string[] = [];
+  /** Number of the last change. */
+  let generation = 0;
+
   /**
-   * Another process may replace the lockfile while it is being opened, which looks like an attempt to
+   * A change may replace the lockfile while it is being opened, which looks like an attempt to
    * redirect the reader. Unlike one, it is over by the next attempt.
    */
   async function readLockfile(attempts = READ_ATTEMPTS): Promise<Buffer> {
@@ -122,10 +137,10 @@ export async function openFilesystemPluginStore({
       if (error.code !== 'NOT_FOUND') {
         throw new PluginManagementError('LOCKFILE_INVALID', error.message);
       }
-      // The first change writes a lockfile before anything else, so these cannot be there first.
+      // The first change writes a lockfile before it stores anything, so these cannot be there first.
       const traces = [...(await list(at(ARTIFACTS))), ...(await list(at(RECOVERY)))];
       if (traces.length === 0) return { state: NO_PLUGINS };
-      // Unless another process has made the first change in the meantime.
+      // Unless the first change has been made in the meantime.
       if (!isRetry) return load(true);
       throw new PluginManagementError(
         'LOCKFILE_MISSING',
@@ -156,45 +171,42 @@ export async function openFilesystemPluginStore({
   }
 
   /**
-   * Removes everything that no installed version refers to, except what a later change has created.
-   * Links are removed, not followed.
+   * Removes everything that is neither installed nor running. Links are removed, not followed. Returns the
+   * highest number that is in use.
    */
-  async function sweep(state: PluginState, { generation }: Lease): Promise<void> {
+  async function sweep(state: PluginState): Promise<number> {
     const wanted = [
       ...versionsOf(state).map(({ id, version }) => versionPath(id, version)),
       ...(await unfinishedRepairs(state)),
+      ...running,
     ];
     const visit = async (parent: string, depth: number): Promise<void> => {
       for (const entry of await list(at(parent))) {
         const path = `${parent}/${entry.name}`;
-        if (depth === 0) {
-          const keep = wanted.includes(path) || generationOf(entry.name) > generation;
-          if (!keep) await rm(at(path), { recursive: true, force: true });
-          continue;
-        }
-        if (entry.isDirectory()) await visit(path, depth - 1);
-        if (wanted.some((used) => used.startsWith(`${path}/`))) continue;
-        if (entry.isDirectory()) await removeIfEmpty(at(path));
-        else await rm(at(path), { force: true });
+        if (wanted.includes(path)) continue;
+        const leadsToWanted = depth > 0 && wanted.some((used) => used.startsWith(`${path}/`));
+        if (entry.isDirectory() && depth > 0) await visit(path, depth - 1);
+        if (leadsToWanted) continue;
+        if (entry.isDirectory() && depth > 0) await removeIfEmpty(at(path));
+        else await rm(at(path), { recursive: true, force: true });
       }
     };
     await visit(STAGING, 0);
     await visit(ARTIFACTS, 2);
+    await rm(at(OLD_LOCK), { recursive: true, force: true });
     for (const directory of [root, at(RECOVERY)]) {
       for (const { name } of await list(directory)) {
-        const creator = TEMPORARY.exec(name)?.[1];
-        if (creator !== undefined && Number(creator) <= generation) {
-          await rm(join(directory, name), { recursive: true, force: true });
-        }
+        if (TEMPORARY.test(name)) await rm(join(directory, name), { recursive: true, force: true });
       }
     }
+    return Math.max(0, ...wanted.map((path) => generationOf(path)));
   }
 
   /** Makes `next` the committed state, and keeps `copy` to go back to. */
-  async function commit(next: Buffer, copy: Buffer | undefined, lease: Lease): Promise<void> {
-    const temporary = temporaryName(lease.generation);
+  async function commit(next: Buffer, copy: Buffer | undefined): Promise<void> {
+    const temporary = temporaryName(generation);
     const confirm = (): void => {
-      lease.assertHeld();
+      ownership.assertHeld();
     };
     if (copy !== undefined) {
       const recovery = at(RECOVERY);
@@ -204,8 +216,6 @@ export async function openFilesystemPluginStore({
     await replaceFile(at(LOCKFILE), at(temporary), next, confirm);
     try {
       await syncDirectory(root);
-      // The system can suspend a process even between the check and the rename.
-      lease.assertHeld();
     } catch {
       // Whatever the cause is, this is not one of the failures that change nothing.
       throw new PluginManagementError(
@@ -216,11 +226,8 @@ export async function openFilesystemPluginStore({
   }
 
   /** Stages, verifies and promotes one version. Nothing refers to it until the commit. */
-  async function add(
-    { id, version, files }: NonNullable<PluginChange['add']>,
-    lease: Lease,
-  ): Promise<void> {
-    const staging = `${STAGING}/${String(lease.generation)}`;
+  async function add({ id, version, files }: NonNullable<PluginChange['add']>): Promise<void> {
+    const staging = `${STAGING}/${String(generation)}`;
     const staged = at(staging);
     try {
       await mkdir(staged, { mode: 0o700 });
@@ -239,7 +246,6 @@ export async function openFilesystemPluginStore({
     const parent = dirname(target);
     await ensureDirectory(dirname(parent));
     await ensureDirectory(parent);
-    lease.assertHeld();
     await rename(staged, target);
     await syncDirectory(parent);
   }
@@ -254,48 +260,40 @@ export async function openFilesystemPluginStore({
   }
 
   async function transact(change: Parameters<PluginStore['update']>[0]): Promise<PluginState> {
-    // Refuses an unusable lockfile before anything is written.
-    const { state: found } = await load();
-    const used = versionsOf(found).map(({ version }) => version.generation);
-    for (const path of ['plugins', 'plugins/lock']) await ensureDirectory(at(path));
-    const lease = await acquireLease(at('plugins/lock'), clock, Math.max(0, ...used));
-    try {
-      let committed = await load();
-      if (committed.bytes === undefined) {
-        const bytes = serializeLockfile(NO_PLUGINS);
-        await commit(bytes, undefined, lease);
-        committed = { ...committed, bytes };
-      }
-      for (const path of [ARTIFACTS, STAGING, RECOVERY]) await ensureDirectory(at(path));
-      lease.assertHeld();
-      await sweep(committed.state, lease);
-
-      const next = await change(committed.state, lease.generation);
-      if (next === undefined) return committed.state;
-      const bytes = serializeLockfile(next.state);
-      // Before anything is stored: what cannot be read back must not be committed.
-      const state = parseLockfile(bytes);
-      if (next.add !== undefined) await add(next.add, lease);
-      // A repair changes nothing that one could want back, and the state before it leads to the
-      // damaged files, which are about to be removed.
-      const isRepair = versionsOf(committed.state).some(
-        ({ id, version }) => id === next.add?.id && version.version === next.add.version.version,
-      );
-      await commit(bytes, isRepair ? bytes : committed.bytes, lease);
-
-      try {
-        lease.assertHeld();
-        await sweep(state, lease);
-      } catch (error) {
-        // The change has been made. The next one tries again.
-        logger.warn('unused plugin files could not be removed yet', {
-          reason: storeFailure(error).message,
-        });
-      }
-      return state;
-    } finally {
-      await lease.release();
+    // Before anything is written. An unusable lockfile is refused here, too.
+    ownership.assertHeld();
+    let committed = await load();
+    // First of all makes sure that they are no links, which the cleanup would follow.
+    for (const path of ['plugins', ARTIFACTS, STAGING, RECOVERY]) await ensureDirectory(at(path));
+    generation = Math.max(generation, await sweep(committed.state)) + 1;
+    if (committed.bytes === undefined) {
+      const bytes = serializeLockfile(NO_PLUGINS);
+      await commit(bytes, undefined);
+      committed = { ...committed, bytes };
     }
+
+    const next = await change(committed.state, generation);
+    if (next === undefined) return committed.state;
+    const bytes = serializeLockfile(next.state);
+    // Before anything is stored: what cannot be read back must not be committed.
+    const state = parseLockfile(bytes);
+    if (next.add !== undefined) await add(next.add);
+    // A repair changes nothing that one could want back, and the state before it leads to the
+    // damaged files, which are about to be removed.
+    const isRepair = versionsOf(committed.state).some(
+      ({ id, version }) => id === next.add?.id && version.version === next.add.version.version,
+    );
+    await commit(bytes, isRepair ? bytes : committed.bytes);
+
+    try {
+      await sweep(state);
+    } catch (error) {
+      // The change has been made. The next one tries again.
+      logger.warn('unused plugin files could not be removed yet', {
+        reason: storeFailure(error).message,
+      });
+    }
+    return state;
   }
 
   const guarded = async <T>(work: () => Promise<T>): Promise<T> => {
@@ -333,15 +331,17 @@ export async function openFilesystemPluginStore({
     recover: async () => {
       await update(() => undefined);
     },
-    source: ({ plugins }) => ({
-      directory: root,
-      allow: plugins
+    activate({ plugins }) {
+      const chosen = plugins
         .filter(({ enabled }) => enabled)
-        .map((plugin) => pinOf(plugin.id, findVersion(plugin, plugin.desiredVersion))),
-    }),
+        .map((plugin) => [plugin.id, findVersion(plugin, plugin.desiredVersion)] as const);
+      running = chosen.map((entry) => versionPath(...entry));
+      return { directory: root, allow: chosen.map((entry) => pinOf(...entry)) };
+    },
     async close() {
       closed = true;
       await last;
+      ownership.release();
     },
   });
 }

@@ -65,7 +65,7 @@ for third-party terms.
 | `TRICKSTER_CONFIG_FILE`     | none        | Optional YAML file                                                                                   |
 | `TRICKSTER_PLUGIN_DIR`      | none        | Absolute path of the plugin directory; may be read-only                                              |
 | `TRICKSTER_PLUGIN_MODE`     | `manual`    | `managed` uses the plugin store instead: [Managing plugins](docs/plugin-management.md)               |
-| `TRICKSTER_DATA_DIR`        | `/data`     | Absolute path of the persistent directory; only used in managed mode                                 |
+| `TRICKSTER_DATA_DIR`        | `/data`     | Absolute path of the persistent directory, on a local disk; only used in managed mode                |
 | `TRICKSTER_REDIS_URL`       | none        | Optional cache for what exceeds memory: [Searching](docs/search.md)                                  |
 
 Environment variables override the file. Unknown keys are rejected.
@@ -75,6 +75,8 @@ version: 1
 server: { host: 127.0.0.1, port: 8080 }
 logging: { level: info }
 api: { requestsPerMinute: 300, maxConcurrentRequests: 32 }
+torznab:
+  feed: { movie: [Some Title], series: [Some Title] } # Prowlarr, Sonarr and Radarr need it
 plugins:
   directory: /plugins # or TRICKSTER_PLUGIN_DIR
   allow: # only plugins listed here are read
@@ -176,8 +178,9 @@ manifest and publish a new version; remove it after the announced date.
 | `pnpm bench:ranking`           | Measure the ranking (run `pnpm build` first)                                                   |
 | `pnpm bench:artifacts`         | Measure the checks of artifacts (run `pnpm build` first)                                       |
 | `pnpm container:smoke <image>` | Run and inspect a built container image                                                        |
+| `pnpm test:interop`            | Prowlarr, Sonarr and Radarr against synthetic sources (needs Docker; run `pnpm build` first)   |
 
-Tests run offline, but need the Chromium build above, `openssl` and a non-root user. `test:pack` installs packages, so it needs the registry or a warm pnpm store.
+Tests run offline, but need the Chromium build above, `openssl` and a non-root user. Those of the plugin store need Linux. `test:pack` installs packages, so it needs the registry or a warm pnpm store.
 
 Layout and dependency rules are in [ADR 001](docs/adr/001-monorepo.md); the other decisions are in
 [`docs/adr`](docs/adr). [Acceptance](docs/acceptance.md) maps requirements to tests.
