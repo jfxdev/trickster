@@ -143,7 +143,6 @@ describe('caching search pages', () => {
     const none = {
       get: () => Promise.resolve(undefined),
       set: () => Promise.resolve(),
-      delete: () => Promise.resolve(),
     };
     const damaged = {
       ...none,

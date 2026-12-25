@@ -1,5 +1,5 @@
 import type { Clock } from '@trickster/sdk';
-import type { CacheStore } from '../../application/cache/cache-store.js';
+import type { LocalCacheStore } from '../../application/cache/cache-store.js';
 
 /** A value that takes more than this share of the budget would push out too many others. */
 const MAX_ENTRY_SHARE = 1 / 8;
@@ -19,7 +19,7 @@ export interface MemoryStoreStats {
   readonly evictions: number;
 }
 
-export interface MemoryStore extends CacheStore {
+export interface MemoryStore extends LocalCacheStore {
   stats(): MemoryStoreStats;
 }
 

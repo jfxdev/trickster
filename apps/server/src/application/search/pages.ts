@@ -54,6 +54,10 @@ export function createPageLoader(options: PageLoaderOptions): PageLoader {
   const { executor, calls, sealer, settings, instrumentation } = options;
   const cache = createResponseCache<SizedPage>({
     store: options.store,
+    maxAgeMs:
+      (Math.max(settings.searchTtlSeconds, settings.emptyTtlSeconds) +
+        settings.staleIfErrorSeconds) *
+      1000,
     clock: options.clock,
     random: options.random,
     encode,

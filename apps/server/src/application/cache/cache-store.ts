@@ -6,6 +6,9 @@ export interface CacheStore {
   get(key: string): Promise<string | undefined>;
   /** Keeps the value for at most `ttlMs`, and may drop it at any time. */
   set(key: string, value: string, ttlMs: number): Promise<void>;
-  /** A store that cannot be reached may still return the value later, until it expires. */
+}
+
+/** A store in this process, which can also forget a value for certain. */
+export interface LocalCacheStore extends CacheStore {
   delete(key: string): Promise<void>;
 }

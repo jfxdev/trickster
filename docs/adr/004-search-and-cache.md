@@ -56,7 +56,7 @@ cursor, before its items would take more than 4 MiB as JSON.
 | Lifetime        | Searches 5 min, empty pages 30 s, health 30 s, up to 10% less at random. A provider may ask for less, not more     |
 | Stampedes       | Identical requests share one call. It is cancelled only when nobody waits for it any more                          |
 | Stale-if-error  | For 10 min after expiry, if the source is `RATE_LIMITED`, `UNAVAILABLE` or timed out. Labelled `stale`             |
-| Withdrawn       | After `ACCESS_DENIED` or `CHALLENGE_REQUIRED` the older answer is deleted. Behind a broken provider it is not used |
+| Withdrawn       | After `ACCESS_DENIED` or `CHALLENGE_REQUIRED` the older answer is cleared. Behind a broken provider it is not used |
 | Never stored    | Errors, and pages or health messages that seem to contain a credential or a signed URL                             |
 | Local store     | LRU, at most 128 MiB (estimated) and 10,000 entries                                                                |
 | `context.cache` | One eighth of that budget, separate for each provider and version, never in Redis                                  |
@@ -68,7 +68,8 @@ heuristic: a mistake in one direction costs a request, but a secret in an unusua
 ### Optional Redis
 
 Redis is a second level behind the local cache, used only if `TRICKSTER_REDIS_URL` is set. It keeps pages over
-a restart. Each value is validated again when it is read. A command may take 250 ms. During an
+a restart. Each value is validated again when it is read. If it is out of reach when an answer is withdrawn,
+the local cache hides the copy it still has, though not over a restart. A command may take 250 ms. During an
 outage commands are skipped at once, the local cache goes on, one line is logged, and the connection is
 retried in the background.
 

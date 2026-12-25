@@ -13,6 +13,8 @@ const STALE_IF: ReadonlySet<ExecutionErrorCode> = new Set([
   'TIMEOUT',
   'UNAVAILABLE',
 ]);
+/** An entry without a value, which counts as a miss. */
+const WITHDRAWN = '{}';
 /** With these a source withdraws its earlier answer. */
 const WITHDRAWN_BY: ReadonlySet<ExecutionErrorCode> = new Set([
   'ACCESS_DENIED',
@@ -59,6 +61,8 @@ export interface ResponseCache<T> {
 
 export interface ResponseCacheOptions<T> {
   readonly store: CacheStore;
+  /** The longest that any value may be used, stale time included. */
+  readonly maxAgeMs: number;
   readonly clock: Clock;
   /** Jitter source in [0, 1). */
   readonly random: () => number;
@@ -112,7 +116,7 @@ function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T | und
  * the same key, and falls back to an expired value if the source fails for a passing reason.
  */
 export function createResponseCache<T>(options: ResponseCacheOptions<T>): ResponseCache<T> {
-  const { store, clock, random, encode, decode } = options;
+  const { store, maxAgeMs, clock, random, encode, decode } = options;
   const flights = new Map<string, Flight<T>>();
 
   async function lookUp(request: LoadRequest<T>) {
@@ -159,9 +163,11 @@ export function createResponseCache<T>(options: ResponseCacheOptions<T>): Respon
       await keep(request.key, value, request.lifetime(value));
       return { ok: true, value, origin: 'source' };
     }
-    if (found !== undefined && WITHDRAWN_BY.has(fetched.error.code)) {
+    if (WITHDRAWN_BY.has(fetched.error.code)) {
       flight.expired = undefined;
-      await store.delete(request.key);
+      // Overwritten, not deleted: a shared store that is out of reach keeps its copy, which may come
+      // back at any time. The local one, which is asked first, hides it for as long as it could last.
+      if (maxAgeMs > 0) await store.set(request.key, WITHDRAWN, maxAgeMs);
     }
     return fallBack(flight, fetched.error);
   }

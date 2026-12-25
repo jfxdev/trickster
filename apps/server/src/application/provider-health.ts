@@ -36,6 +36,7 @@ export function createProviderHealth(options: ProviderHealthOptions): ProviderHe
   const { executor, calls, store, clock, random, settings, instrumentation, scopeOf } = options;
   const cache = createResponseCache<ProviderHealth>({
     store,
+    maxAgeMs: settings.healthTtlSeconds * 1000,
     clock,
     random,
     // The message is free text of the provider.

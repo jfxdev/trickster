@@ -8,15 +8,23 @@ import {
 import { failure } from '../../src/application/execution/failure.js';
 import type { ExecutionErrorCode } from '../../src/application/execution/provider-executor.js';
 import { createMemoryStore } from '../../src/infrastructure/cache/memory-store.js';
+import { createTieredStore } from '../../src/infrastructure/cache/tiered-store.js';
 
 const failed = (code: ExecutionErrorCode): Fetched<string> => ({ ok: false, error: failure(code) });
 const found = (value: string): Fetched<string> => ({ ok: true, value });
 
 function setup({ random = () => 0 }: { random?: () => number } = {}) {
   const clock = createFakeClock();
-  const store = createMemoryStore({ clock, maxBytes: 1_000_000, maxEntries: 10 });
+  const memory = () => createMemoryStore({ clock, maxBytes: 1_000_000, maxEntries: 10 });
+  const [local, shared] = [memory(), memory()];
+  let reachable = true;
+  const store = createTieredStore(local, {
+    get: (key) => (reachable ? shared.get(key) : Promise.resolve(undefined)),
+    set: (...entry) => (reachable ? shared.set(...entry) : Promise.resolve()),
+  });
   const cache = createResponseCache<string>({
     store,
+    maxAgeMs: 1500,
     clock,
     random,
     encode: (value) => (value === 'secret' ? undefined : JSON.stringify(value)),
@@ -30,7 +38,10 @@ function setup({ random = () => 0 }: { random?: () => number } = {}) {
       fetch,
       ...options,
     });
-  return { clock, store, load };
+  const reach = (value: boolean) => {
+    reachable = value;
+  };
+  return { clock, local, shared, reach, load };
 }
 
 /** A fetch that ends when the test says so. */
@@ -74,9 +85,9 @@ describe('response cache', () => {
   });
 
   it('brings the expiry forward by at most a tenth', async () => {
-    const { load, clock, store } = setup({ random: () => 0.999_999 });
+    const { load, clock, local } = setup({ random: () => 0.999_999 });
     await load(() => Promise.resolve(found('one')));
-    await expect(store.get('k')).resolves.toContain(`"freshUntil":${String(FAKE_EPOCH + 901)}`);
+    await expect(local.get('k')).resolves.toContain(`"freshUntil":${String(FAKE_EPOCH + 901)}`);
     clock.advance(901);
     await expect(load(() => Promise.resolve(found('two')))).resolves.toMatchObject({
       value: 'two',
@@ -129,6 +140,28 @@ describe('response cache', () => {
     },
   );
 
+  it('does not bring back a withdrawn value that a shared store kept during an outage', async () => {
+    const { load, clock, shared, reach } = setup();
+    // As after a restart: only the shared store has it.
+    const now = clock.now();
+    const entry = { storedAt: now, freshUntil: now + 1000, value: 'old' };
+    await shared.set('k', JSON.stringify(entry), 1500);
+    reach(false);
+    await load(() => Promise.resolve(failed('ACCESS_DENIED')));
+    reach(true);
+    for (const wait of [0, 1000, 499]) {
+      clock.advance(wait);
+      await expect(load(() => Promise.resolve(failed('UNAVAILABLE')))).resolves.toMatchObject({
+        ok: false,
+        error: { code: 'UNAVAILABLE' },
+      });
+    }
+    await expect(load(() => Promise.resolve(found('new')))).resolves.toMatchObject({
+      value: 'new',
+    });
+    await expect(load(() => Promise.resolve(found('x')))).resolves.toMatchObject({ value: 'new' });
+  });
+
   it('does not fall back to a value that became too old during the request', async () => {
     const { load, clock } = setup();
     await load(() => Promise.resolve(found('old')));
@@ -157,11 +190,14 @@ describe('response cache', () => {
   });
 
   it('caches neither failures, nor refused values, nor values without a lifetime', async () => {
-    const { load, store } = setup();
-    await load(() => Promise.resolve(failed('ACCESS_DENIED')));
+    const { load, local } = setup();
+    await load(() => Promise.resolve(failed('UNAVAILABLE')));
     await load(() => Promise.resolve(found('secret')));
     await load(() => Promise.resolve(found('x')), { lifetime: () => ({ freshMs: 0, staleMs: 9 }) });
-    expect(store.stats().entries).toBe(0);
+    expect(local.stats().entries).toBe(0);
+    // Only a mark that there is no value any more, not the error.
+    await load(() => Promise.resolve(failed('ACCESS_DENIED')));
+    await expect(local.get('k')).resolves.toBe('{}');
   });
 
   it.each([
@@ -171,8 +207,8 @@ describe('response cache', () => {
     '{"value":"x","freshUntil":9e15}',
     '{"value":"x"}',
   ])('treats the stored text %s as a miss', async (text) => {
-    const { load, store } = setup();
-    await store.set('k', text, 1000);
+    const { load, local } = setup();
+    await local.set('k', text, 1000);
     await expect(load(() => Promise.resolve(found('new')))).resolves.toMatchObject({
       value: 'new',
       origin: 'source',
@@ -215,7 +251,7 @@ describe('response cache', () => {
   });
 
   it('calls off the request when the last caller leaves, and starts anew for the next', async () => {
-    const { load, store } = setup();
+    const { load, local } = setup();
     const source = pending();
     const callers = [new AbortController(), new AbortController()];
     const all = callers.map(({ signal }) => load(source.fetch, { signal }));
@@ -228,7 +264,7 @@ describe('response cache', () => {
       coalesced: false,
     });
     source.finish(failed('CANCELLED'));
-    expect(store.stats().entries).toBe(1);
+    expect(local.stats().entries).toBe(1);
   });
 
   it('gives a caller whose time is up the expired value', async () => {

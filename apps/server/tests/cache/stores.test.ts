@@ -104,8 +104,6 @@ describe('redis store', () => {
     await expect(roundTrip(redis)).resolves.toBe('über "1"');
     await expect(redis.get('missing')).resolves.toBeUndefined();
     expect(server.commands).toContainEqual(['SET', 'trickster:a', 'über "1"', 'PX', '1500']);
-    await redis.delete('a');
-    await expect(redis.get('a')).resolves.toBeUndefined();
     expect(onUnavailable).not.toHaveBeenCalled();
   });
 
@@ -193,7 +191,5 @@ describe('tiered store', () => {
     await store.set('b', '2', 1000);
     await local.delete('b');
     await expect(store.get('b')).resolves.toBe('2');
-    await store.delete('b');
-    await expect(store.get('b')).resolves.toBeUndefined();
   });
 });
