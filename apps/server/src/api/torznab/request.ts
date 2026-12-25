@@ -1,12 +1,13 @@
 import { CATEGORIES, MAX_PAGE_SIZE, type Category, type SearchQueryInput } from '@trickster/sdk';
+import { hasFeed, type FeedSettings } from '../../application/search/feed.js';
 import { filterFor, type CategoryFilter } from './categories.js';
-import { incorrect, missing, noSuchFunction, notAvailable } from './errors.js';
+import { incorrect, missing, noFeed, noSuchFunction, notAvailable } from './errors.js';
 
 /** Query parameters after validation of the route, which refuses repeated ones. */
 export type TorznabParameters = Readonly<Partial<Record<string, string>>>;
 
 export interface FeedRequest {
-  /** One query for each category to search, in this order. None if nothing can match. */
+  /** What to search for, in this order. None if nothing can match. */
   readonly queries: readonly SearchQueryInput[];
   readonly filter: CategoryFilter;
   readonly offset: number;
@@ -48,13 +49,27 @@ function readCategories(text = ''): readonly number[] {
   return parts.map(Number);
 }
 
+type MovieQuery = SearchQueryInput & { readonly category: 'movie' };
+
+/**
+ * Radarr writes the year behind the title, where some sources find nothing. But a title can end in a year itself. So
+ * both readings are searched. Not for series: their year is that of the first episode, while releases state their own.
+ */
+function movieQueries(query: MovieQuery): readonly MovieQuery[] {
+  const [, title, year] = /^(.*\S)\s+\(?((?:18|19|20)\d\d)\)?$/.exec(query.title) ?? [];
+  if (title === undefined || query.year !== undefined) return [query];
+  return [{ ...query, title, year: Number(year) }, query];
+}
+
 /**
  * Reads a request, without regard to the values of parameters that are not supported. `supported` are the
- * categories that an enabled provider has. Throws `TorznabError`.
+ * categories that an enabled provider has, and `newest` what to search for when a client asks for what is new.
+ * Throws `TorznabError`.
  */
 export function readRequest(
   parameters: TorznabParameters,
   supported: readonly Category[],
+  newest: FeedSettings,
 ): TorznabRequest {
   const name = parameters['t']?.toLowerCase() ?? '';
   if (name === '') throw missing('t');
@@ -81,25 +96,35 @@ export function readRequest(
   const episode = known.tv ? whole(parameters, 'ep', /^e?(\d{1,4})$/i) : undefined;
   const title = parameters['q']?.trim() ?? '';
   if (title === '') {
-    // Without a title this asks for what is new, which no provider can tell. That is no error: clients ask it
-    // regularly. But "not found" would be a wrong answer to a question about one work.
+    // "Not found" would be a wrong answer to a question about one work.
     const specific = [...IDENTIFIERS, 'season', 'ep'].some((key) => (parameters[key] ?? '') !== '');
     if (specific) throw missing('q');
-    return { type: 'feed', feed: { ...feed, queries: [] } };
+    // Without a title this asks for what is new, which no provider can tell. Applications ask it when they are set
+    // up, and refuse an indexer that has nothing. So the answer says what is missing, until the operator has
+    // chosen something. After that it is no error if a category has no titles: clients ask regularly, and stop
+    // using an indexer that fails.
+    if (chosen.length > 0 && !hasFeed(newest)) throw noFeed();
+    const queries = chosen.flatMap((category) =>
+      newest[category].map((title) => ({ category, title, pageSize: MAX_PAGE_SIZE })),
+    );
+    return { type: 'feed', feed: { ...feed, queries } };
   }
   const common = {
     title,
     pageSize: MAX_PAGE_SIZE,
     ...(year === undefined ? {} : { year }),
   };
-  const queries = chosen.map((category): SearchQueryInput => {
-    if (category !== 'series') return { category, ...common };
-    return {
-      category,
-      ...common,
-      ...(season === undefined ? {} : { season }),
-      ...(episode === undefined ? {} : { episode }),
-    };
+  const queries = chosen.flatMap((category): readonly SearchQueryInput[] => {
+    if (category === 'movie') return movieQueries({ category, ...common });
+    if (category === 'game') return [{ category, ...common }];
+    return [
+      {
+        category,
+        ...common,
+        ...(season === undefined ? {} : { season }),
+        ...(episode === undefined ? {} : { episode }),
+      },
+    ];
   });
   return { type: 'feed', feed: { ...feed, queries } };
 }

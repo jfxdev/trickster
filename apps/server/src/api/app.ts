@@ -7,6 +7,7 @@ import Fastify, {
 } from 'fastify';
 import { createAdmissionControl } from '../application/admission/admission.js';
 import type { ApiSettings } from '../application/admission/settings.js';
+import type { FeedSettings } from '../application/search/feed.js';
 import { MAX_REFERENCE_LENGTH } from '../application/resolution/reference.js';
 import {
   admitRequests,
@@ -32,6 +33,8 @@ export interface AppOptions {
   readonly services: ApiServices;
   readonly settings: ApiSettings;
   readonly limits: ApiLimits;
+  /** Titles that stand in for what is new in Torznab. */
+  readonly torznabFeed: FeedSettings;
   /** Where clients reach the service. Never taken from a request. */
   readonly publicUrl: string | undefined;
   /** Peers whose `X-Forwarded-For` is believed. */
@@ -183,6 +186,7 @@ export function buildApp(options: AppOptions) {
       createTorznabRoutes({
         services,
         limits,
+        newest: options.torznabFeed,
         clock,
         apiKey,
         publicUrl,

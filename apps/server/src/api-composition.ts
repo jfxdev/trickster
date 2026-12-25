@@ -36,6 +36,7 @@ export function createApi(options: ApiRuntimeOptions): ReturnType<typeof buildAp
     services: { ...services, links },
     settings: settings.api,
     limits: { deadlineMs: settings.search.deadlineMs, maxResults: settings.search.maxResults },
+    torznabFeed: settings.torznab.feed,
     publicUrl: reachableAt(settings.server),
     trustedProxies: settings.server.trustedProxies,
     ...(routes === undefined ? {} : { routes }),

@@ -27,6 +27,7 @@
     "bench:search": "node scripts/bench-search.mjs",
     "bench:ranking": "node scripts/bench-ranking.mjs",
     "test:pack": "node scripts/pack-smoke.mjs",
+    "test:interop": "node scripts/interop.mjs",
     "container:build": "scripts/container-build.sh",
     "container:smoke": "node scripts/container-smoke.mjs",
     "start": "node apps/server/dist/main.js"

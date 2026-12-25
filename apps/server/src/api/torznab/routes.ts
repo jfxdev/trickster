@@ -5,6 +5,7 @@ import type {
   FastifyRequest,
   onRequestAsyncHookHandler,
 } from 'fastify';
+import type { FeedSettings } from '../../application/search/feed.js';
 import { MAX_REFERENCE_LENGTH } from '../../application/resolution/reference.js';
 import { checkApiKey, clientSignal, type CredentialVerifier } from '../access.js';
 import { INTERNAL_PROBLEM, problemOf, requestProblem, resolutionProblem } from '../errors.js';
@@ -24,6 +25,8 @@ type Check = (request: FastifyRequest) => 'valid' | 'wrong' | 'missing';
 export interface TorznabOptions {
   readonly services: ApiServices;
   readonly limits: ApiLimits;
+  /** What to search for when a client asks for what is new. */
+  readonly newest: FeedSettings;
   readonly clock: Clock;
   readonly apiKey: CredentialVerifier;
   /** Absent if it is not known where clients reach the service. Then there can be no links. */
@@ -50,7 +53,7 @@ const text = (description: string) => ({ type: 'string', description });
 
 /** Mounted below `/torznab`. */
 export function createTorznabRoutes(options: TorznabOptions): FastifyPluginCallback {
-  const { services, limits, clock, apiKey, publicUrl, authenticate, admit } = options;
+  const { services, limits, newest, clock, apiKey, publicUrl, authenticate, admit } = options;
   const { providers, resolution, links } = services;
 
   const supported = (): readonly Category[] => {
@@ -63,7 +66,7 @@ export function createTorznabRoutes(options: TorznabOptions): FastifyPluginCallb
   const answer = async (request: FastifyRequest, reply: FastifyReply) => {
     // The schema of the route has made sure that these are texts.
     const parameters = parametersOf(request) as TorznabParameters;
-    const wanted = readRequest(parameters, supported());
+    const wanted = readRequest(parameters, supported(), newest);
     if (wanted.type === 'caps') return reply.type(XML).send(writeCaps(supported()));
     if (publicUrl === undefined) {
       throw failed(503, 'TRICKSTER_PUBLIC_URL is not set, so no links can be made');
@@ -128,7 +131,7 @@ export function createTorznabRoutes(options: TorznabOptions): FastifyPluginCallb
           type: 'object',
           properties: {
             t: { ...text('Function'), examples: ['caps', 'search', 'tvsearch', 'movie'] },
-            q: text('Title. Without it the feed is empty'),
+            q: text('Title. Without it, the feed has what the titles in `torznab.feed` find'),
             cat: text('Category numbers from `caps`, separated by commas'),
             season: text('`tvsearch` only'),
             ep: text('`tvsearch` only'),
