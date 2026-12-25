@@ -58,17 +58,17 @@ Do not solve it with `--privileged`, `SYS_ADMIN`, `seccomp=unconfined` or by run
 
 ## Resources
 
-Measured on amd64 with 4 CPUs, the limits of `compose.yaml`, Chromium 153, and two pages of 20,000
+Measured on amd64 with 4 CPUs, the limits of `compose.yaml`, Chromium 161, and two pages of 20,000
 elements open at once. They describe that machine and are not guarantees; low-power hardware is
 measured in issue #9.
 
 |                                      | Measured     | Limit in `compose.yaml` |
 | ------------------------------------ | ------------ | ----------------------- |
-| Image, compressed / unpacked         | 299 / 799 MB |                         |
-| Start until `/healthz` answers       | 1.8 s        |                         |
-| Server without browser               | 265 MiB RSS  |                         |
-| Container with browser and two pages | 529 MiB      | 2 GiB                   |
-| Processes and threads then           | 88           | 512                     |
+| Image, compressed / unpacked         | 314 / 831 MB |                         |
+| Start until `/healthz` answers       | 2.1 s        |                         |
+| Server without browser               | 262 MiB RSS  |                         |
+| Container with browser and two pages | 431 MiB      | 2 GiB                   |
+| Processes and threads then           | 106          | 512                     |
 | Stop, idle                           | 0.3 s        | 15 s                    |
 | CPU                                  | not measured | 2                       |
 
@@ -79,7 +79,7 @@ Reading the full filter lists accounts for about 100 MiB and 0.7 s of this.
   of slowing the host.
 - **Shared memory:** Playwright starts Chromium with `--disable-dev-shm-usage`, so it uses `/tmp`, not
   `/dev/shm`. Docker's default of 64 MB for `/dev/shm` is enough, and `ipc: host` is not needed.
-- **PIDs:** every thread counts, not only processes. The browser with two pages used about 90.
+- **PIDs:** every thread counts, not only processes. The browser with two pages used about 100.
 
 ## Stop and health
 
