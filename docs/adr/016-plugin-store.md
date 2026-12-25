@@ -105,8 +105,9 @@ its package and temporary files are leftovers that the next change removes.
 What remains is the commit itself, because all holders replace the same lockfile. The check and the rename are
 one synchronous step, so this takes a process that the system suspends exactly between two system calls, for
 more than five seconds, while another one makes a change. That change can then be lost. The process checks
-again afterwards and reports `STORE_UNAVAILABLE`; startup verifies all files as always. Closing this gap needs
-a lock that the kernel enforces, which Node.js does not offer.
+again afterwards and reports `STORE_UNAVAILABLE`, and startup verifies the enabled plugins as always, but
+neither brings the lost change back. This gap is accepted; [Alternatives](#alternatives) says what would
+close it.
 
 The lock is held for **one change**, not for the life of the server, so that a command-line tool can work
 next to a running server. A second process is refused at once (`STORE_BUSY`). Within a process up to
@@ -169,6 +170,12 @@ same user ID, and a plugin is one.
   server is stopped, and a crash would delay the next start.
 - **A lock with a process ID.** Frees the lock at once after a crash, but every container starts its
   server with the same few IDs.
+- **One state file per change.** Every change would create `<number>.json` exclusively, and the highest number
+  would count. A writer that comes too late could then only add an older file, which nobody reads, so the gap
+  described under [Lock](#lock) would not exist. But there would no longer be one lockfile that people can
+  read, compare, back up and restore, and #13 and #19 would have to deal with several. That is too much for a
+  gap that needs two processes that change plugins at once and a pause at exactly the wrong moment.
+- **A lock that the kernel enforces.** Would close the gap too, but needs a native dependency.
 - **Resetting a damaged lockfile from the copy.** Convenient, but would silently undo a change.
 - **Removing old versions automatically.** The one that is removed may be the only one that works.
 - **Staging that lasts across requests.** Would let an operator approve later what was uploaded before, but
