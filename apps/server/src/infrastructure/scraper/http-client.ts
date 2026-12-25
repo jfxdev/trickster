@@ -25,6 +25,10 @@ export interface HttpClientOptions {
   readonly userAgent: string;
   readonly maxResponseBytes: number;
   readonly maxRedirects: number;
+  /** Hands redirects to the caller, as answers, instead of following them. */
+  readonly returnRedirects?: boolean;
+  /** Asks for the stored bytes, without a transport encoding around them. */
+  readonly verbatim?: boolean;
   /** Replaces the system certificate authorities. For tests only. */
   readonly ca?: string;
 }
@@ -78,8 +82,10 @@ function encode(body: ScraperBody): Payload {
   return { type, bytes };
 }
 
-function tooLarge(): SourceFailure {
-  return new SourceFailure('UNAVAILABLE', 'The response is too large', { impact: 'failure' });
+export class ResponseTooLarge extends SourceFailure {
+  constructor() {
+    super('UNAVAILABLE', 'The response is too large', { impact: 'failure' });
+  }
 }
 
 /** Counts the bytes on both sides of decompression, so a small body cannot expand without end. */
@@ -98,7 +104,7 @@ async function readBody(response: IncomingMessage, maxBytes: number): Promise<Bu
   let received = 0;
   response.on('data', (chunk: Buffer) => {
     received += chunk.byteLength;
-    if (received > maxBytes) response.destroy(tooLarge());
+    if (received > maxBytes) response.destroy(new ResponseTooLarge());
   });
 
   const chunks: Buffer[] = [];
@@ -107,7 +113,7 @@ async function readBody(response: IncomingMessage, maxBytes: number): Promise<Bu
     write(chunk: Buffer, _encoding, done) {
       size += chunk.byteLength;
       if (size > maxBytes) {
-        done(tooLarge());
+        done(new ResponseTooLarge());
         return;
       }
       chunks.push(chunk);
@@ -131,6 +137,7 @@ function plainHeaders(headers: IncomingHttpHeaders): Record<string, string> {
 
 export function createHttpClient(options: HttpClientOptions): HttpClient {
   const { dialer, clock, userAgent, maxResponseBytes, maxRedirects, ca } = options;
+  const { returnRedirects = false, verbatim = false } = options;
 
   function send(socket: Socket, exchange: Exchange, signal: AbortSignal): Promise<IncomingMessage> {
     const { url, method, headers, body } = exchange;
@@ -146,7 +153,7 @@ export function createHttpClient(options: HttpClientOptions): HttpClient {
           'user-agent': userAgent,
           accept: '*/*',
           ...headers,
-          'accept-encoding': 'gzip, deflate, br',
+          'accept-encoding': verbatim ? 'identity' : 'gzip, deflate, br',
           connection: 'close',
           ...(body === undefined
             ? {}
@@ -186,7 +193,7 @@ export function createHttpClient(options: HttpClientOptions): HttpClient {
         const response = await send(socket, exchange, call.signal);
         const status = response.statusCode ?? 0;
         const { location } = response.headers;
-        if (REDIRECTS.has(status) && location !== undefined) {
+        if (!returnRedirects && REDIRECTS.has(status) && location !== undefined) {
           exchange = follow(exchange, status, location, call);
           continue;
         }

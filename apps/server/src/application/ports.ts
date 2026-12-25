@@ -44,6 +44,7 @@ export type ProviderLoggerFactory = (providerId: string) => Logger;
 export interface ContentHasher {
   sha1(bytes: Uint8Array): string;
   sha256(bytes: Uint8Array): string;
+  sha512(bytes: Uint8Array): string;
   /** The same as `sha256`, as 32 bytes. Fast for short input. */
   readonly sha256Bytes: (bytes: Uint8Array) => Uint8Array;
 }

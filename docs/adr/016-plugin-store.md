@@ -136,7 +136,7 @@ by itself**.
 
 ## Contracts for later issues
 
-- **#11, artifact sources.** A source adapter turns an operator's selection into `{ files, source }` and calls
+- **#11, artifact sources** ([ADR 019](019-plugin-artifact-sources.md)). A source adapter turns an operator's selection into `{ files, source }` and calls
   `install`. It hands over **bytes, not a path**, so no caller can make the store read a file of its
   choice. Bounding the download and unpacking is up to the adapter; the manager checks sizes and digests
   again. `source` describes npm, GitHub and local origins already. A new kind of source is a new schema
