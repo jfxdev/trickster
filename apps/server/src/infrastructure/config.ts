@@ -15,6 +15,11 @@ import {
   MAY_BE_ZERO,
   type NetworkLimits,
 } from '../application/network/limits.js';
+import {
+  DEFAULT_PLUGIN_STORE,
+  PLUGIN_STORE_CEILINGS,
+  type PluginStoreLimits,
+} from '../application/plugins/settings.js';
 import type { ProviderSettings } from '../application/provider-registry.js';
 import {
   DEFAULT_RANKING,
@@ -104,10 +109,19 @@ function withDefaults<T extends object>(defaults: T, changes: object): T {
 }
 
 const directorySchema = z.string().min(1).max(4096);
+/**
+ * `manual`: the operator lists the plugins of a read-only directory. `managed`: the plugin store
+ * says what is installed. Never both, so that it is always clear who decides what runs.
+ */
+export const PLUGIN_MODES = ['manual', 'managed'] as const;
+export type PluginMode = (typeof PLUGIN_MODES)[number];
+const modeSchema = z.enum(PLUGIN_MODES);
 const digestSchema = z.string().regex(/^[0-9a-f]{64}$/, 'must be a lowercase SHA-256 digest');
 
 const pluginsSchema = z
   .strictObject({
+    mode: modeSchema.optional(),
+    store: limitsSchema(PLUGIN_STORE_CEILINGS),
     directory: directorySchema.optional(),
     allow: z
       .array(
@@ -121,7 +135,7 @@ const pluginsSchema = z
       .max(100)
       .default([]),
   })
-  .default({ allow: [] });
+  .default({ allow: [], store: {} });
 
 const fileSchema = z.strictObject({
   version: z.literal(1),
@@ -135,6 +149,7 @@ const fileSchema = z.strictObject({
     .default({}),
   api: limitsSchema(API_CEILINGS),
   logging: z.strictObject({ level: levelSchema.optional() }).default({}),
+  data: z.strictObject({ directory: directorySchema.optional() }).default({}),
   scraper: limitsSchema(
     LIMIT_CEILINGS,
     MAY_BE_ZERO,
@@ -149,7 +164,7 @@ const fileSchema = z.strictObject({
     .record(
       providerIdSchema,
       z.strictObject({
-        enabled: z.boolean().default(false),
+        enabled: z.boolean().optional(),
         priority: z.int().min(-100).max(100).default(0),
         config: z.unknown().optional(),
       }),
@@ -175,7 +190,14 @@ export interface Settings {
   readonly ranking: RankingSettings;
   readonly resolution: ResolutionSettings;
   readonly cache: CacheSettings;
+  /** For the mode `manual`. Empty in the mode `managed`. */
   readonly plugins: PluginSource;
+  readonly pluginStore: {
+    readonly mode: PluginMode;
+    /** Holds persistent state. Only used in the mode `managed`. */
+    readonly dataDirectory: string;
+    readonly limits: PluginStoreLimits;
+  };
   readonly providers: Readonly<Record<string, ProviderSettings>>;
 }
 
@@ -212,6 +234,23 @@ function fromEnvironment<T>(
   return parsed.success ? parsed.data : invalid([`${name} has an invalid value`]);
 }
 
+/** The plugin store decides what is installed and enabled. A second opinion is refused. */
+function assertSingleSource(
+  { directory, allow }: PluginSource,
+  providers: z.output<typeof fileSchema>['providers'],
+): void {
+  const issues = [
+    ...(directory === undefined ? [] : ['plugins.directory or TRICKSTER_PLUGIN_DIR']),
+    ...(allow.length === 0 ? [] : ['plugins.allow']),
+    ...Object.entries(providers).flatMap(([id, { enabled }]) =>
+      enabled === undefined ? [] : [`providers.${id}.enabled`],
+    ),
+  ];
+  if (issues.length > 0) {
+    invalid(issues.map((name) => `${name}: must not be set when plugins are managed`));
+  }
+}
+
 /** Precedence: defaults, then the YAML file, then environment variables. */
 export function loadSettings(env: NodeJS.ProcessEnv): Settings {
   const path = env['TRICKSTER_CONFIG_FILE'];
@@ -221,6 +260,14 @@ export function loadSettings(env: NodeJS.ProcessEnv): Settings {
     return invalid(parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`));
   }
   const file = parsed.data;
+  const plugins: PluginSource = {
+    directory:
+      fromEnvironment(env, 'TRICKSTER_PLUGIN_DIR', directorySchema) ?? file.plugins.directory,
+    allow: file.plugins.allow,
+  };
+  const mode =
+    fromEnvironment(env, 'TRICKSTER_PLUGIN_MODE', modeSchema) ?? file.plugins.mode ?? 'manual';
+  if (mode === 'managed') assertSingleSource(plugins, file.providers);
   const digits = (value: string) => (/^\d+$/.test(value) ? Number(value) : value);
   const list = (value: string) => value.split(',').map((item) => item.trim());
   return {
@@ -244,11 +291,20 @@ export function loadSettings(env: NodeJS.ProcessEnv): Settings {
     ranking: { weights: withDefaults(DEFAULT_RANKING.weights, file.ranking.weights) },
     resolution: withDefaults(DEFAULT_RESOLUTION, file.resolution),
     cache: withDefaults(DEFAULT_CACHE, file.cache),
-    plugins: {
-      directory:
-        fromEnvironment(env, 'TRICKSTER_PLUGIN_DIR', directorySchema) ?? file.plugins.directory,
-      allow: file.plugins.allow,
+    plugins,
+    pluginStore: {
+      mode,
+      dataDirectory:
+        fromEnvironment(env, 'TRICKSTER_DATA_DIR', directorySchema) ??
+        file.data.directory ??
+        '/data',
+      limits: withDefaults(DEFAULT_PLUGIN_STORE, file.plugins.store),
     },
-    providers: file.providers,
+    providers: Object.fromEntries(
+      Object.entries(file.providers).map(([id, { enabled = false, ...provider }]) => [
+        id,
+        { enabled, ...provider },
+      ]),
+    ),
   };
 }

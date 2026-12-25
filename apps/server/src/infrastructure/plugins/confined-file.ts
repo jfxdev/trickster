@@ -73,25 +73,17 @@ async function isOpenedAt(handle: FileHandle, path: string): Promise<boolean> {
 }
 
 /**
- * Reads one file below a canonical `root`. Every component must be a real directory entry: a
- * symbolic link anywhere changes the canonical path and is refused, before anything is read.
+ * Reads the regular file at `expected`, a path whose directory has been made canonical. A symbolic
+ * link anywhere changes the canonical path and is refused, before anything is read.
  *
  * The file itself can still change later. Callers must verify the returned bytes, and use them
  * rather than read again.
  */
-export async function readConfinedFile(
-  root: string,
-  path: string,
+export async function readCanonicalFile(
+  expected: string,
   name: string,
   maxBytes: number,
 ): Promise<Buffer> {
-  if (!isSafeRelativePath(path)) {
-    throw new FileProblem(
-      'UNSAFE_PATH',
-      'the path must be a plain path below the plugin directory',
-    );
-  }
-  const expected = join(root, path, name);
   let handle: FileHandle | undefined;
   try {
     if ((await realpath(expected)) !== expected) {
@@ -115,4 +107,20 @@ export async function readConfinedFile(
   } finally {
     await handle?.close();
   }
+}
+
+/** Reads one file below a canonical `root`. Every component must be a real directory entry. */
+export async function readConfinedFile(
+  root: string,
+  path: string,
+  name: string,
+  maxBytes: number,
+): Promise<Buffer> {
+  if (!isSafeRelativePath(path)) {
+    throw new FileProblem(
+      'UNSAFE_PATH',
+      'the path must be a plain path below the plugin directory',
+    );
+  }
+  return readCanonicalFile(join(root, path, name), name, maxBytes);
 }

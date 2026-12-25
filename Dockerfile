@@ -38,16 +38,11 @@ RUN pnpm exec tsc -b apps/server/tsconfig.build.json \
   && find apps packages -path '*/dist/*' \( -name '*.d.ts' -o -name '*.map' -o -name .tsbuildinfo \) -delete
 
 # Chrome for Testing headless shell, from Google's own bucket. One stage per architecture, so an
-# architecture without a pinned digest cannot be built.
+# architecture without a pinned digest cannot be built. The MVP supports amd64 only.
 FROM scratch AS chromium-amd64
 ARG CHROMIUM_VERSION
 ADD --checksum=sha256:5a72bbd73f9031eaca95a604d8e0c2a88286bf35109f2036928ca28c0152a430 \
     https://storage.googleapis.com/chrome-for-testing-public/${CHROMIUM_VERSION}/linux64/chrome-headless-shell-linux64.zip /chromium.zip
-
-FROM scratch AS chromium-arm64
-ARG CHROMIUM_VERSION
-ADD --checksum=sha256:92677b97e77ff53aea4b4711b03521179adb880d199b90ba0b838e17273ec5e9 \
-    https://storage.googleapis.com/chrome-for-testing-public/${CHROMIUM_VERSION}/linux-arm64/chrome-headless-shell-linux-arm64.zip /chromium.zip
 
 FROM chromium-${TARGETARCH} AS chromium
 

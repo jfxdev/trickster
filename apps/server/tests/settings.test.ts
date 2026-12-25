@@ -6,6 +6,10 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { API_CEILINGS, DEFAULT_API } from '../src/application/admission/settings.js';
 import { CACHE_CEILINGS, DEFAULT_CACHE } from '../src/application/cache/settings.js';
 import { DEFAULT_LIMITS, LIMIT_CEILINGS } from '../src/application/network/limits.js';
+import {
+  DEFAULT_PLUGIN_STORE,
+  PLUGIN_STORE_CEILINGS,
+} from '../src/application/plugins/settings.js';
 import { DEFAULT_RANKING, WEIGHT_BOUNDS } from '../src/application/ranking/settings.js';
 import { DEFAULT_RESOLUTION } from '../src/application/resolution/settings.js';
 import { DEFAULT_SEARCH, SEARCH_CEILINGS } from '../src/application/search/settings.js';
@@ -151,6 +155,7 @@ describe('settings', () => {
       resolution: DEFAULT_RESOLUTION,
       cache: DEFAULT_CACHE,
       plugins: { directory: undefined, allow: [] },
+      pluginStore: { mode: 'manual', dataDirectory: '/data', limits: DEFAULT_PLUGIN_STORE },
       providers: {},
     });
     expect(loadSettings({ TRICKSTER_CONFIG_FILE: '', TRICKSTER_PORT: '' }).server.port).toBe(8080);
@@ -178,6 +183,7 @@ describe('settings', () => {
       resolution: DEFAULT_RESOLUTION,
       cache: DEFAULT_CACHE,
       plugins: { directory: undefined, allow: [] },
+      pluginStore: { mode: 'manual', dataDirectory: '/data', limits: DEFAULT_PLUGIN_STORE },
       providers: {
         mock: { enabled: true, priority: 0, config: { maxResults: 2 } },
         other: { enabled: false, priority: -5 },
@@ -286,6 +292,63 @@ describe('settings', () => {
       directory: '/from/env',
       allow,
     });
+  });
+
+  it('uses the manual mode unless told otherwise', () => {
+    expect(loadSettings({}).pluginStore).toEqual({
+      mode: 'manual',
+      dataDirectory: '/data',
+      limits: DEFAULT_PLUGIN_STORE,
+    });
+    const env = file(
+      'managed.yaml',
+      'version: 1\ndata: { directory: /from/file }\nplugins: { mode: managed, store: { maxPlugins: 3 } }\nproviders: { one: { priority: 5 } }',
+    );
+    expect(loadSettings(env)).toMatchObject({
+      pluginStore: {
+        mode: 'managed',
+        dataDirectory: '/from/file',
+        limits: { ...DEFAULT_PLUGIN_STORE, maxPlugins: 3 },
+      },
+      providers: { one: { enabled: false, priority: 5 } },
+    });
+    expect(
+      loadSettings({ ...env, TRICKSTER_DATA_DIR: '/from/env', TRICKSTER_PLUGIN_MODE: 'manual' }),
+    ).toMatchObject({ pluginStore: { mode: 'manual', dataDirectory: '/from/env' } });
+    expect(() => loadSettings({ TRICKSTER_PLUGIN_MODE: 'declarative' })).toThrow(
+      'TRICKSTER_PLUGIN_MODE',
+    );
+  });
+
+  it.each(Object.entries<number>({ ...PLUGIN_STORE_CEILINGS }))(
+    'caps the store limit %s',
+    (name, ceiling) => {
+      const load = (value: number) =>
+        loadSettings(
+          file('s.yaml', `version: 1\nplugins: { store: { ${name}: ${String(value)} } }`),
+        );
+      expect(load(ceiling).pluginStore.limits).toMatchObject({ [name]: ceiling });
+      expect(() => load(ceiling + 1)).toThrow(`plugins.store.${name}`);
+      expect(() => load(0)).toThrow(`plugins.store.${name}`);
+    },
+  );
+
+  it('refuses a second opinion about managed plugins', () => {
+    const digests = `manifestSha256: ${'a'.repeat(64)}, artifactSha256: ${'a'.repeat(64)}`;
+    const load = (content: string, env: NodeJS.ProcessEnv = {}) =>
+      loadSettings({
+        ...file('mixed.yaml', `version: 1\n${content}`),
+        TRICKSTER_PLUGIN_MODE: 'managed',
+        ...env,
+      });
+    expect(() => load('', { TRICKSTER_PLUGIN_DIR: '/plugins' })).toThrow('TRICKSTER_PLUGIN_DIR');
+    expect(() => load('plugins: { directory: /plugins }')).toThrow('plugins.directory');
+    expect(() => load(`plugins: { allow: [{ id: one, ${digests} }] }`)).toThrow('plugins.allow');
+    for (const enabled of ['true', 'false']) {
+      expect(() => load(`providers: { one: { enabled: ${enabled} } }`)).toThrow(
+        'providers.one.enabled',
+      );
+    }
   });
 
   it.each([

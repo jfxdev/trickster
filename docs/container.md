@@ -30,11 +30,11 @@ Secrets are read from environment variables, which anyone who may use Docker on 
 one, change `docker/.env` and run `up -d` again. A missing, short or placeholder secret stops the
 container with exit code 1 and names the variable, never its value.
 
-| Path       | Mount                 | Purpose                                                     |
-| ---------- | --------------------- | ----------------------------------------------------------- |
-| `/data`    | volume                | For the plugin manager (issue #10). Nothing is stored yet   |
-| `/plugins` | bind mount, read-only | [Plugins](external-providers.md), readable by user 10001    |
-| `/tmp`     | tmpfs                 | Browser profiles and shared memory. Counts towards `memory` |
+| Path       | Mount                 | Purpose                                                        |
+| ---------- | --------------------- | -------------------------------------------------------------- |
+| `/data`    | volume                | The [plugin store](plugin-management.md), in managed mode only |
+| `/plugins` | bind mount, read-only | [Plugins](external-providers.md), readable by user 10001       |
+| `/tmp`     | tmpfs                 | Browser profiles and shared memory. Counts towards `memory`    |
 
 The service runs as user and group 10001. A directory you mount at `/data` must be writable for it.
 
@@ -100,10 +100,10 @@ docker run -d --name trickster --env-file docker/.env -p 127.0.0.1:8080:8080 \
 
 ## Platforms
 
-| Platform                       | State                                                                     |
-| ------------------------------ | ------------------------------------------------------------------------- |
-| `linux/amd64`                  | Built and smoke-tested by CI on Ubuntu 24.04                              |
-| `linux/arm64`                  | Evaluated by CI, **not supported or published**. See ADR 012              |
-| Other architectures            | Cannot be built: no browser is pinned for them                            |
-| Podman, rootless Docker, NAS   | Not tested. The custom seccomp profile and user namespaces must both work |
-| Docker Desktop, macOS, Windows | Not tested                                                                |
+| Platform                       | State                                                                                                  |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------ |
+| `linux/amd64`                  | Built and smoke-tested by CI on Ubuntu 24.04                                                           |
+| `linux/arm64`                  | Cannot be built. Planned for after the MVP: [issue #38](https://github.com/jfxdev/trickster/issues/38) |
+| Other architectures            | Cannot be built: no browser is pinned for them                                                         |
+| Podman, rootless Docker, NAS   | Not tested. The custom seccomp profile and user namespaces must both work                              |
+| Docker Desktop, macOS, Windows | Not tested                                                                                             |

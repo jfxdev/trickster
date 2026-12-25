@@ -64,6 +64,8 @@ for third-party terms.
 | `TRICKSTER_LOG_LEVEL`       | `info`      | `fatal`, `error`, `warn`, `info`, `debug`, `silent`                                                  |
 | `TRICKSTER_CONFIG_FILE`     | none        | Optional YAML file                                                                                   |
 | `TRICKSTER_PLUGIN_DIR`      | none        | Absolute path of the plugin directory; may be read-only                                              |
+| `TRICKSTER_PLUGIN_MODE`     | `manual`    | `managed` uses the plugin store instead: [Managing plugins](docs/plugin-management.md)               |
+| `TRICKSTER_DATA_DIR`        | `/data`     | Absolute path of the persistent directory; only used in managed mode                                 |
 | `TRICKSTER_REDIS_URL`       | none        | Optional cache for what exceeds memory: [Searching](docs/search.md)                                  |
 
 Environment variables override the file. Unknown keys are rejected.
@@ -86,7 +88,8 @@ providers:
     config: {} # validated against the provider's schema
 ```
 
-See [External providers](docs/external-providers.md#install-a-plugin) for installing a plugin.
+See [External providers](docs/external-providers.md#install-a-plugin) for installing a plugin. A persistent
+[plugin store](docs/plugin-management.md) exists as well, but has no operator interface yet.
 
 ## Search
 
