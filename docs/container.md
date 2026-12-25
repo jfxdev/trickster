@@ -1,8 +1,8 @@
 # Run Trickster in a container
 
 One container, no database, cache or other service. No official image is published yet, so you build
-it. Providers are external plugins, and the loader for them does not exist yet (issue #6): today the
-container answers the health routes and rejects unauthorized API calls.
+it. There is no search or resolution API yet: today the container loads plugins, answers the health
+routes and rejects unauthorized API calls.
 
 ## Start
 
@@ -23,7 +23,7 @@ front. All clients behind it share one address for the limit on failed logins (s
 Everything in the [README](../README.md#configuration) applies. The image itself sets
 `TRICKSTER_HOST=0.0.0.0` and `TRICKSTER_PORT=8080`; environment variables win over a configuration
 file, so `server:` in a mounted file has no effect. To use a file, mount it read-only and set
-`TRICKSTER_CONFIG_FILE`.
+`TRICKSTER_CONFIG_FILE`. Plugins need one, because their allowlist is part of it.
 
 Secrets are read from environment variables, which anyone who may use Docker on the host can see with
 `docker inspect`. Reading them from files (Docker secrets) is still to be done in issue #8. To rotate
@@ -33,7 +33,7 @@ container with exit code 1 and names the variable, never its value.
 | Path       | Mount                 | Purpose                                                     |
 | ---------- | --------------------- | ----------------------------------------------------------- |
 | `/data`    | volume                | For the plugin manager (issue #10). Nothing is stored yet   |
-| `/plugins` | bind mount, read-only | For external plugins (issue #6). Nothing reads it yet       |
+| `/plugins` | bind mount, read-only | [Plugins](external-providers.md), readable by user 10001    |
 | `/tmp`     | tmpfs                 | Browser profiles and shared memory. Counts towards `memory` |
 
 The service runs as user and group 10001. A directory you mount at `/data` must be writable for it.

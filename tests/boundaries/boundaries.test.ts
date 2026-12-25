@@ -105,6 +105,21 @@ describe('layer boundaries', () => {
     },
   );
 
+  it('lets only the plugin importer load modules dynamically', async () => {
+    const code = 'export const load = (url: string) => import(url);';
+    const plugins = 'apps/server/src/infrastructure/plugins';
+    await expect(broken(`${plugins}/import-artifact.ts`, code)).resolves.toEqual([]);
+    for (const file of [
+      `${plugins}/verify-plugin.ts`,
+      `${plugins}/directory-provider-loader.ts`,
+      'apps/server/src/infrastructure/logger.ts',
+      'apps/server/src/application/provider-registry.ts',
+      'apps/server/src/composition-root.ts',
+    ]) {
+      await expect(broken(file, code)).resolves.toEqual(['local/boundaries']);
+    }
+  });
+
   it('lets only the composition root register a provider package', async () => {
     const root = 'apps/server/src/composition-root.ts';
     await expect(broken(root, "import '@trickster/provider-mock';")).resolves.toEqual([]);

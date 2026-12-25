@@ -1,0 +1,87 @@
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createFixtureScraper } from '@trickster/provider-testing';
+import { searchPageSchema, searchQuerySchema } from '@trickster/sdk';
+import { createApplication, type PluginPin } from '@trickster/server';
+import { build } from 'esbuild';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { captureLogs, ENV } from '../support/env.js';
+import { pluginDirectory } from '../support/plugin-directory.js';
+
+// The same external plugin that `pnpm test:pack` builds outside the workspace, bundled here
+// against the SDK sources so that the whole startup path is covered offline.
+const fixture = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+const plugins = pluginDirectory();
+let pin: PluginPin;
+
+beforeAll(async () => {
+  const { outputFiles } = await build({
+    entryPoints: [fixture('../external-consumer/plugin.ts')],
+    alias: { '@trickster/sdk': fixture('../../packages/sdk/src/index.ts') },
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+    write: false,
+  });
+  const [bundle] = outputFiles;
+  if (bundle === undefined) throw new Error('esbuild wrote nothing');
+  const manifest = readFileSync(fixture('../external-consumer/manifest.json'));
+  pin = plugins.install('external', manifest, bundle.contents);
+});
+afterAll(() => {
+  plugins.remove();
+});
+
+function start({ allow = [pin], enabled = true } = {}) {
+  const config = join(plugins.base, 'config');
+  mkdirSync(config, { recursive: true });
+  const file = join(config, 'trickster.yaml');
+  // JSON is valid YAML.
+  writeFileSync(
+    file,
+    JSON.stringify({ version: 1, plugins: { allow }, providers: { external: { enabled } } }),
+  );
+  return createApplication({
+    env: { ...ENV, TRICKSTER_CONFIG_FILE: file, TRICKSTER_PLUGIN_DIR: plugins.root },
+    scrapers: {
+      create: (manifest, { signal }) =>
+        createFixtureScraper({
+          manifest,
+          signal,
+          routes: [{ path: '/search', body: '["External Reel"]' }],
+        }),
+    },
+    logDestination: captureLogs().destination,
+  });
+}
+
+describe('an external plugin', () => {
+  it('is loaded from the plugin directory and serves a search', async () => {
+    const application = await start();
+    const entry = application.registry.require('external');
+    const context = application.createContext(entry, {
+      signal: new AbortController().signal,
+      timeoutMs: 1000,
+    });
+    const query = searchQuerySchema.parse({ category: 'movie', title: 'reel' });
+    const page = searchPageSchema.parse(await entry.provider.search(query, context));
+    expect(page.items.map((item) => item.metadata.name)).toEqual(['External Reel']);
+    await application.stop();
+  });
+
+  it('is listed but not in service when it is disabled', async () => {
+    const application = await start({ enabled: false });
+    expect(application.sources()).toMatchObject([{ providerId: 'external', health: 'disabled' }]);
+    await application.stop();
+  });
+
+  it('stops startup when it does not match its pin', async () => {
+    await expect(
+      start({ allow: [{ ...pin, artifactSha256: '0'.repeat(64) }] }),
+    ).rejects.toMatchObject({
+      code: 'PLUGINS_INVALID',
+      issues: ['external: plugin.mjs does not match its pinned digest (DIGEST_MISMATCH)'],
+    });
+  });
+});

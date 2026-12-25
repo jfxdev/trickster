@@ -17,7 +17,7 @@ services:
       - 127.0.0.1:${TRICKSTER_HTTP_PORT:-8080}:8080
     volumes:
       - data:/data
-      # Nothing reads this directory until the plugin loader exists (issue #6).
+      # Only plugins on the allowlist are read. See docs/external-providers.md.
       - ./plugins:/plugins:ro
     read_only: true
     tmpfs:

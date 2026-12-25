@@ -1,0 +1,17 @@
+{
+  "manifestVersion": 1,
+  "id": "external",
+  "version": "1.0.0",
+  "sdk": "^0.2.0",
+  "categories": ["movie"],
+  "capabilities": {
+    "transports": ["http"],
+    "pagination": { "mode": "none" },
+    "searchFields": []
+  },
+  "allowedHosts": ["files.external.example"],
+  "ratePolicy": { "requestsPerSecond": 1, "burst": 1, "maxConcurrency": 1 },
+  "cachePolicy": { "searchTtlSeconds": 60, "emptyTtlSeconds": 10, "healthTtlSeconds": 10 },
+  "configSchema": { "type": "object", "additionalProperties": false },
+  "maintainers": [{ "name": "External author" }]
+}
