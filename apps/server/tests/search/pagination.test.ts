@@ -1,4 +1,5 @@
-import { ProviderError } from '@trickster/sdk';
+import { ProviderError, releaseRef } from '@trickster/sdk';
+import type { IdentityLedger } from '@trickster/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeRelease, type FakeProvider } from '../../../../tests/support/fake-executor.js';
 import { createHarness, MOVIE, names, page, paged, refs } from '../support/search.js';
@@ -12,6 +13,10 @@ afterEach(() => {
 
 const sized = (pageSize: number) => ({ query: { ...MOVIE, pageSize } });
 const HASH = 'c'.repeat(40);
+/** What resolution does once it has examined an artifact. */
+const verify = (identities: IdentityLedger, id: string, ref: string, infoHash: string) => {
+  identities.record({ id, version: '1.0.0' }, releaseRef(ref), { infoHash, basis: 'torrent' });
+};
 
 describe('following a cursor', () => {
   it('returns every release once, in the order of one large page', async () => {
@@ -69,18 +74,82 @@ describe('following a cursor', () => {
   });
 
   it('does not return a release again that was on an earlier page', async () => {
-    const hashed = (ref: string) =>
-      fakeRelease(ref, { infoHash: HASH, provenance: { infoHash: 'source' } });
-    const late = [...refs('b', 3).map((ref) => fakeRelease(ref)), hashed('b-same')];
-    const { all, counts } = createHarness({
+    const late = [...refs('b', 3), 'b-same'];
+    const { all, counts, identities } = createHarness({
       providers: [
-        { manifest: { id: 'a' }, search: () => ({ items: [hashed('a-same')] }) },
-        { manifest: { id: 'b' }, search: () => ({ items: late }) },
+        { manifest: { id: 'a' }, search: () => page(['a-same']) },
+        { manifest: { id: 'b' }, search: () => page(late) },
       ],
     });
+    for (const id of ['a', 'b']) verify(identities, id, `${id}-same`, HASH);
     // The second page is full before the repeated release is reached.
     expect((await all(sized(2))).map(names)).toEqual([['a-same', 'b0'], ['b1', 'b2'], []]);
     expect(counts()['search-duplicates']).toBe(1);
+  });
+});
+
+describe('releases that change between pages', () => {
+  /** Serves `first` to the first request and `then` to the others. */
+  const changing = (id: string, first: ReturnType<typeof page>, then: ReturnType<typeof page>) => {
+    let calls = 0;
+    return {
+      manifest: {
+        id,
+        capabilities: {
+          transports: ['http' as const],
+          pagination: { mode: 'cursor' as const, maxPageSize: 25 },
+          searchFields: [],
+        },
+      },
+      search: () => {
+        calls += 1;
+        return calls === 1 ? first : then;
+      },
+    };
+  };
+
+  it('returns a release once, even if it is verified after it has been returned', async () => {
+    const { search, identities } = createHarness({
+      providers: [changing('a', page(['x', 'y'], 'next'), page(['x', 'z']))],
+    });
+    const first = await search(sized(2));
+    verify(identities, 'a', 'x', HASH);
+    const second = await search({ ...sized(2), cursor: first.nextCursor ?? '' });
+    expect([first, second].map(names)).toEqual([['x', 'y'], ['z']]);
+  });
+
+  it('does not return an alternative again as an item of its own', async () => {
+    const { search, identities } = createHarness({
+      providers: [
+        { manifest: { id: 'a' }, search: () => page(['a0']) },
+        changing('b', page(['b0', 'b1'], 'next'), page(['b0', 'b2'])),
+      ],
+    });
+    verify(identities, 'a', 'a0', HASH);
+    verify(identities, 'b', 'b0', HASH);
+    const first = await search(sized(2));
+    expect(first.items[0]?.alternatives.map(({ ref }) => ref)).toEqual(['b0']);
+    // Nobody knows any more that it is the same as `a0`.
+    identities.forget({ id: 'b', version: '1.0.0' }, releaseRef('b0'));
+    const second = await search({ ...sized(2), cursor: first.nextCursor ?? '' });
+    expect([first, second].map(names)).toEqual([['a0', 'b1'], ['b2']]);
+  });
+
+  it('counts items, not alternatives, against the limit of results', async () => {
+    const { all, identities } = createHarness({
+      providers: [paged('a', 6, 6), paged('b', 6, 6)],
+      search: { maxResults: 4 },
+    });
+    for (const id of ['a', 'b']) {
+      refs(id, 6).forEach((ref, index) => {
+        verify(identities, id, ref, String(index).repeat(40));
+      });
+    }
+    const pages = await all(sized(2));
+    expect(pages.map(names)).toEqual([
+      ['a0', 'a1'],
+      ['a2', 'a3'],
+    ]);
   });
 });
 
@@ -221,14 +290,14 @@ describe('bounds', () => {
   });
 
   it('counts what it returns, not the average of a page', async () => {
+    const hashOf = (index: number) => index.toString(16).padStart(40, '0');
     // Every provider has the same 50 large releases first, then 50 small ones.
     const uneven = (id: string): FakeProvider => ({
       manifest: { id },
       search: () => ({
         items: refs(`${id}-`, 100).map((ref, index) =>
           fakeRelease(ref, {
-            infoHash: index.toString(16).padStart(40, '0'),
-            provenance: { infoHash: 'source' },
+            infoHash: hashOf(index),
             ...(index < 50 && {
               metadata: {
                 name: ref,
@@ -242,7 +311,12 @@ describe('bounds', () => {
         ),
       }),
     });
-    const { all } = createHarness({ providers: refs('p', 8).map(uneven) });
+    const { all, identities } = createHarness({ providers: refs('p', 8).map(uneven) });
+    for (const id of refs('p', 8)) {
+      refs(`${id}-`, 100).forEach((ref, index) => {
+        verify(identities, id, ref, hashOf(index));
+      });
+    }
     const pages = await all(sized(50));
     const sizes = pages.map(({ items }) => Buffer.byteLength(JSON.stringify(items)));
     const limit = 4 * 1024 * 1024;

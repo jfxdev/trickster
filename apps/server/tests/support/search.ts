@@ -1,15 +1,17 @@
 import { createFakeLogger } from '@trickster/provider-testing';
-import type { ProviderManifestInput } from '@trickster/sdk';
+import type { ProviderManifestInput, ReleaseRef } from '@trickster/sdk';
 import {
   DEFAULT_CACHE,
   DEFAULT_SEARCH,
   type CacheSettings,
   type CacheStore,
+  type ProviderIdentity,
   type SearchRequest,
   type SearchResponse,
   type SearchSettings,
 } from '@trickster/server';
 import { createCounters } from '../../src/application/instrumentation.js';
+import { createIdentityLedger } from '../../src/application/identity/verified-identities.js';
 import { createProviderCalls } from '../../src/application/provider-calls.js';
 import { createProviderHealth } from '../../src/application/provider-health.js';
 import { createPageLoader } from '../../src/application/search/pages.js';
@@ -63,13 +65,17 @@ export function createHarness(options: HarnessOptions) {
     instrumentation: counters,
     scopeOf: (id: string) => options.scopes?.[id] ?? 'scope',
   };
+  const releaseId = ({ id, version }: ProviderIdentity, ref: ReleaseRef) =>
+    `${id}@${version}/${ref}`;
+  const identities = createIdentityLedger({ clock, keyOf: releaseId });
   const service = createSearchService({
     ...shared,
     loader: createPageLoader({ ...shared, settings: cache }),
     logger,
     settings,
     priorityOf: (id) => options.priorities?.[id] ?? 0,
-    releaseId: ({ id, version }, ref) => `${id}@${version}/${ref}`,
+    identities,
+    releaseId,
   });
   const search = (request: Partial<SearchRequest> = {}, signal = new AbortController().signal) =>
     service.search({ query: MOVIE, ...request }, { signal });
@@ -80,6 +86,7 @@ export function createHarness(options: HarnessOptions) {
     sealer,
     service,
     calls,
+    identities,
     logger,
     health: createProviderHealth({ ...shared, settings: cache }),
     search,

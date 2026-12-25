@@ -3,6 +3,11 @@ export * from './application/cache/response-cache.js';
 export * from './application/cache/settings.js';
 export * from './application/execution/create-executor.js';
 export * from './application/execution/provider-executor.js';
+export type {
+  IdentityLedger,
+  VerifiedIdentities,
+  VerifiedIdentity,
+} from './application/identity/verified-identities.js';
 export * from './application/instrumentation.js';
 export * from './application/network/governor.js';
 export * from './application/network/limits.js';

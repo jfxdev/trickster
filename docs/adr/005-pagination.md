@@ -12,7 +12,7 @@ be able to make the server crawl a source without end, nor to alter or read a pr
 ### Within a provider
 
 One call returns one page, as the SDK defines it. For a request the search asks a provider for at most 3
-pages. A chain of cursors ends after 20 pages of a provider or 500 releases in total. A cursor that a
+pages. A chain of cursors ends after 20 pages of a provider or 500 items in total. A cursor that a
 provider has returned before ends that provider. What is cut short is reported as `truncated`.
 
 ### The aggregate cursor
@@ -21,7 +21,8 @@ provider has returned before ends that provider. What is cut short is reported a
 
 - for every provider with more: its cursor, how much of that page has been used, and fingerprints of the
   cursors followed;
-- fingerprints of the releases returned so far, so that none is returned twice;
+- how many items were returned, and fingerprints of their releases, alternatives and verified identities, so
+  that none is returned twice;
 - an expiry, 15 minutes after it was issued;
 - a digest of what it is bound to: the query and filters, and every participating provider with its version,
   configuration and place in the merge order.
@@ -49,7 +50,8 @@ cursors. After the upgrade, removal, addition or reconfiguration of a participat
   `nextCursor`. **Only a missing `nextCursor` means the end.**
 - With unchanged sources, following the cursors gives the same order every time, and no release twice.
 - Otherwise pagination is best effort. If a source changes between two requests and its page is no longer
-  cached, a release can be missed. An alternative found after its release has been returned is dropped.
+  cached, a release can be missed. An alternative found after its release has been returned is dropped, but only
+  if both are verified to be the same (ADR 004). If that is verified only between two pages, both are returned.
 - A provider that fails for a passing reason stays in the cursor and is asked again by the next page. After two
   failures in a row it is given up, which keeps every chain finite.
 - There is no total, because sources rarely state one that is right after merging.
@@ -62,6 +64,7 @@ cursors. After the upgrade, removal, addition or reconfiguration of a participat
 
 ## Consequences
 
-- A cursor grows with the providers and releases it covers, by about 20 bytes for each release returned. #7
+- A cursor grows with the providers and releases it covers, by about 20 bytes for each release returned,
+  and as much again for a verified one. #7
   must accept it in a request body rather than a URL.
 - A cursor cannot be revoked by itself. Using it twice is allowed and returns the same page.

@@ -1,4 +1,9 @@
-import { ProviderError, type ProviderErrorCode, type SearchQuery } from '@trickster/sdk';
+import {
+  ProviderError,
+  releaseRef,
+  type ProviderErrorCode,
+  type SearchQuery,
+} from '@trickster/sdk';
 import type { SearchRequest } from '@trickster/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -216,6 +221,7 @@ describe('merging', () => {
         },
         provider: { id: 'a', version: '2.1.0' },
         ref: 'ref:1',
+        identity: { status: 'declared', infoHash: HASH },
         stale: false,
         alternatives: [],
       },
@@ -223,40 +229,103 @@ describe('merging', () => {
     expect(Object.isFrozen(items[0]?.release)).toBe(true);
   });
 
-  const hashed = (ref: string, origin?: 'source' | 'inferred', infoHash = HASH) => ({
-    items: [fakeRelease(ref, { infoHash, ...(origin && { provenance: { infoHash: origin } }) })],
-  });
-
-  it('combines releases with the same stated info hash and keeps both descriptions', async () => {
-    const { search, counts } = createHarness({
-      providers: [
-        provider('a', [], { search: () => hashed('a1', 'source') }),
-        provider('b', [], { search: () => hashed('b1', 'source', HASH.toUpperCase()) }),
+  describe('identity', () => {
+    const hashed = (ref: string, infoHash: string | null = HASH, seeders = 1) => ({
+      items: [
+        fakeRelease(ref, {
+          infoHash,
+          seeders,
+          provenance: { seeders: 'source', ...(infoHash !== null && { infoHash: 'source' }) },
+        }),
       ],
     });
-    const { items, providers } = await search();
-    expect(items).toHaveLength(1);
-    expect(items[0]).toMatchObject({
-      provider: { id: 'a' },
-      release: { metadata: { name: 'a1' } },
-      alternatives: [{ provider: { id: 'b' }, ref: 'b1', release: { metadata: { name: 'b1' } } }],
-    });
-    expect(providers.map(({ releases }) => releases)).toEqual([1, 1]);
-    expect(counts()['search-duplicates']).toBe(0);
-  });
+    const A = { id: 'a', version: '1.0.0' };
+    const B = { id: 'b', version: '1.0.0' };
+    /** `a` has `a1`, `b` has `b1`, and both declare the same info hash unless told otherwise. */
+    const pair = (first: string | null = HASH, second: string | null = HASH) =>
+      createHarness({
+        providers: [
+          provider('a', [], { search: () => hashed('a1', first, 10) }),
+          provider('b', [], { search: () => hashed('b1', second, 20) }),
+        ],
+      });
 
-  it.each([
-    ['a guessed hash', 'inferred', HASH],
-    ['a hash of unknown origin', undefined, HASH],
-    ['another hash', 'source', 'b'.repeat(40)],
-  ] as const)('keeps releases with %s apart', async (_name, origin, infoHash) => {
-    const { search } = createHarness({
-      providers: [
-        provider('a', [], { search: () => hashed('same', 'source') }),
-        provider('b', [], { search: () => hashed('same', origin, infoHash) }),
-      ],
+    it('does not take the word of two sources for being equal', async () => {
+      const { search, counts } = pair();
+      const { items } = await search();
+      expect(items.map(({ ref, alternatives }) => [ref, alternatives.length])).toEqual([
+        ['a1', 0],
+        ['b1', 0],
+      ]);
+      expect(items.map(({ identity }) => identity)).toEqual([
+        { status: 'declared', infoHash: HASH },
+        { status: 'declared', infoHash: HASH },
+      ]);
+      expect(counts()['search-duplicates']).toBe(0);
     });
-    expect((await search()).items).toHaveLength(2);
+
+    it('does not take one verified release and one declaration for equal either', async () => {
+      const { search, identities } = pair();
+      identities.record(A, releaseRef('a1'), { infoHash: HASH, basis: 'torrent' });
+      const { items } = await search();
+      expect(items.map(({ identity }) => identity.status)).toEqual(['verified', 'declared']);
+    });
+
+    it('combines what is verified to be equal, and keeps conflicting descriptions apart', async () => {
+      // One source did not state a hash at all, which verification does not need.
+      const { search, identities, counts } = pair(HASH.toUpperCase(), null);
+      identities.record(A, releaseRef('a1'), { infoHash: HASH, basis: 'torrent' });
+      identities.record(B, releaseRef('b1'), { infoHash: HASH.toUpperCase(), basis: 'magnet' });
+      const { items, providers } = await search();
+      expect(items).toHaveLength(1);
+      expect(items[0]).toMatchObject({
+        provider: A,
+        ref: 'a1',
+        identity: { status: 'verified', infoHash: HASH, basis: 'torrent' },
+        release: { id: 'a@1.0.0/a1', infoHash: HASH, seeders: 10, metadata: { name: 'a1' } },
+        alternatives: [
+          {
+            provider: B,
+            ref: 'b1',
+            identity: { status: 'verified', infoHash: HASH, basis: 'magnet' },
+            release: { id: 'b@1.0.0/b1', infoHash: null, seeders: 20, metadata: { name: 'b1' } },
+          },
+        ],
+      });
+      expect(providers.map(({ releases }) => releases)).toEqual([1, 1]);
+      expect(counts()['search-duplicates']).toBe(0);
+    });
+
+    it('ignores a verification that the source contradicts by now', async () => {
+      const { search, identities } = pair(HASH, 'b'.repeat(40));
+      for (const [one, ref] of [
+        [A, 'a1'],
+        [B, 'b1'],
+      ] as const) {
+        identities.record(one, releaseRef(ref), { infoHash: HASH, basis: 'torrent' });
+      }
+      const { items } = await search();
+      expect(items).toHaveLength(2);
+      expect(items[1]?.identity).toEqual({ status: 'declared', infoHash: 'b'.repeat(40) });
+    });
+
+    it('is bound to the version of the provider', async () => {
+      const { search, identities } = pair();
+      identities.record(A, releaseRef('a1'), { infoHash: HASH, basis: 'torrent' });
+      identities.record({ ...B, version: '0.9.0' }, releaseRef('b1'), {
+        infoHash: HASH,
+        basis: 'torrent',
+      });
+      expect((await search()).items).toHaveLength(2);
+    });
+
+    it('is unknown without an info hash', async () => {
+      const { items } = await pair(null, null).search();
+      expect(items.map(({ identity }) => identity)).toEqual([
+        { status: 'unknown' },
+        { status: 'unknown' },
+      ]);
+    });
   });
 
   it('drops a reference that a provider repeats', async () => {

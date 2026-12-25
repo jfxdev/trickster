@@ -9,7 +9,7 @@ const response = await application.search.search(
   { query: { category: 'movie', title: 'Example', pageSize: 25 } },
   { signal },
 );
-response.items; // releases, each with `alternatives` from other sources
+response.items; // releases, each with its `identity` and its `alternatives`
 response.nextCursor; // absent at the end
 response.providers; // one report per provider: ok, stale or failed
 response.partial; // some provider failed, was stale or was cut short
@@ -39,12 +39,40 @@ truncated pagination.
 
 ## For the issues that build on this
 
-- **#5:** `item.provider` and `item.ref` identify a release for the executor. `release.id` is stable for a
-  provider version and API key, but nothing maps it back yet.
+- **#5:** see [below](#for-resolution-5).
 - **#7:** do not send `ref` to clients. A cursor can take tens of kilobytes, so accept it in a body. The
   time limit of a search is `search.deadlineMs`; abort `signal` when the client disconnects.
 - **#9:** publish the counters. Their names contain provider IDs and fixed words only.
-- **#15:** the order is a fair merge, not a ranking. Ranking one page keeps cursors valid.
+- **#15:** see [below](#for-ranking-15).
+
+### For resolution (#5)
+
+- `item.provider` and `item.ref`, and those of every alternative, identify a release for
+  [`calls.resolve`](provider-execution.md#for-resolution-5). `release.id` is stable for a provider version and API
+  key, but nothing maps it back yet.
+- The composition root has the ledger of verified identities as `searching.identities`. Pass it to the
+  resolution service:
+
+```ts
+// The application has parsed the artifact itself, and its hash does not contradict `release.infoHash`.
+identities.record({ id, version }, ref, { infoHash, basis: 'torrent' }); // or 'magnet'
+// NOT_FOUND, a mismatch, or an artifact that did not pass validation.
+identities.forget({ id, version }, ref);
+```
+
+- `infoHash` must come from the application's own parser: computed from the `info` dictionary, or read from the
+  resolved magnet link. **Never pass on `artifact.infoHash` or `release.infoHash`,** which are declarations.
+- Do not record a late result, one of a cancelled call, or one whose hash differs from a declared one.
+- Later searches then merge equal releases by themselves. Search needs no change.
+
+### For ranking (#15)
+
+- The order is a fair merge, not a ranking. Rank the `items` of one response: that leaves cursors valid,
+  because what has been returned does not depend on the order. Do not reorder inside `Collector` or `Source`.
+- `identity.status` tells verified from declared. Do not treat equal declared hashes as the same release, and do
+  not add up their seeders.
+- Every alternative has its own `release`, `ref` and `identity`. Choosing another one to show first is fine if
+  the whole `SourceRelease` moves and the former one becomes an alternative. Do not mix fields.
 
 ## Settings
 

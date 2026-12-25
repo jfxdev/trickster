@@ -1,6 +1,11 @@
-import type { Clock, Logger } from '@trickster/sdk';
+import type { Clock, Logger, ReleaseRef } from '@trickster/sdk';
 import { PROVIDER_CACHE_SHARE } from './application/cache/settings.js';
+import {
+  createIdentityLedger,
+  type IdentityLedger,
+} from './application/identity/verified-identities.js';
 import type { Instrumentation } from './application/instrumentation.js';
+import type { ProviderIdentity } from './application/execution/provider-executor.js';
 import type { ProviderCalls } from './application/provider-calls.js';
 import { createProviderHealth, type ProviderHealthService } from './application/provider-health.js';
 import type { ProviderRegistry } from './application/provider-registry.js';
@@ -26,6 +31,8 @@ export interface SearchRuntimeOptions {
 export interface SearchRuntime {
   readonly search: SearchService;
   readonly health: ProviderHealthService;
+  /** Resolution (#5) records here what it has verified, and search reads it. */
+  readonly identities: IdentityLedger;
   /** Accepts no more searches. What is running goes on. */
   refuse(): void;
   /** Gives up the connection to a shared cache. */
@@ -63,6 +70,10 @@ export function createSearchRuntime(options: SearchRuntimeOptions): SearchRuntim
       return [entry.manifest.id, sealer.digest(`config:${config}`)];
     }),
   );
+  // Identifies a release without revealing its reference. What can be resolved is up to #5.
+  const releaseId = ({ id, version }: ProviderIdentity, ref: ReleaseRef) =>
+    sealer.digest(JSON.stringify(['release', id, version, ref]));
+  const identities = createIdentityLedger({ clock, keyOf: releaseId });
   const shared = {
     calls,
     store,
@@ -78,13 +89,13 @@ export function createSearchRuntime(options: SearchRuntimeOptions): SearchRuntim
     logger,
     settings: settings.search,
     priorityOf: (providerId) => settings.providers[providerId]?.priority ?? 0,
-    // Identifies a release without revealing its reference. What can be resolved is up to #5.
-    releaseId: ({ id, version }, ref) =>
-      sealer.digest(JSON.stringify(['release', id, version, ref])),
+    identities,
+    releaseId,
   });
 
   return Object.freeze({
     search,
+    identities,
     health: createProviderHealth({ ...shared, settings: settings.cache }),
     refuse: () => {
       search.close();

@@ -210,6 +210,7 @@ describe('cursor codec', () => {
     sources: [
       { id: 'a', cursor: 'secret-cursor', offset: 2, position: 7, failures: 0, visited: ['v'] },
     ],
+    returned: 1,
     seen: ['s'],
   };
   const setup = (key = 1, clock = createFakeClock()) => ({
@@ -253,7 +254,7 @@ describe('cursor codec', () => {
   );
 
   it('rejects the format of another server version', () => {
-    const token = sealerWith(1).seal(JSON.stringify({ format: 2 }));
+    const token = sealerWith(1).seal(JSON.stringify({ format: 1 }));
     expect(() => setup().codec.decode('q', token)).toThrow('not valid');
   });
 

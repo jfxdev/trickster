@@ -34,12 +34,38 @@ or circuit breaker: those belong to the network governor (ADR 003).
 - **Order.** The next release comes from the provider that has given least so far. Ties go to the higher
   `priority`, then to the lower ID. So every provider's best release comes before anyone's second, and a
   priority cannot starve another source. Speed plays no part. #15 may rank what is returned.
-- **Identity.** Two releases are the same only if both sources state the same info hash, with provenance
-  `source`. An inferred hash, a name or a size never merges anything.
+- **Identity.** Two releases are the same only if the application has verified both, see below. What sources
+  say about them, an info hash included, never merges anything.
 - **No mixing.** The first description stays as it is, and the others become its `alternatives`. Every value
-  keeps its source, version and reference.
+  keeps its source, version and reference, and conflicting values stay side by side.
 - **IDs.** The public `id` of a release is a keyed digest of its provider, version and reference. Resolving
   it is up to #5.
+
+### Identity of a release
+
+A provider can copy an info hash from a page that is wrong or that lies. Merging on it would hide one release
+behind another, so an assertion of a provider is never enough, whatever its provenance and however many
+providers agree. `identity` of a release tells what is known:
+
+| `status`   | Meaning                                                                 | Merges                   |
+| ---------- | ----------------------------------------------------------------------- | ------------------------ |
+| `verified` | The application has parsed the artifact that this reference resolves to | With an equal `verified` |
+| `declared` | The source states an info hash. Nobody has checked it                   | Never                    |
+| `unknown`  | There is no info hash                                                   | Never                    |
+
+- **Otherwise a release is its provider, version and reference.** That is what keeps it from being returned
+  twice.
+- **Resolution (#5) establishes identities** through
+  [`IdentityLedger`](../../apps/server/src/application/identity/verified-identities.ts), and search only
+  reads them. An info hash computed from torrent metadata counts, and so does one read from a resolved
+  magnet link: the link _is_ the artifact, so two references that lead to the same hash lead to the same
+  content, whatever is said about them.
+- **It is bound** to provider, version and reference, holds for a day, and does not apply if the source by now
+  declares another hash.
+- **It is kept in memory,** for at most 10,000 releases. After a restart, releases stay apart until they are
+  resolved again. Nothing is resolved just to merge, which would cost sources a request for each result.
+
+So before #5 nothing is merged, and afterwards most results of a first search still are not.
 
 ### Memory
 
@@ -80,6 +106,9 @@ remain local to a process. Run one replica.
 ## Alternatives
 
 - **Merging fields of equal releases** gives fuller records, but a reader could no longer tell who said what.
+- **Merging on a hash that two sources declare** finds more duplicates, but they may share the same wrong page.
+- **Marking equal declared hashes as likely duplicates** is left to clients and to ranking (#15), which see
+  both `identity` values.
 - **Provider by provider, in order of priority,** is simpler, but starves whoever comes last.
 - **Streaming releases as they arrive** is faster to the first one, but the order would depend on timing, and
   cursors could not be stable. Deferred.
