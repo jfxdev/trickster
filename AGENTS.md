@@ -214,3 +214,8 @@ Embedded web UI #39 is now required in MVP, superseding earlier no-UI statements
 ## Approved frontend stack and visual direction
 
 Use Vue 3, Vite, strict TypeScript and PrimeVue (MIT, open-source core) in unstyled mode. No shadcn or additional UI kit. Use a slim custom neutral grayscale design system with light/dark/system themes, compact search-first navigation, restrained motion, accessible keyboard interactions and semantic status colors only. The Trickster identity is clever, discreet and efficient. Prefer native HTML and CSS custom properties; import only needed PrimeVue components. Keep assets local; no paid templates, CDN or external runtime. Pin dependencies, audit licenses and vulnerabilities, measure compressed bundle size in CI and document the frontend ADR. Preserve 80% coverage gates and embed the compiled SPA in the main Docker image served by Fastify. Logo is provisional; do not invent final brand assets. This supersedes earlier tentative UI-kit choices.
+
+
+## Approved brand identity
+
+Use the Lucide VenetianMask icon as the initial Trickster brand symbol, with lowercase `trickster.` wordmark, neutral grayscale, transparent background and light/dark variants. Reuse it in navigation, login, favicon and README; keep any loading animation subtle and respect reduced motion. The jester illustration is optional future mascot, not an MVP dependency. Preserve applicable Lucide license notices. Keep the UI search-first, compact, clever and discreet. No shadcn, premium templates or separate frontend image.
