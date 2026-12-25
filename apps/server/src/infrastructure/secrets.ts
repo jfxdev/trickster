@@ -1,0 +1,65 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
+import { inspect } from 'node:util';
+import { AppError } from '../domain/errors.js';
+
+const REDACTED = '[REDACTED]';
+const digest = (value: string): Buffer => createHash('sha256').update(value).digest();
+
+/** Holds a secret so that printing or serializing it never reveals the value. */
+export class Secret {
+  readonly #digest: Buffer;
+
+  constructor(value: string) {
+    this.#digest = digest(value);
+  }
+
+  /** Constant-time comparison. */
+  matches(candidate: string): boolean {
+    return timingSafeEqual(this.#digest, digest(candidate));
+  }
+
+  toString(): string {
+    return REDACTED;
+  }
+
+  toJSON(): string {
+    return REDACTED;
+  }
+
+  [inspect.custom](): string {
+    return REDACTED;
+  }
+}
+
+export interface Secrets {
+  /** For operator access only. Never accepted where an API key is expected. */
+  readonly password: Secret;
+  readonly apiKey: Secret;
+}
+
+const PLACEHOLDER = /change[-_ ]?me|replace[-_ ]?me|^(password|trickster|secret|admin|example)/i;
+
+function weakness(value: string, minLength: number, allowed: RegExp): string | undefined {
+  if (value === '') return 'is required';
+  if (value.length < minLength) return `must have at least ${String(minLength)} characters`;
+  if (value.length > 256 || !allowed.test(value)) return 'has invalid characters or length';
+  if (PLACEHOLDER.test(value) || new Set(value).size < 5) return 'is an insecure default';
+  return undefined;
+}
+
+export function loadSecrets(env: NodeJS.ProcessEnv): Secrets {
+  const password = env['TRICKSTER_PASSWORD'] ?? '';
+  const apiKey = env['TRICKSTER_API_KEY'] ?? '';
+  const checks = [
+    ['TRICKSTER_PASSWORD', weakness(password, 12, /^[\x20-\x7E]+$/)],
+    ['TRICKSTER_API_KEY', weakness(apiKey, 32, /^[\x21-\x7E]+$/)],
+  ] as const;
+  const issues = checks.flatMap(([name, issue]) =>
+    issue === undefined ? [] : [`${name} ${issue}`],
+  );
+  if (issues.length === 0 && password === apiKey) {
+    issues.push('TRICKSTER_PASSWORD and TRICKSTER_API_KEY must differ');
+  }
+  if (issues.length > 0) throw new AppError('SECRETS_INVALID', 'Invalid secrets', issues);
+  return Object.freeze({ password: new Secret(password), apiKey: new Secret(apiKey) });
+}

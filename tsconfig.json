@@ -1,0 +1,23 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "paths": {
+      "@trickster/sdk": ["./packages/sdk/src/index.ts"],
+      "@trickster/provider-testing": ["./packages/provider-testing/src/index.ts"],
+      "@trickster/provider-mock": ["./providers/mock/src/index.ts"],
+      "@trickster/server": ["./apps/server/src/index.ts"]
+    }
+  },
+  "include": [
+    "apps/*/src/**/*.ts",
+    "apps/*/tests/**/*.ts",
+    "packages/*/src/**/*.ts",
+    "packages/*/tests/**/*.ts",
+    "providers/*/src/**/*.ts",
+    "providers/*/tests/**/*.ts",
+    "tests/**/*.ts",
+    "vitest.config.ts"
+  ],
+  "exclude": ["tests/external-consumer"]
+}

@@ -1,0 +1,18 @@
+{
+  "results": [
+    {
+      "id": "tide-tinker",
+      "category": "game",
+      "title": "Tide Tinker",
+      "description": null,
+      "synopsis": null,
+      "released": "2023-11-02",
+      "infoHash": "0000000000000000000000000000000000000005",
+      "bytes": 2097152,
+      "seeders": null,
+      "platform": "linux"
+    }
+  ],
+  "next": null,
+  "total": null
+}

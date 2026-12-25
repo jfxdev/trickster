@@ -1,0 +1,32 @@
+{
+  "results": [
+    {
+      "id": "paper-lighthouse",
+      "category": "movie",
+      "title": "The Paper Lighthouse",
+      "description": "A synthetic fixture release.",
+      "synopsis": "An invented keeper folds a lighthouse out of paper.",
+      "released": "2021-03-14",
+      "infoHash": "0000000000000000000000000000000000000001",
+      "bytes": 1048576,
+      "seeders": 7,
+      "languages": [
+        "pt-BR",
+        "en"
+      ]
+    },
+    {
+      "id": "harbor-of-clocks",
+      "category": "movie",
+      "title": "Harbor of Clocks",
+      "description": null,
+      "synopsis": null,
+      "released": "2019",
+      "infoHash": null,
+      "bytes": null,
+      "seeders": null
+    }
+  ],
+  "next": 2,
+  "total": 3
+}

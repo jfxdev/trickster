@@ -1,0 +1,132 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { inspect } from 'node:util';
+import { afterAll, describe, expect, it } from 'vitest';
+import { loadSettings } from '../src/infrastructure/config.js';
+import { ajvConfigValidator } from '../src/infrastructure/config-validator.js';
+import { loadSecrets } from '../src/infrastructure/secrets.js';
+import { API_KEY, ENV, PASSWORD } from '../../../tests/support/env.js';
+
+const directory = mkdtempSync(join(tmpdir(), 'trickster-config-'));
+afterAll(() => {
+  rmSync(directory, { recursive: true, force: true });
+});
+
+function file(name: string, content: string): NodeJS.ProcessEnv {
+  const path = join(directory, name);
+  writeFileSync(path, content);
+  return { TRICKSTER_CONFIG_FILE: path };
+}
+
+describe('secrets', () => {
+  it('loads and compares without exposing values', () => {
+    const secrets = loadSecrets(ENV);
+    expect(secrets.apiKey.matches(API_KEY)).toBe(true);
+    expect(secrets.apiKey.matches(PASSWORD)).toBe(false);
+    expect(secrets.password.matches(PASSWORD)).toBe(true);
+    const printed = `${String(secrets.apiKey)} ${JSON.stringify(secrets)} ${inspect(secrets)}`;
+    expect(printed).toContain('[REDACTED]');
+    expect(printed).not.toContain(API_KEY);
+    expect(printed).not.toContain(PASSWORD);
+  });
+
+  it.each([
+    ['missing', {}, 'TRICKSTER_PASSWORD is required'],
+    ['a short password', { TRICKSTER_PASSWORD: 'short' }, 'at least 12'],
+    ['a short key', { TRICKSTER_API_KEY: 'abc123' }, 'at least 32'],
+    ['a key with spaces', { TRICKSTER_API_KEY: `${API_KEY} x` }, 'invalid characters'],
+    ['an oversized password', { TRICKSTER_PASSWORD: 'abcde'.repeat(60) }, 'invalid characters'],
+    ['a placeholder', { TRICKSTER_PASSWORD: 'changeme-please-now' }, 'insecure default'],
+    ['a repeated character', { TRICKSTER_API_KEY: 'a'.repeat(40) }, 'insecure default'],
+    ['equal secrets', { TRICKSTER_PASSWORD: API_KEY }, 'must differ'],
+  ])('rejects %s', (name, override, message) => {
+    const env = name === 'missing' ? {} : { ...ENV, ...override };
+    expect(() => loadSecrets(env)).toThrow(message);
+  });
+});
+
+describe('settings', () => {
+  it('has safe defaults', () => {
+    expect(loadSettings({})).toEqual({
+      server: { host: '127.0.0.1', port: 8080 },
+      logging: { level: 'info' },
+      providers: {},
+    });
+    expect(loadSettings({ TRICKSTER_CONFIG_FILE: '', TRICKSTER_PORT: '' }).server.port).toBe(8080);
+  });
+
+  it('reads the file, and the environment takes precedence', () => {
+    const env = file(
+      'full.yaml',
+      [
+        'version: 1',
+        'server: { host: 0.0.0.0, port: 9000 }',
+        'logging: { level: debug }',
+        'providers:',
+        '  mock: { enabled: true, config: { maxResults: 2 } }',
+        '  other: {}',
+      ].join('\n'),
+    );
+    expect(loadSettings(env)).toEqual({
+      server: { host: '0.0.0.0', port: 9000 },
+      logging: { level: 'debug' },
+      providers: {
+        mock: { enabled: true, config: { maxResults: 2 } },
+        other: { enabled: false },
+      },
+    });
+    const overridden = loadSettings({
+      ...env,
+      TRICKSTER_HOST: '::1',
+      TRICKSTER_PORT: '1234',
+      TRICKSTER_LOG_LEVEL: 'warn',
+    });
+    expect(overridden.server).toEqual({ host: '::1', port: 1234 });
+    expect(overridden.logging.level).toBe('warn');
+  });
+
+  it.each([
+    [{ TRICKSTER_PORT: '70000' }, 'TRICKSTER_PORT'],
+    [{ TRICKSTER_PORT: '8e3' }, 'TRICKSTER_PORT'],
+    [{ TRICKSTER_LOG_LEVEL: 'loud' }, 'TRICKSTER_LOG_LEVEL'],
+    [{ TRICKSTER_CONFIG_FILE: join(directory, 'absent.yaml') }, 'cannot be read'],
+  ])('rejects the environment %j', (env, message) => {
+    expect(() => loadSettings(env)).toThrow(message);
+  });
+
+  it.each([
+    ['version.yaml', 'version: 2', 'version'],
+    ['unknown.yaml', 'version: 1\ntypo: true', 'typo'],
+    ['id.yaml', 'version: 1\nproviders: { Bad_ID: {} }', 'providers'],
+    ['empty.yaml', '', 'expected object'],
+    ['large.yaml', `version: 1\n#${'x'.repeat(300_000)}`, 'too large'],
+  ])('rejects %s', (name, content, message) => {
+    expect(() => loadSettings(file(name, content))).toThrow(message);
+  });
+
+  it('does not echo file content when the YAML is broken', () => {
+    const env = file('broken.yaml', 'version: 1\nsecret: "hunter2-value');
+    expect(() => loadSettings(env)).toThrow('not valid YAML');
+    expect(() => loadSettings(env)).not.toThrow('hunter2');
+  });
+});
+
+describe('configuration validator', () => {
+  const schema = {
+    type: 'object',
+    properties: { key: { type: 'string', minLength: 5 } },
+  };
+
+  it('does not report configuration values', () => {
+    const result = ajvConfigValidator.validate(schema, { key: 'abc' });
+    expect(result.ok).toBe(false);
+    expect(JSON.stringify(result)).not.toContain('abc');
+  });
+
+  it('rejects non-JSON input and unusable schemas', () => {
+    expect(ajvConfigValidator.validate(schema, { key: Number.NaN }).ok).toBe(false);
+    expect(ajvConfigValidator.validate({ type: 'object', nope: 1 }, {}).ok).toBe(false);
+    expect(ajvConfigValidator.validate({ type: 'object', required: ['a'] }, {}).ok).toBe(false);
+  });
+});
