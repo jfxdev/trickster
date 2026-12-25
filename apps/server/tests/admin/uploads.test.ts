@@ -1,6 +1,6 @@
 import { request, type ClientRequest, type IncomingMessage } from 'node:http';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { MAX_ARCHIVE_BYTES } from '../../src/application/plugins/acquisition/limits.js';
 import type { ApiErrorBody, PluginPreviewDto } from '../../src/contract.js';
 import { createAdminHarness, GZIP } from '../support/admin.js';
@@ -107,5 +107,31 @@ describe('an upload', () => {
     upload.write('x');
     expect((await answer).status).toBe(401);
     upload.destroy();
+  });
+
+  it('may take its time, and nothing else may', async () => {
+    const { open } = await listen();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const archive = pluginArchive();
+      const upload = open('/plugin-previews/upload');
+      upload.upload.write(archive.subarray(0, 50));
+      const other = open('/plugin-previews', {
+        'content-type': 'application/json',
+        'content-length': '100',
+      });
+      other.upload.write('{');
+      const gone = expect(other.answer).rejects.toThrow();
+      const before = vi.getTimerCount();
+      // Until both have reached the server, which then waits for the second one with a timer.
+      for (let turn = 0; turn < 200; turn++) await new Promise((resolve) => setImmediate(resolve));
+      expect(vi.getTimerCount()).toBeGreaterThan(before);
+      await vi.advanceTimersByTimeAsync(31_000);
+      await gone;
+      upload.upload.end(archive.subarray(50));
+      expect((await upload.answer).status).toBe(200);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
