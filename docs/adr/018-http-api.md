@@ -48,6 +48,10 @@ A global rate (300 per minute) and a number of concurrent requests (32) come fir
 the process. The limits of the search service, `ProviderCalls` and the network governor stay in charge of what a request
 may cost its sources. There is no quota per client, because there is one user.
 
+**Stopping waits for requests, not for connections.** Node.js counts a connection that was never used as busy, and
+browsers open such connections in advance. So the server ends those itself, and each other one after its last answer.
+Otherwise an open browser could hold up a restart until the time limit.
+
 ### OpenAPI and Swagger UI
 
 `@fastify/swagger` builds the document from the schemas of the routes, and `@fastify/swagger-ui` serves the page from
