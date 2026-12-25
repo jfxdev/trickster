@@ -55,8 +55,9 @@ and truncated pagination.
 
 ## For the issues that build on this
 
-- **#7:** do not send `ref` to clients; [`id`](resolution.md) is what they resolve. It differs in every response,
-  so use something else where a stable identifier is needed. A cursor can take tens of kilobytes, so accept it in a body. The
+- **#7:** do not send `ref` to clients. `guid` is what they recognize a release by, and [`id`](resolution.md) what
+  they resolve; it differs in every response ([ADR 017](adr/017-release-identity.md)). Publish both for each
+  alternative too. A cursor can take tens of kilobytes, so accept it in a body. The
   time limit of a search is `search.deadlineMs`; abort `signal` when the client disconnects.
 - **#9:** publish the counters. Their names contain provider IDs and fixed words only.
 

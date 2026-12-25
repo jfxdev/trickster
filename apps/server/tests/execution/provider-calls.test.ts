@@ -275,7 +275,7 @@ describe('providers that are out of service', () => {
   });
 
   it('let what runs finish, and refuse what waits, once they are drained', async () => {
-    const { executor, run, reached } = start(
+    const { calls, executor, run, reached } = start(
       { providerConcurrency: 1 },
       everywhere(() => after(100, () => ({ items: [] }))),
       everywhere(() => ({ items: [] }), 'other'),
@@ -294,6 +294,12 @@ describe('providers that are out of service', () => {
     expect(reached()).toEqual(['sample search']);
     // Nobody else is affected.
     expect(codes([await run('search', OTHER)])).toEqual(['ok']);
+    // Once the service itself is stopping, that is what everybody hears.
+    calls.close();
+    expect(codes([await run('search'), await run('search', OTHER)])).toEqual([
+      'UNAVAILABLE',
+      'UNAVAILABLE',
+    ]);
   });
 });
 

@@ -91,6 +91,8 @@ export function createProviderCalls(options: ProviderCallsOptions): ProviderCall
     queueSize: limits.queueSize,
   });
 
+  let closed = false;
+
   const statusOf = ({ id }: ProviderIdentity) =>
     executor.providers().find(({ manifest }) => manifest.id === id);
 
@@ -106,6 +108,8 @@ export function createProviderCalls(options: ProviderCallsOptions): ProviderCall
       provider: { id: provider.id, version: provider.version },
       error,
     });
+    // While the service is stopping that is the answer, whatever state a provider is in.
+    if (closed) return refuse();
     // At once, so that a provider that is stuck or out of service cannot fill the queue.
     const status = statusOf(provider);
     if (status?.lifecycle !== 'ready') return run({ signal: caller, timeoutMs: 0 });
@@ -173,6 +177,7 @@ export function createProviderCalls(options: ProviderCallsOptions): ProviderCall
       call('health', provider, signal, (bounds) => executor.health(provider, bounds)),
     refusals: ({ id }) => refusals.count(id),
     close: () => {
+      closed = true;
       scheduler.close();
     },
   });

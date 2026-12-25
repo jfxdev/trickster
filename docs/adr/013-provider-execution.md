@@ -62,6 +62,10 @@ up, so a busy search and a busy resolution together would exceed what either may
   counts a call before it yields, so concurrent admissions cannot exceed the budget together. Beyond it the
   provider gets `UNAVAILABLE` until one of its calls returns. A provider that never returns costs at most
   four calls until restart.
+- A provider that is disabled, draining or stopped is refused at once, without a place in the queue. A call that
+  waits when its provider is drained is refused when its turn comes.
+- It counts the refusals of each source, `ACCESS_DENIED` and `CHALLENGE_REQUIRED`, for all operations together. The
+  caches depend on that count (ADR 004).
 - It uses the scheduler of the network layer, but an instance of its own, because a call holds its slot
   while it waits for the network. How often a source is asked, retries and circuit breakers remain with
   the network governor (ADR 003).

@@ -36,7 +36,8 @@ or circuit breaker: those belong to the network governor (ADR 003).
   say about them, an info hash included, never merges anything.
 - **No mixing.** The first description stays as it is, and the others become its `alternatives`. Every value
   keeps its source, version and reference, and conflicting values stay side by side.
-- **IDs.** The public `id` of a release is a sealed reference that can be resolved (ADR 015).
+- **IDs.** The public `id` of a release is a sealed reference that can be resolved (ADR 015). Its `guid` is what
+  clients recognize it by ([ADR 017](017-release-identity.md)).
 
 ### Identity of a release
 
@@ -44,11 +45,11 @@ A provider can copy an info hash from a page that is wrong or that lies. Merging
 behind another, so an assertion of a provider is never enough, whatever its provenance and however many
 providers agree. `identity` of a release tells what is known:
 
-| `status`   | Meaning                                                                         | Merges                   |
-| ---------- | ------------------------------------------------------------------------------- | ------------------------ |
-| `verified` | The application has computed the hash of the torrent this reference resolves to | With an equal `verified` |
-| `declared` | The source states an info hash. Nobody has checked it                           | Never                    |
-| `unknown`  | There is no info hash                                                           | Never                    |
+| `status`   | Meaning                                                                        | Merges                   |
+| ---------- | ------------------------------------------------------------------------------ | ------------------------ |
+| `verified` | The application has computed the hashes of the torrent this reference leads to | With an equal `verified` |
+| `declared` | The source states an info hash. Nobody has checked it                          | Never                    |
+| `unknown`  | There is no info hash                                                          | Never                    |
 
 - **Otherwise a release is its provider, version and reference.** That is what keeps it from being returned
   twice.
@@ -56,8 +57,11 @@ providers agree. `identity` of a release tells what is known:
   [`IdentityLedger`](../../apps/server/src/application/identity/verified-identities.ts), and search only
   reads them. Only an info hash that the application has computed from the original `info` dictionary counts.
   One read from a resolved magnet link does not: the provider wrote the link, so it is one more declaration.
+- **It has both hashes** of the torrent, version 1 and version 2, as far as there are two. Releases are equal only
+  if both agree, so a hybrid is recognized whichever of its hashes the sources state, and a collision of the
+  weaker one merges nothing (ADR 017).
 - **It is bound** to provider, version and reference, holds for a day, and does not apply if the source by now
-  declares another hash.
+  declares a hash that is neither of the two.
 - **It is kept in memory,** for at most 10,000 releases. After a restart, releases stay apart until they are
   resolved again. Nothing is resolved just to merge, which would cost sources a request for each result.
 
@@ -74,11 +78,11 @@ cursor, before its items would take more than 4 MiB as JSON.
 | Aspect          | Decision                                                                                                        |
 | --------------- | --------------------------------------------------------------------------------------------------------------- |
 | What            | Normalized pages of one provider, and health results. Never a merged response                                   |
-| Key             | Provider ID and version, and a keyed digest of configuration, query, locale and cursor                          |
+| Key             | Provider ID and version, number of refusals so far, and a keyed digest of configuration, query, locale, cursor  |
 | Lifetime        | Searches 5 min, empty pages 30 s, health 30 s, up to 10% less at random. A provider may ask for less, not more  |
 | Stampedes       | Identical requests share one call. It is cancelled only when nobody waits for it any more                       |
 | Stale-if-error  | For 10 min after expiry, if the source is `RATE_LIMITED`, `UNAVAILABLE` or timed out. Labelled `stale`          |
-| Withdrawn       | `ACCESS_DENIED` and `CHALLENGE_REQUIRED` delete the older answer, see below. A broken provider only hides it    |
+| Withdrawn       | `ACCESS_DENIED` and `CHALLENGE_REQUIRED` end the use of every older answer, see below                           |
 | Never stored    | Errors, and pages or health messages that seem to contain a credential or a signed URL                          |
 | Local store     | LRU, at most 128 MiB (estimated) and 10,000 entries                                                             |
 | `context.cache` | One eighth of that budget, separate for each provider and version, never in Redis                               |
@@ -88,14 +92,27 @@ The key is hashed because keys show up in the tools of a shared store.
 
 ### Withdrawn answers
 
-With `ACCESS_DENIED` or `CHALLENGE_REQUIRED` a source refuses its content. From then on:
+With `ACCESS_DENIED` or `CHALLENGE_REQUIRED` a source refuses its content. **From then on nothing it said before
+is used any more:** neither for the same request nor for another one, neither expired nor still fresh, whichever
+operation was refused. It holds for pages, for health results and for the metadata that resolution remembers.
 
-- The answer stored for the same request is deleted, in memory and in Redis, and cannot come back.
-- Answers of that provider version from before the refusal no longer stand in for a failure, whichever
-  request or operation was refused. A source in cooldown may report `RATE_LIMITED` instead, which would
-  otherwise bring them out.
-- Answers to _other_ requests that are still current are used until they expire, 5 minutes by default. The
-  refusal says nothing about them.
+The application counts the refusals of every source, in memory
+([`refusals.ts`](../../apps/server/src/application/execution/refusals.ts)). The count is part of every key, and
+whoever asks a source notes it first and compares it before using or keeping an answer. So
+
+- **an older answer cannot be found,** wherever it is still stored. It needs no deletion to succeed, and no clock
+  to be right. The answer to the refused request is deleted as well, only to save space.
+- **an answer that was on its way** when the source refused goes to whoever asked for it before, but is not kept.
+  Later callers do not join that request.
+- **a refusal counts when a request meets it.** A provider that reports it as something else, goes on without what
+  it was refused, or returns only after its call was given up changes nothing about that. The refusal of our own
+  network policy for a host that the provider has not declared has the same code and is treated alike.
+
+This costs requests: the first search after a refusal asks the source again. It does not reach the source during
+the cooldown, which the network governor imposes (ADR 003). Not covered is `context.cache`: what a provider keeps
+there is its own responsibility.
+
+What a running search has collected already is returned. It was the answer to a question asked before.
 
 ### Optional Redis
 
@@ -127,7 +144,9 @@ A value is also dropped if anything was deleted while Redis was answering.
   `/data` directory of the plugin manager (#10).
 
 This holds for one Redis server that the process talks to directly. Behind a proxy that hides a failover to a
-replica, a confirmed deletion could be undone without a new connection.
+replica, a confirmed deletion could be undone without a new connection. That cannot bring back what a source has
+withdrawn, because the count of refusals is in the key. It could bring back an older page in place of a newer one
+that must not be shared, for as long as that page would have lived.
 
 #### What may leave the process
 
@@ -166,6 +185,10 @@ remain local to a process. Run one replica.
 - **Streaming releases as they arrive** is faster to the first one, but the order would depend on timing, and
   cursors could not be stable. Deferred.
 - **Caching merged responses** saves little and would keep one provider's failure for all.
+- **The time of the last refusal** in place of a count was the second design. Two events in one millisecond or a
+  clock that is set back make it ambiguous, and it applied only to expired pages: fresh ones for other queries were
+  used for another five minutes, on the grounds that the refusal said nothing about them. But a source that asks for
+  a challenge does so for everything, and the difference was hard to explain.
 - **A mark for every withdrawn answer,** in memory or in Redis, was the first design. In memory it is lost with a
   restart or an eviction, and Redis is out of reach exactly when the mark matters.
 - **A generation kept in Redis** has the same problem: it returns together with the old snapshot.
