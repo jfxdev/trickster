@@ -103,7 +103,8 @@ Change one weight at a time and look at `relevance.signals` of the results that 
 
 - Only the ratio of the weights matters. Doubling all of them changes nothing.
 - Similar titles have at most 0.8, an alias 0.95. While `availability`, `priority` and `completeness` add up to less
-  than 0.15 × `title`, they only decide among equally good titles. The defaults keep to that.
+  than 0.15 × `title`, they cannot lift a similar title above the title or an alias itself, if both releases do
+  equally well by what was requested. The defaults keep to that.
 - Raise `availability` if dead releases come first too often. The numbers are what sources claim.
 - Set `priority` to 0 if provider priorities should affect the merge only.
 - If matches with little metadata end up too low, lower the weight of what they lack. Unknown counts as one half.

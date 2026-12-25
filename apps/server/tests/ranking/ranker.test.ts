@@ -1,4 +1,4 @@
-import type { JsonObject, SearchQueryInput } from '@trickster/sdk';
+import { ATTRIBUTE_LIMITS, type JsonObject, type SearchQueryInput } from '@trickster/sdk';
 import {
   createWeightedRanker,
   DEFAULT_RANKING,
@@ -118,6 +118,18 @@ describe('requested fields', () => {
     ['quality', SERIES, { quality: '1080P' }, { quality: '720p' }, 0],
   ])('compares the %s', (signal, query, preferences, attributes, expected) => {
     expect(measured(signal, query, attributes, {}, { preferences })).toBe(expected);
+  });
+
+  it('understands a quality that was too large to normalize', () => {
+    const filler = Object.fromEntries(
+      Array.from({ length: 8 }, (_, index) => [`x${String(index)}`, 'x'.repeat(2000)]),
+    );
+    const size = JSON.stringify({ quality: '4K', ...filler, tail: '' }).length;
+    const tail = 'x'.repeat(ATTRIBUTE_LIMITS.maxBytes - size);
+    const release = released('x', { quality: '4K', ...filler, tail });
+    expect(release.metadata.attributes['quality']).toBe('4K');
+    const { signals } = relevanceOf(MOVIE, release, { preferences: { quality: '4K' } });
+    expect(signals.quality).toBe(1);
   });
 
   it('judges only what was asked for', () => {

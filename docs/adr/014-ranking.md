@@ -48,7 +48,8 @@ scores keep the order of the merge: turns, then priority, then ID.
   more than a similar title, so they never lift a similar title above it. What the user asked for can: with a
   requested year, a similar title of that year beats the same title of a clearly different year.
 - **Bounds.** Weights are whole numbers. `title` takes 50 to 100, the last three at most 15, the others at most
-  50 and 0 turns one off. So an exact title beats an unrelated one in any configuration.
+  50 and 0 turns one off. So in any configuration an exact title beats an unrelated one that does equally well by
+  what was requested.
 - **Explained.** Every item has `relevance`: its score and the value of each signal, `null` for unknown.
   Scores of different searches are not comparable.
 

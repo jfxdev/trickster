@@ -17,6 +17,7 @@ describe('the same title', () => {
     ['punctuation', 'Paper: Harbor - Part 2', 'Paper Harbor, Part 2!'],
     ['spacing', '  Paper\t Harbor ', 'Paper\u00A0Harbor'],
     ['apostrophes', 'The Keeper’s Copo d’Água', "The Keepers Copo d'agua"],
+    ['full-width apostrophes', 'Keeper＇s Harbor', "Keeper's Harbor"],
     ['ligatures and width', 'ﬁne Ｐａｐｅｒ ２', 'Fine paper 2'],
     ['special case mappings', 'Große STRASSE', 'GROSSE Straße'],
     ['the Turkish i', 'İstanbul ışık', 'istanbul isik'],

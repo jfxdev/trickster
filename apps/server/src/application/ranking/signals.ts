@@ -144,7 +144,14 @@ export function measuresFor(request: RankingRequest): ReadonlyMap<Signal, Measur
     ['episode', episode(request)],
     ['platform', label(platform, (attributes) => attributes.platform)],
     ['edition', label(edition, (attributes) => attributes.edition)],
-    ['quality', label(quality && qualityLabel(quality), (attributes) => attributes.quality)],
+    [
+      'quality',
+      label(
+        quality && qualityLabel(quality),
+        // Normalization keeps the spelling of the source if the attributes would get too large.
+        ({ quality: found }) => found && qualityLabel(found),
+      ),
+    ],
   ];
   const measures = new Map<Signal, Measure>();
   for (const [signal, measure] of requested) {

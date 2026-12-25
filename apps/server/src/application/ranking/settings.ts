@@ -20,8 +20,8 @@ export interface RankingSettings {
 }
 
 /**
- * An exact title is worth at least 15 more than a similar one, and what nobody asked for (the last
- * three) 9 together. So these decide among equally good titles, never between a good and a bad one.
+ * The title or an alias itself is worth at least 15 more than a similar title, and what nobody asked
+ * for (the last three) 9 together. So these alone never lift a similar title above the right one.
  */
 export const DEFAULT_RANKING: RankingSettings = Object.freeze({
   weights: Object.freeze({

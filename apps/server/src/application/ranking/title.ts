@@ -37,6 +37,8 @@ function fold(text: string): string {
     text
       .replaceAll(APOSTROPHES, '')
       .normalize('NFKD')
+      // Again, because this makes one of the full-width form.
+      .replaceAll(APOSTROPHES, '')
       // Upper case first: it is what makes `ß` and `ss`, or `ı` and `i`, the same.
       .toUpperCase()
       .toLowerCase()
