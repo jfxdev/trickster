@@ -37,7 +37,8 @@ export interface PluginProblem {
   readonly message: string;
 }
 
-/** Raised before any plugin code runs. Lists every problem, in allowlist order. */
+/** Raised before any plugin code runs. Lists the first problem of each plugin, in
+ * allowlist order. */
 export class PluginError extends AppError {
   readonly problems: readonly PluginProblem[];
 

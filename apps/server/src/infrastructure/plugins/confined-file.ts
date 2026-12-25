@@ -1,5 +1,5 @@
 import { constants } from 'node:fs';
-import { lstat, open, realpath, type FileHandle } from 'node:fs/promises';
+import { lstat, open, readlink, realpath, type FileHandle } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import type { PluginProblemCode } from '../../domain/plugin.js';
 
@@ -62,11 +62,22 @@ async function readBounded(handle: FileHandle, name: string, maxBytes: number): 
 }
 
 /**
+ * Asks the kernel where an open file is. Unlike a check by path, this cannot be misled by a
+ * directory that was swapped for a link in the meantime. Only Linux, the deployment platform,
+ * offers it; elsewhere the check by path has to do.
+ */
+async function isOpenedAt(handle: FileHandle, path: string): Promise<boolean> {
+  if (process.platform !== 'linux') return true;
+  const actual = await readlink(`/proc/self/fd/${String(handle.fd)}`).catch(() => undefined);
+  return actual === path;
+}
+
+/**
  * Reads one file below a canonical `root`. Every component must be a real directory entry: a
- * symbolic link anywhere changes the canonical path and is refused.
+ * symbolic link anywhere changes the canonical path and is refused, before anything is read.
  *
- * Something that swaps a directory between the check and the read can only change which bytes are
- * returned. Callers must therefore verify those bytes, and use them rather than read again.
+ * The file itself can still change later. Callers must verify the returned bytes, and use them
+ * rather than read again.
  */
 export async function readConfinedFile(
   root: string,
@@ -89,6 +100,9 @@ export async function readConfinedFile(
     // Non-blocking, so that opening a named pipe cannot hang startup.
     const flags = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
     handle = await open(expected, flags);
+    if (!(await isOpenedAt(handle, expected))) {
+      throw new FileProblem('UNSAFE_PATH', `${name} was moved while it was being opened`);
+    }
     return await readBounded(handle, name, maxBytes);
   } catch (error) {
     if (error instanceof FileProblem) throw error;

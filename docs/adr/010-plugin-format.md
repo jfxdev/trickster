@@ -29,8 +29,8 @@ noticed only when it is compared with the loaded one, after the plugin has run.
 Startup has three steps, and any failure stops it:
 
 1. **Verify every listed plugin** (`infrastructure/plugins`): confined path, size, digests, JSON,
-   and the ID named by the allowlist. All problems are reported together, in allowlist order, as
-   `PLUGINS_INVALID` with a typed code each. Disabled plugins are verified too.
+   and the ID named by the allowlist. The first problem of each plugin is reported, in allowlist
+   order, as `PLUGINS_INVALID` with a typed code each. Disabled plugins are verified too.
 2. **Check the contract** (`provider-registry`): manifest schema, SDK range, duplicate IDs and
    configuration, reported as `PROVIDERS_INVALID`.
 3. **Import the enabled plugins**, one by one. No plugin code runs before steps 1 and 2 have passed
@@ -38,7 +38,8 @@ Startup has three steps, and any failure stops it:
 
 - **Only the allowlist is read.** The directory is not scanned, so an unlisted plugin has no effect.
 - **Paths** are plain relative names. The canonical path of each file must equal the expected one,
-  which refuses symbolic links at any level. Links leading to the plugin directory itself are
+  which refuses symbolic links at any level. On Linux the location of the opened file is checked
+  again before it is read, so a directory swapped for a link in between is refused too. Links leading to the plugin directory itself are
   followed, because the operator chose it. Kubernetes `ConfigMap` volumes use links inside the
   mount and are therefore refused.
 - **The verified bytes are the bytes that run.** Each file is read once, and the module is imported
@@ -47,7 +48,9 @@ Startup has three steps, and any failure stops it:
 - **Self-contained is enforced for ordinary imports.** Relative, package and `https:` imports do not
   resolve from memory, and a static one fails before the bundle runs. Node built-ins and absolute
   `file:` URLs do resolve; what they load is not covered by the digest.
-- A module that does not finish loading within 10 seconds stops startup.
+- A module that is still waiting, for example on a top-level `await`, after 10 seconds stops startup.
+  A synchronous loop cannot be interrupted in the same process and blocks startup until the operator
+  stops it.
 
 Only `import-artifact.ts` may use `import()`; lint enforces this.
 

@@ -10,8 +10,22 @@ chose, not that it is safe. Only use sources you are authorized to access.
 ## Write one
 
 Depend on `@trickster/sdk` and your own code only. `@trickster/provider-testing` is a development
-dependency. Neither package is published yet: run `pnpm pack` in `packages/sdk` and
-`packages/provider-testing` and depend on the resulting files.
+dependency. Neither package is published yet, so build and pack them from this repository:
+
+```sh
+pnpm install --frozen-lockfile
+pnpm build
+pnpm --filter @trickster/sdk --filter @trickster/provider-testing exec pnpm pack --pack-destination /path/to/tarballs
+```
+
+Depend on the two files in your own project. The testing package also depends on the SDK, which pnpm
+would look for in the registry, so point it to the same file in your `pnpm-workspace.yaml`:
+
+```yaml
+packages: ['.']
+overrides:
+  '@trickster/sdk': file:/path/to/tarballs/trickster-sdk-<version>.tgz
+```
 
 [`tests/external-consumer`](../tests/external-consumer) is a complete, minimal example that CI builds
 outside the workspace. [`providers/mock`](../providers/mock) shows pagination, parsing and fixtures.
@@ -43,7 +57,8 @@ The [SDK reference](../packages/sdk/README.md) describes the manifest, data and 
 - Keep unknown values `null`. Report rate limits, refusals and challenges; never work around them.
 - Reject references and cursors you did not issue.
 - Report changed markup as `PARSE_FAILED`, so that it is not mistaken for a network failure.
-- Do no work at import time. A module that takes longer than 10 seconds to load stops the server.
+- Do no work at import time. A top-level `await` that takes longer than 10 seconds stops startup, and
+  a synchronous loop blocks it for good.
 
 ## Test
 
