@@ -5,7 +5,16 @@ export type AppErrorCode =
   | 'PLUGINS_INVALID'
   | 'ASSETS_INVALID'
   | 'UNKNOWN_PROVIDER'
-  | 'PROVIDER_DISABLED';
+  | 'PROVIDER_DISABLED'
+  | 'INVALID_QUERY'
+  /** Not issued by this service, altered, or sealed with a key that has since been rotated. */
+  | 'INVALID_CURSOR'
+  | 'EXPIRED_CURSOR'
+  /** Issued for another query, or before a provider was changed. */
+  | 'CURSOR_MISMATCH'
+  | 'OVERLOADED'
+  | 'UNAVAILABLE'
+  | 'CANCELLED';
 
 /** Application failure with a stable code. Messages never contain secret or configuration values. */
 export class AppError extends Error {

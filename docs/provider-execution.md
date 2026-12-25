@@ -31,27 +31,11 @@ outcome.provider; // { id, version }
 | `UNKNOWN_PROVIDER`, `PROVIDER_DISABLED` | It cannot be called                                             |
 | `VERSION_MISMATCH`                      | A stored cursor or reference belongs to another version         |
 
-## For search orchestration (#4)
+## Search
 
-1. **Depend on `ProviderExecutor`**, passed in from the composition root. That file needs only the
-   construction of the search service, with `executor`.
-2. **Select** from `executor.providers()`: `lifecycle === 'ready'`, and the manifest's `categories`. A
-   manifest can be passed as the provider identity.
-3. **Prepare the query** for each provider: leave out `searchFields` it does not declare, and keep
-   `pageSize` within its `maxPageSize`. The executor passes the query on as it is.
-4. **Bound the fan-out.** The executor runs every call at once and does not queue. Global and
-   per-provider concurrency and fairness are yours; rate limits, retries and the circuit breaker are
-   already in the network governor and must not be repeated.
-5. **Pass the caller's signal** and the time that remains, not a fixed timeout, on every page.
-6. **Cache** by `outcome.provider.id` and `.version`. Take the TTL hints from `manifest.cachePolicy`.
-   Do not cache a failed outcome as a result.
-7. **Still to check:** a repeated cursor, and references that repeat within or across pages. The
-   executor sees one page at a time and leaves duplicates in place.
-8. **A cache for providers** (`context.cache`) goes into `caches` of the `contexts` object in the
-   composition root. Without one, `context.cache` is absent.
-
-Provider concurrency should count `abandoned` calls too: a provider that ignores cancellation may
-still be busy after its outcome has been returned.
+[Searching](search.md) is built on this port. It selects providers, adapts queries, bounds the fan-out,
+follows cursors, caches and merges. Do not repeat any of that around the executor; use `Application.search` and
+`Application.health`.
 
 ## For resolution (#5)
 

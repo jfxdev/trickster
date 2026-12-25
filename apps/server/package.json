@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@ghostery/adblocker": "2.20.3",
+    "@redis/client": "6.4.0",
     "@trickster/sdk": "workspace:*",
     "ajv": "8.20.0",
     "ajv-formats": "3.0.1",

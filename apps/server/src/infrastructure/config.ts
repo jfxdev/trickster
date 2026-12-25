@@ -3,12 +3,23 @@ import { providerIdSchema } from '@trickster/sdk';
 import { parse } from 'yaml';
 import { z } from 'zod';
 import {
+  CACHE_CEILINGS,
+  CACHE_MAY_BE_ZERO,
+  DEFAULT_CACHE,
+  type CacheSettings,
+} from '../application/cache/settings.js';
+import {
   DEFAULT_LIMITS,
   LIMIT_CEILINGS,
   MAY_BE_ZERO,
   type NetworkLimits,
 } from '../application/network/limits.js';
 import type { ProviderSettings } from '../application/provider-registry.js';
+import {
+  DEFAULT_SEARCH,
+  SEARCH_CEILINGS,
+  type SearchSettings,
+} from '../application/search/settings.js';
 import { AppError } from '../domain/errors.js';
 import type { PluginSource } from '../domain/plugin.js';
 
@@ -21,21 +32,32 @@ const hostSchema = z.string().min(1).max(253);
 const portSchema = z.int().min(0).max(65_535);
 const levelSchema = z.enum(LOG_LEVELS);
 
-const RATES: ReadonlySet<string> = new Set(['requestsPerSecond', 'globalRequestsPerSecond']);
+type Limits<K extends string> = Readonly<Record<K, number>>;
 
-// Every limit may be changed, but never beyond its ceiling.
-const scraperSchema = z
-  .strictObject(
-    Object.fromEntries(
-      (Object.keys(DEFAULT_LIMITS) as (keyof NetworkLimits)[]).map((name) => {
-        const value = RATES.has(name)
-          ? z.number().min(0.01)
-          : z.int().min(MAY_BE_ZERO.has(name) ? 0 : 1);
-        return [name, value.max(LIMIT_CEILINGS[name]).optional()];
-      }),
-    ) as Record<keyof NetworkLimits, z.ZodOptional<z.ZodNumber>>,
-  )
-  .default({});
+/** Every limit may be changed, but never beyond its ceiling. */
+function limitsSchema<K extends string>(
+  ceilings: Limits<K>,
+  mayBeZero: ReadonlySet<K> = new Set(),
+  fractional: ReadonlySet<string> = new Set(),
+) {
+  return z
+    .strictObject(
+      Object.fromEntries(
+        (Object.keys(ceilings) as K[]).map((name) => {
+          const value = fractional.has(name)
+            ? z.number().min(0.01)
+            : z.int().min(mayBeZero.has(name) ? 0 : 1);
+          return [name, value.max(ceilings[name]).optional()];
+        }),
+      ) as Record<K, z.ZodOptional<z.ZodNumber>>,
+    )
+    .default({} as never);
+}
+
+function withDefaults<T extends object>(defaults: T, changes: object): T {
+  const set = Object.entries(changes).filter(([, value]) => value !== undefined);
+  return { ...defaults, ...(Object.fromEntries(set) as Partial<T>) };
+}
 
 const directorySchema = z.string().min(1).max(4096);
 const digestSchema = z.string().regex(/^[0-9a-f]{64}$/, 'must be a lowercase SHA-256 digest');
@@ -61,12 +83,22 @@ const fileSchema = z.strictObject({
   version: z.literal(1),
   server: z.strictObject({ host: hostSchema.optional(), port: portSchema.optional() }).default({}),
   logging: z.strictObject({ level: levelSchema.optional() }).default({}),
-  scraper: scraperSchema,
+  scraper: limitsSchema(
+    LIMIT_CEILINGS,
+    MAY_BE_ZERO,
+    new Set(['requestsPerSecond', 'globalRequestsPerSecond']),
+  ),
+  search: limitsSchema(SEARCH_CEILINGS, new Set(['queueSize'])),
+  cache: limitsSchema(CACHE_CEILINGS, CACHE_MAY_BE_ZERO),
   plugins: pluginsSchema,
   providers: z
     .record(
       providerIdSchema,
-      z.strictObject({ enabled: z.boolean().default(false), config: z.unknown().optional() }),
+      z.strictObject({
+        enabled: z.boolean().default(false),
+        priority: z.int().min(-100).max(100).default(0),
+        config: z.unknown().optional(),
+      }),
     )
     .default({}),
 });
@@ -75,6 +107,8 @@ export interface Settings {
   readonly server: { readonly host: string; readonly port: number };
   readonly logging: { readonly level: LogLevel };
   readonly scraper: NetworkLimits;
+  readonly search: SearchSettings;
+  readonly cache: CacheSettings;
   readonly plugins: PluginSource;
   readonly providers: Readonly<Record<string, ProviderSettings>>;
 }
@@ -131,12 +165,9 @@ export function loadSettings(env: NodeJS.ProcessEnv): Settings {
       level:
         fromEnvironment(env, 'TRICKSTER_LOG_LEVEL', levelSchema) ?? file.logging.level ?? 'info',
     },
-    scraper: {
-      ...DEFAULT_LIMITS,
-      ...(Object.fromEntries(
-        Object.entries(file.scraper).filter(([, value]) => value !== undefined),
-      ) as Partial<NetworkLimits>),
-    },
+    scraper: withDefaults(DEFAULT_LIMITS, file.scraper),
+    search: withDefaults(DEFAULT_SEARCH, file.search),
+    cache: withDefaults(DEFAULT_CACHE, file.cache),
     plugins: {
       directory:
         fromEnvironment(env, 'TRICKSTER_PLUGIN_DIR', directorySchema) ?? file.plugins.directory,

@@ -8,6 +8,7 @@ const POLICY = {
   'apps/server': {
     dependencies: [
       '@ghostery/adblocker',
+      '@redis/client',
       '@trickster/sdk',
       'ajv',
       'ajv-formats',

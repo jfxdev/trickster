@@ -5,9 +5,9 @@ distribution sources. It returns normalized release descriptions and validated a
 references; it never transfers payloads.
 
 > **Status:** early development. The provider contract, registry, conformance toolkit, a secured
-> HTTP skeleton, the shared scraper and plugin loading from a local directory exist, and a container
-> image can be built locally. There is no search or resolution API or official release yet. See
-> epic #1.
+> HTTP skeleton, the shared scraper, plugin loading from a local directory and search exist, and a
+> container image can be built locally. Search has no HTTP endpoint yet, and there is no resolution or
+> official release. See epic #1.
 
 Trickster ships no real source integrations. Providers are independently maintained plugins, and
 you are responsible for being authorized to use the sources they access. **Plugins run inside the
@@ -60,6 +60,7 @@ for third-party terms.
 | `TRICKSTER_LOG_LEVEL`   | `info`      | `fatal`, `error`, `warn`, `info`, `debug`, `silent`            |
 | `TRICKSTER_CONFIG_FILE` | none        | Optional YAML file                                             |
 | `TRICKSTER_PLUGIN_DIR`  | none        | Absolute path of the plugin directory; may be read-only        |
+| `TRICKSTER_REDIS_URL`   | none        | Optional second cache level, see [Searching](docs/search.md)   |
 
 Environment variables override the file. Unknown keys are rejected.
 
@@ -76,10 +77,17 @@ plugins:
 providers:
   example-id:
     enabled: true # providers are disabled unless enabled
+    priority: 0 # breaks ties when results are merged
     config: {} # validated against the provider's schema
 ```
 
 See [External providers](docs/external-providers.md#install-a-plugin) for installing a plugin.
+
+## Search
+
+A search asks all enabled providers for the category at once and merges what they return. A provider that
+fails or is slow does not fail the search. Results are cached in memory. See
+[Searching](docs/search.md) for limits, cache lifetimes and Redis, and run a single replica.
 
 ## Scraper
 
@@ -148,6 +156,7 @@ manifest and publish a new version; remove it after the announced date.
 | `pnpm test:coverage`           | Tests with 80% gates, globally and per package                                                 |
 | `pnpm test:pack`               | External plugin against the packed SDK (run `pnpm build` first)                                |
 | `pnpm check:*`                 | Also `licenses`, `packages`, `browser` and `release`, see [supply chain](docs/supply-chain.md) |
+| `pnpm bench:search`            | Measure the search fan-out (run `pnpm build` first)                                            |
 | `pnpm container:smoke <image>` | Run and inspect a built container image                                                        |
 
 Tests run offline, but need the Chromium build above, `openssl` and a non-root user. `test:pack` installs packages, so it needs the registry or a warm pnpm store.

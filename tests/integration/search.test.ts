@@ -1,0 +1,210 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { mockProvider } from '@trickster/provider-mock';
+import { createFixtureScraper } from '@trickster/provider-testing';
+import { ProviderError, releaseSchema } from '@trickster/sdk';
+import { createApplication, staticProviderLoader, type Application } from '@trickster/server';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { startFakeRedis } from '../../apps/server/tests/support/fake-redis.js';
+import { scenarios } from '../../providers/mock/tests/scenarios.js';
+import { captureLogs, ENV } from '../support/env.js';
+import { sampleProvider, sampleScenarios } from '../support/sample-provider.js';
+
+const directory = mkdtempSync(join(tmpdir(), 'trickster-search-'));
+const running: Application[] = [];
+afterEach(async () => {
+  await Promise.all(running.splice(0).map((application) => application.stop()));
+});
+afterAll(() => {
+  rmSync(directory, { recursive: true, force: true });
+});
+
+const PROVIDERS = `
+providers:
+  mock: { enabled: true, config: { maxResults: 2 } }
+  sample: { enabled: true, priority: 1 }
+`;
+
+/** The whole service; only the network is replaced. */
+async function start({ yaml = PROVIDERS, env = {}, sampleFails = false } = {}) {
+  const path = join(directory, 'trickster.yaml');
+  writeFileSync(path, `version: 1\n${yaml}`);
+  const logs = captureLogs();
+  const requests: string[] = [];
+  const application = await createApplication({
+    env: { ...ENV, TRICKSTER_CONFIG_FILE: path, ...env },
+    loader: staticProviderLoader([mockProvider, sampleProvider()]),
+    scrapers: {
+      create: (manifest, { signal }) => {
+        requests.push(manifest.id);
+        const mock = manifest.id === 'mock';
+        return createFixtureScraper({
+          manifest,
+          signal,
+          routes: (mock ? scenarios : sampleScenarios).search.routes,
+          ...(!mock && sampleFails
+            ? { failWith: new ProviderError('CHALLENGE_REQUIRED', 'private detail') }
+            : {}),
+        });
+      },
+    },
+    logDestination: logs.destination,
+  });
+  running.push(application);
+  const search = (cursor?: string, title = 'paper') =>
+    application.search.search(
+      {
+        query: { category: 'movie', title, pageSize: 2 },
+        ...(cursor === undefined ? {} : { cursor }),
+      },
+      { signal: new AbortController().signal },
+    );
+  return { application, logs, requests, search };
+}
+
+const names = (response: Awaited<ReturnType<Application['search']['search']>>) =>
+  response.items.map(({ release }) => release.metadata.name);
+
+describe('a search through the whole service', () => {
+  it('merges registered providers into canonical releases, page by page', async () => {
+    const { application, search } = await start();
+    const first = await search();
+    expect(names(first)).toEqual(['Sample Reel', 'The Paper Lighthouse']);
+    for (const { release } of first.items) {
+      expect(releaseSchema.parse(release)).toEqual(release);
+      expect(release.id).toMatch(/^[\w-]{43}$/);
+    }
+    const second = await search(first.nextCursor);
+    expect(names(second)[0]).toBe('Harbor of Clocks');
+    expect(second.providers.map(({ provider }) => provider.id)).toEqual(['mock']);
+    expect(application.counters.snapshot().counts).toMatchObject({
+      'search/first/complete': 1,
+      'cache/search/mock/hit': 1,
+    });
+  });
+
+  it('returns the rest when a source asks for a challenge', async () => {
+    const { search, logs } = await start({ sampleFails: true });
+    const response = await search();
+    expect(names(response)).toEqual(['The Paper Lighthouse', 'Harbor of Clocks']);
+    expect(response.providers[0]).toMatchObject({
+      status: 'failed',
+      error: { code: 'CHALLENGE_REQUIRED' },
+      hasMore: false,
+    });
+    expect(JSON.stringify(response)).not.toContain('private detail');
+    expect(logs.text()).not.toContain('paper');
+  });
+
+  it('continues after a restart unless the key or the configuration has changed', async () => {
+    const { nextCursor } = await (await start()).search();
+    const second = await (await start()).search(nextCursor);
+    expect(names(second)[0]).toBe('Harbor of Clocks');
+
+    const rotated = await start({
+      env: { TRICKSTER_API_KEY: `${ENV['TRICKSTER_API_KEY'] ?? ''}9` },
+    });
+    await expect(rotated.search(nextCursor)).rejects.toMatchObject({ code: 'INVALID_CURSOR' });
+    const reconfigured = await start({ yaml: PROVIDERS.replace('maxResults: 2', 'maxResults: 3') });
+    await expect(reconfigured.search(nextCursor)).rejects.toMatchObject({
+      code: 'CURSOR_MISMATCH',
+    });
+  });
+
+  it('probes a provider and remembers the answer', async () => {
+    const { application } = await start();
+    const { signal } = new AbortController();
+    const [first, second] = [
+      await application.health.check('sample', signal),
+      await application.health.check('sample', signal),
+    ];
+    expect([first, second]).toMatchObject([{ origin: 'source' }, { origin: 'cache' }]);
+  });
+
+  it('refuses searches once it is stopping', async () => {
+    const { application, search } = await start();
+    await application.stop();
+    running.splice(0);
+    await expect(search()).rejects.toMatchObject({ code: 'UNAVAILABLE' });
+  });
+});
+
+describe('with Redis', () => {
+  const connected = async (logs: ReturnType<typeof captureLogs>) => {
+    await vi.waitFor(() => {
+      expect(logs.text()).toContain('redis cache connected');
+    });
+  };
+
+  it('finds pages again after a restart, and stores neither queries nor names of keys', async () => {
+    const redis = await startFakeRedis();
+    const env = { TRICKSTER_REDIS_URL: redis.url };
+    const before = await start({ env });
+    await connected(before.logs);
+    const expected = names(await before.search());
+    expect(before.requests.sort()).toEqual(['mock', 'sample']);
+
+    const after = await start({ env });
+    await connected(after.logs);
+    expect(names(await after.search())).toEqual(expected);
+    expect(after.requests).toEqual([]);
+
+    const keys = [...redis.values.keys()];
+    expect(keys).toHaveLength(2);
+    for (const key of keys) {
+      expect(key).toMatch(/^trickster:search:1:(?:mock:0\.2\.0|sample:1\.0\.0):[\w-]{43}$/);
+    }
+    expect(before.logs.text() + after.logs.text()).not.toContain('hunter2');
+    await redis.stop();
+  });
+
+  it.each<[string, PropertyDescriptor]>([
+    [
+      'be built',
+      {
+        get: () => {
+          throw new Error('broken routes');
+        },
+      },
+    ],
+    [
+      'get ready',
+      {
+        value: (_app: unknown, _options: unknown, done: (error: Error) => void) => {
+          done(new Error('broken routes'));
+        },
+      },
+    ],
+  ])('leaves no connection behind when the application cannot %s', async (_step, routes) => {
+    const redis = await startFakeRedis();
+    const options = {
+      env: { ...ENV, TRICKSTER_REDIS_URL: redis.url },
+      loader: staticProviderLoader([]),
+      logDestination: captureLogs().destination,
+    };
+    const starting = createApplication(Object.defineProperty(options, 'routes', routes));
+    await expect(starting).rejects.toThrow('broken routes');
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(redis.connections()).toBe(0);
+    await redis.stop();
+  });
+
+  it('keeps searching and caching when Redis goes away', async () => {
+    const redis = await startFakeRedis();
+    const { search, logs, requests, application } = await start({
+      env: { TRICKSTER_REDIS_URL: redis.url },
+    });
+    await connected(logs);
+    await redis.stop();
+    await vi.waitFor(() => {
+      expect(logs.text()).toContain('redis is unavailable');
+    });
+    await expect(search()).resolves.toMatchObject({ partial: false });
+    await expect(search()).resolves.toMatchObject({ partial: false });
+    expect(requests).toHaveLength(2);
+    expect(
+      application.counters.snapshot().counts['shared-cache-unavailable'],
+    ).toBeGreaterThanOrEqual(2);
+  });
+});

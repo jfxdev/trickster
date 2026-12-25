@@ -47,6 +47,9 @@ importers:
       '@ghostery/adblocker':
         specifier: 2.20.3
         version: 2.20.3
+      '@redis/client':
+        specifier: 6.4.0
+        version: 6.4.0
       '@trickster/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
@@ -421,6 +424,18 @@ packages:
 
   '@pinojs/redact@0.4.0':
     resolution: {integrity: sha512-k2ENnmBugE/rzQfEcdWHcCY+/FM3VLzH9cYEsbdsoqrvzAKRhUZeRNhAZvB8OitQJ1TBed3yqWtdjzS6wJKBwg==}
+
+  '@redis/client@6.4.0':
+    resolution: {integrity: sha512-XEFSX0W1BUVFwtWC41vk5P/U5CqvacBWypFbmYHdF1gJeIYWWmEzsM2R5mPb+65SdODFQk7xuuMPFP6s1t9nhw==}
+    engines: {node: '>= 20.0.0'}
+    peerDependencies:
+      '@node-rs/xxhash': ^1.1.0
+      '@opentelemetry/api': '>=1 <2'
+    peerDependenciesMeta:
+      '@node-rs/xxhash':
+        optional: true
+      '@opentelemetry/api':
+        optional: true
 
   '@remusao/guess-url-type@2.1.0':
     resolution: {integrity: sha512-zI3dlTUxpjvx2GCxp9nLOSK5yEIqDCpxlAVGwb2Y49RKkS72oeNaxxo+VWS5+XQ5+Mf8Zfp9ZXIlk+G5eoEN8A==}
@@ -1580,6 +1595,8 @@ snapshots:
   '@oxc-project/types@0.164.0': {}
 
   '@pinojs/redact@0.4.0': {}
+
+  '@redis/client@6.4.0': {}
 
   '@remusao/guess-url-type@2.1.0': {}
 

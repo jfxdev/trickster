@@ -39,3 +39,13 @@ export interface CacheFactory {
 }
 
 export type ProviderLoggerFactory = (providerId: string) => Logger;
+
+/** Keyed cryptography. The keys stay in the infrastructure. */
+export interface TokenSealer {
+  /** Makes a token that only this service can read or change. */
+  seal(text: string): string;
+  /** `undefined` for anything that was not sealed with the current key. */
+  open(token: string): string | undefined;
+  /** A stable fingerprint, 43 characters long, that does not reveal the text. */
+  digest(text: string): string;
+}

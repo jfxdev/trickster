@@ -102,6 +102,25 @@ describe('an external plugin', () => {
     expect(executor.providers()).toMatchObject([{ lifecycle: 'stopped', active: 0 }]);
   });
 
+  it('takes part in a search', async () => {
+    const application = await start();
+    const response = await application.search.search(
+      { query: { category: 'movie', title: 'reel' }, providers: ['external'] },
+      { signal: new AbortController().signal },
+    );
+    expect(response).toMatchObject({
+      partial: false,
+      items: [
+        {
+          provider: { id: 'external', version: '1.0.0' },
+          ref: 'external:0',
+          release: { providerId: 'external', metadata: { name: 'External Reel' } },
+        },
+      ],
+    });
+    await application.stop();
+  });
+
   it('is listed but not in service when it is disabled', async () => {
     const application = await start({ enabled: false });
     expect(application.sources()).toMatchObject([{ providerId: 'external', health: 'disabled' }]);
