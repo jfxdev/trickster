@@ -73,3 +73,15 @@ Minimum 80% statements, branches, functions and lines globally AND for each prov
 - Security, error handling, cancellation and resource lifecycle tested.
 - Relevant docs/config examples updated; no secrets or generated junk committed.
 - Report commands actually run, results, coverage and any remaining blockers.
+
+
+## SDK packaging and implementation plan
+Use pnpm workspaces with apps/server, packages/sdk, packages/provider-testing and providers/<id>. This supersedes the earlier illustrative src/sdk layout. One Docker image remains the deployment unit. SDK and testing packages are private initially, independently versioned and publication-ready; no registry dependency in MVP.
+- @trickster/sdk exports only documented public entry points via package exports; emit JS and declarations. No server, Playwright, Fastify or Redis dependencies. Keep runtime schemas and types aligned; use Zod where appropriate.
+- Define ProviderManifest (id, version, sdk compatibility, categories, capabilities, config schema, allowed hosts, limits), Provider (manifest, search, resolve, health), ProviderContext (scoped scraper, logger, clock, cancellation/deadline, optional scoped cache), SearchQuery, Release, Artifact, typed ProviderError and capability declarations. Define semantics for unknown metadata, opaque references, partial results, expiry and unsupported capabilities. Exact signatures are to be finalized in an ADR before implementation.
+- SDK owns canonical boundary types; server owns orchestration, resource lifecycle, configuration validation and infrastructure implementations. No provider-specific extensions or transport DTOs in SDK. Provider modules import public SDK only; testing package is dev-only.
+- @trickster/provider-testing exports reusable conformance suite, fake context/clock/scraper and deterministic fixture helpers. Verify manifest validity, normalized output, cancellation, typed failures, source ownership and unsupported capabilities. No live network required.
+- Explicit composition-root registration; no dynamic loading. Validate SDK compatibility at startup. Enforce package dependency graph and prohibit deep imports and direct infrastructure access via lint and CI.
+- SemVer policy: breaking changes require major version and migration ADR; additive compatible changes minor; fixes patch. Document compatibility matrix and deprecation policy. No external publishing until contracts stabilize.
+- CI: frozen lockfile, workspace typecheck/build/lint, 80% statements/branches/functions/lines globally and per provider; SDK and testing package also individually gated at 80%. Verify package exports and declaration consumption with a sample provider. Test that adding a provider requires no changes to server internals except registration.
+- Deliver README with API reference, minimal example using an authorized fixture, provider template, ADR and package scripts. Do not implement browser or actual source modules in SDK issue.
