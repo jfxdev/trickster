@@ -1,0 +1,71 @@
+/* Every color, size and duration of the interface. Components use these names and no values of their own. */
+:root {
+  color-scheme: light dark;
+
+  /* Neutral grays, from white to near-black. Each is stated once for both themes. */
+  --bg: light-dark(#ffffff, #0d0d0d);
+  --surface: light-dark(#fafafa, #141414);
+  --surface-hover: light-dark(#f2f2f2, #1c1c1c);
+  --surface-active: light-dark(#e8e8e8, #262626);
+  --border: light-dark(#e4e4e4, #262626);
+  --border-strong: light-dark(#8a8a8a, #707070);
+  --text: light-dark(#171717, #ededed);
+  --text-muted: light-dark(#5c5c5c, #a3a3a3);
+  --strong: light-dark(#171717, #f5f5f5);
+  --on-strong: light-dark(#ffffff, #0d0d0d);
+  --backdrop: light-dark(rgb(0 0 0 / 25%), rgb(0 0 0 / 60%));
+
+  /* The only colors that are not gray. They always mean a state, and a word always says which. */
+  --ok: light-dark(#1a7037, #6cc48a);
+  --warn: light-dark(#855300, #dfae52);
+  --danger: light-dark(#b3261e, #f28b82);
+
+  --font: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, 'Cascadia Mono', Menlo, Consolas, monospace;
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-md: 0.875rem;
+  --text-lg: 1.0625rem;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-12: 3rem;
+
+  --radius: 4px;
+  --control: 2rem;
+  --bar: 2.75rem;
+  --content: 64rem;
+  --duration: 120ms;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+/* Fingers need more room than a pointer, and small text in a field makes phones zoom in. */
+@media (pointer: coarse) {
+  :root {
+    --control: 2.5rem;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --text-muted: var(--text);
+    --border: var(--border-strong);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration: 0ms;
+  }
+}

@@ -164,6 +164,60 @@ async function documentsItself() {
   }
 }
 
+/** The web UI must come out of the same process, port and image, and keep to its own paths. */
+async function servesWebUi() {
+  const root = await fetch(`http://127.0.0.1:${PORT}/`, { redirect: 'manual' });
+  assert.equal(root.status, 302);
+  assert.equal(root.headers.get('location'), 'ui/');
+  const response = await get('/ui/');
+  const policy = response.headers.get('content-security-policy');
+  assert.match(policy, /script-src 'self'/);
+  assert.doesNotMatch(policy, /unsafe/);
+  const page = await response.text();
+  const assets = [...page.matchAll(/(?:src|href)="\.\/([^"]+)"/g)].map(([, url]) => url);
+  assert.ok(
+    assets.some((url) => url.endsWith('.js')) && assets.some((url) => url.endsWith('.css')),
+  );
+  assert.doesNotMatch(page, /(src|href)="(https?:)?\/\//);
+  report.webUi = {};
+  for (const url of assets) {
+    const asset = await get(`/ui/${url}`, { 'accept-encoding': 'gzip' });
+    assert.equal(asset.status, 200, `${url} is missing`);
+    if (url.startsWith('assets/')) {
+      assert.equal(asset.headers.get('content-encoding'), 'gzip');
+      report.webUi[url] = Number(asset.headers.get('content-length'));
+    }
+    await asset.arrayBuffer();
+  }
+  assert.equal(await (await get('/ui/providers')).text(), page);
+  assert.equal((await get('/ui/assets/none.js')).status, 404);
+  assert.equal((await get('/none')).status, 404);
+
+  const api = `http://127.0.0.1:${PORT}/ui/api`;
+  const signIn = (secret) =>
+    fetch(`${api}/session`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ password: secret }),
+    });
+  assert.equal((await signIn(apiKey)).status, 401);
+  assert.equal((await get('/ui/api/status', { 'x-api-key': apiKey })).status, 401);
+  const session = await signIn(password);
+  assert.equal(session.status, 200);
+  const cookie = session.headers.get('set-cookie');
+  assert.match(cookie, /; HttpOnly; SameSite=Strict/);
+  const headers = { cookie: cookie.split(';')[0] };
+  const status = await (await get('/ui/api/status', headers)).json();
+  assert.equal(status.ready, true);
+  assert.equal((await get('/api/v1/providers', headers)).status, 401);
+  assert.equal((await get('/openapi.json', headers)).status, 401);
+  const end = (more) =>
+    fetch(`${api}/session`, { method: 'DELETE', headers: { ...headers, ...more } });
+  assert.equal((await end({})).status, 403);
+  assert.equal((await end({ 'x-csrf-token': (await session.json()).csrfToken })).status, 204);
+  assert.equal((await get('/ui/api/status', headers)).status, 401);
+}
+
 function isConfined() {
   assert.equal(inside(['id', '-u']).stdout, '10001');
   const status = inside(['cat', '/proc/1/status']).stdout;
@@ -187,6 +241,15 @@ function isConfined() {
   assert.equal(providers.stdout, '', 'the image contains a provider');
   assert.match(inside(['cat', '/licenses/licensing.md']).stdout, /The EasyList authors/);
   assert.match(inside(['cat', '/licenses/swagger-ui/NOTICE']).stdout, /SmartBear/);
+  assert.match(inside(['cat', '/licenses/web/license.md']).stdout, /primevue/i);
+  const web = inside(['find', '/app/apps/web', '-type', 'f']).stdout.split('\n');
+  assert.deepEqual(
+    web.filter(
+      (file) => !/^\/app\/apps\/web\/dist\/(assets\/)?[\w.-]+\.(html|css|js|svg)$/.test(file),
+    ),
+    [],
+    'the image contains more of the web UI than its files',
+  );
   const setuid = inside(['find', '/usr', '-perm', '/6000', '-type', 'f']).stdout;
   assert.equal(setuid, '', 'the image contains setuid programs');
 }
@@ -248,6 +311,7 @@ try {
   await check('starts and becomes healthy', startService);
   await check('health, readiness and API key', answers);
   await check('documentation for the operator, from local files', documentsItself);
+  await check('web UI from the same process, with its own session', servesWebUi);
   await check('runs unprivileged on a read-only file system', isConfined);
   await check('Chromium runs inside its sandbox', sandboxWorks);
   await check('Chromium does not start without its sandbox', failsClosed);

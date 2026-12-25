@@ -9,24 +9,39 @@ const gate = { statements: 80, branches: 80, functions: 80, lines: 80 };
 const providers = readdirSync(source('providers'), { withFileTypes: true })
   .filter((entry) => entry.isDirectory())
   .map((entry) => `providers/${entry.name}/src/**`);
-const packages = ['apps/server/src/**', 'packages/sdk/src/**', 'packages/provider-testing/src/**'];
+const packages = [
+  'apps/server/src/**',
+  'apps/web/src/**',
+  'packages/sdk/src/**',
+  'packages/provider-testing/src/**',
+];
 
 export default defineConfig({
-  resolve: {
-    // Tests run against sources, so coverage is attributed to them.
-    alias: {
-      '@trickster/sdk': source('packages/sdk/src/index.ts'),
-      '@trickster/provider-testing': source('packages/provider-testing/src/index.ts'),
-      '@trickster/provider-mock': source('providers/mock/src/index.ts'),
-      '@trickster/server': source('apps/server/src/index.ts'),
-    },
-  },
   test: {
-    include: ['{apps,packages,providers}/*/tests/**/*.test.ts', 'tests/**/*.test.ts'],
-    testTimeout: 15_000,
+    projects: [
+      {
+        resolve: {
+          // Tests run against sources, so coverage is attributed to them.
+          alias: {
+            '@trickster/sdk': source('packages/sdk/src/index.ts'),
+            '@trickster/provider-testing': source('packages/provider-testing/src/index.ts'),
+            '@trickster/provider-mock': source('providers/mock/src/index.ts'),
+            '@trickster/server': source('apps/server/src/index.ts'),
+          },
+        },
+        test: {
+          name: 'node',
+          // The browser tests of the web UI start the server, so they run here, too.
+          include: ['{apps,packages,providers}/*/tests/**/*.test.ts', 'tests/**/*.test.ts'],
+          exclude: ['apps/web/tests/components/**'],
+          testTimeout: 15_000,
+        },
+      },
+      './apps/web/vitest.config.ts',
+    ],
     coverage: {
       provider: 'v8',
-      include: ['{apps,packages,providers}/*/src/**/*.ts'],
+      include: ['{apps,packages,providers}/*/src/**/*.{ts,vue}'],
       reporter: ['text', 'json-summary'],
       thresholds: {
         ...gate,

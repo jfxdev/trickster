@@ -61,7 +61,10 @@ function providerOf(source: FakeSource): Provider {
   });
 }
 
-export interface ApiOptions extends Pick<ApplicationOptions, 'routes' | 'adminRoutes'> {
+export interface ApiOptions extends Pick<
+  ApplicationOptions,
+  'routes' | 'adminRoutes' | 'uiDirectory'
+> {
   readonly sources?: readonly FakeSource[];
   readonly env?: NodeJS.ProcessEnv;
   /** Sections of the configuration file. */
@@ -92,11 +95,16 @@ export function createApiHarness() {
           TRICKSTER_CONFIG_FILE: file,
           ...env,
         },
-        loader: staticProviderLoader(sources.map(providerOf)),
+        // The plugin store brings its own loader.
+        ...(env['TRICKSTER_PLUGIN_MODE'] === 'managed'
+          ? {}
+          : { loader: staticProviderLoader(sources.map(providerOf)) }),
         scrapers: {
           create: (manifest, { signal }) => createFixtureScraper({ manifest, signal, routes: [] }),
         },
         logDestination: logs.destination,
+        // Whether the web UI has been built must not matter here. This directory has none.
+        uiDirectory: directory,
         ...(clock === undefined ? {} : { clock }),
         ...routes,
       });

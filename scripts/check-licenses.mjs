@@ -1,7 +1,15 @@
 // Fails when a production dependency has a license nobody has reviewed. See docs/licensing.md.
 import { execFileSync } from 'node:child_process';
 
-const REVIEWED = new Set(['Apache-2.0', 'BlueOak-1.0.0', 'BSD-3-Clause', 'ISC', 'MIT', 'MPL-2.0']);
+const REVIEWED = new Set([
+  'Apache-2.0',
+  'BlueOak-1.0.0',
+  'BSD-2-Clause',
+  'BSD-3-Clause',
+  'ISC',
+  'MIT',
+  'MPL-2.0',
+]);
 
 const found = JSON.parse(
   execFileSync('pnpm', ['licenses', 'list', '--prod', '--json'], { encoding: 'utf8' }),
