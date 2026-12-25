@@ -1,0 +1,229 @@
+// Checks a built image as it is meant to be deployed: with docker/compose.yaml.
+// Usage: node scripts/container-smoke.mjs <image> [report.json]
+// SMOKE_FORBIDDEN names text that must not occur anywhere in the image.
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const [image, reportFile] = process.argv.slice(2);
+assert.ok(image, 'Usage: container-smoke.mjs <image> [report.json]');
+
+const path = (name) => fileURLToPath(new URL(`../${name}`, import.meta.url));
+const PROBE = readFileSync(path('tests/container/browser-probe.mjs'), 'utf8');
+const PORT = process.env.SMOKE_PORT ?? '18080';
+const password = randomBytes(18).toString('base64url');
+const apiKey = randomBytes(32).toString('hex');
+const project = `trickster-smoke-${randomBytes(3).toString('hex')}`;
+const env = {
+  ...process.env,
+  TRICKSTER_IMAGE: image,
+  TRICKSTER_PASSWORD: password,
+  TRICKSTER_API_KEY: apiKey,
+  TRICKSTER_HTTP_PORT: PORT,
+};
+
+function docker(args, { input, status = 0 } = {}) {
+  const result = spawnSync('docker', args, { env, input, encoding: 'utf8', timeout: 120_000 });
+  const output = `${result.stdout}${result.stderr}`;
+  if (status !== null) assert.equal(result.status, status, `docker ${args[0]}: ${output}`);
+  return { status: result.status, stdout: result.stdout.trim(), output };
+}
+const compose = (args, options) =>
+  docker(['compose', '-p', project, '-f', path('docker/compose.yaml'), ...args], options);
+const inside = (command, options) => compose(['exec', '-T', 'trickster', ...command], options);
+
+const report = { image };
+async function check(name, work) {
+  const started = performance.now();
+  await work();
+  console.log(`ok   ${name} (${Math.round(performance.now() - started)} ms)`);
+}
+
+function inspectImage() {
+  const [{ Config: config, Architecture: architecture }] = JSON.parse(
+    docker(['image', 'inspect', image]).stdout,
+  );
+  assert.equal(config.User, '10001:10001');
+  assert.ok(config.Healthcheck, 'the image has no health check');
+  const names = config.Env.map((entry) => entry.split('=')[0]);
+  assert.deepEqual(
+    names.filter((name) => /pass|secret|token|api_?key|proxy/i.test(name)),
+    [],
+  );
+  const history = docker(['history', '--no-trunc', '--format', '{{.CreatedBy}}', image]).stdout;
+  assert.doesNotMatch(history, /TRICKSTER_(PASSWORD|API_KEY)|no-sandbox/);
+  report.architecture = architecture;
+}
+
+/** Measures the image's file system and looks for the forbidden text in all of it. */
+async function searchImage(needle) {
+  const id = docker(['create', image]).stdout;
+  try {
+    const found = await new Promise((resolve, reject) => {
+      const child = spawn('docker', ['export', id], { stdio: ['ignore', 'pipe', 'inherit'] });
+      let hit = false;
+      let tail = Buffer.alloc(0);
+      let bytes = 0;
+      child.stdout.on('data', (chunk) => {
+        bytes += chunk.length;
+        const block = Buffer.concat([tail, chunk]);
+        if (needle) hit ||= block.includes(needle);
+        tail = block.subarray(-(needle?.length ?? 1));
+      });
+      child.on('error', reject);
+      child.on('close', (code) => {
+        if (code !== 0) reject(new Error(`docker export exited with ${code}`));
+        report.uncompressedBytes = bytes;
+        resolve(hit);
+      });
+    });
+    assert.equal(found, false, 'the image contains text that must stay out of it');
+  } finally {
+    docker(['rm', id]);
+  }
+}
+
+function rejectsConfiguration() {
+  const start = (...variables) =>
+    docker(['run', '--rm', ...variables.flatMap((entry) => ['-e', entry]), image], { status: 1 })
+      .output;
+
+  const missing = start();
+  assert.match(missing, /SECRETS_INVALID/);
+  assert.match(missing, /TRICKSTER_PASSWORD is required/);
+  assert.match(missing, /TRICKSTER_API_KEY is required/);
+  assert.match(start('TRICKSTER_PASSWORD=short', `TRICKSTER_API_KEY=${apiKey}`), /at least 12/);
+
+  const placeholder = 'change-me-change-me-change-me-change-me';
+  const weak = start(`TRICKSTER_PASSWORD=${password}`, `TRICKSTER_API_KEY=${placeholder}`);
+  assert.match(weak, /insecure default/);
+  assert.equal(weak.includes(placeholder), false, 'the rejected key was printed');
+  assert.match(start(`TRICKSTER_PASSWORD=${apiKey}`, `TRICKSTER_API_KEY=${apiKey}`), /must differ/);
+
+  const valid = [`TRICKSTER_PASSWORD=${password}`, `TRICKSTER_API_KEY=${apiKey}`];
+  assert.match(start(...valid, 'TRICKSTER_PORT=http'), /CONFIG_INVALID/);
+}
+
+const get = (route, headers = {}) =>
+  fetch(`http://127.0.0.1:${PORT}${route}`, { headers, signal: AbortSignal.timeout(5000) });
+
+/** The server is the only child of the init process. */
+const serverStatus = () =>
+  inside(['sh', '-c', 'cat /proc/$(cat /proc/1/task/1/children | cut -d" " -f1)/status']).stdout;
+
+async function startService() {
+  compose(['create', '--no-build']);
+  const started = performance.now();
+  compose(['start']);
+  for (;;) {
+    const response = await get('/healthz').catch(() => undefined);
+    if (response?.ok) break;
+    assert.ok(performance.now() - started < 30_000, compose(['logs'], { status: null }).output);
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  report.startupMs = Math.round(performance.now() - started);
+  report.serverRssMiB = Math.round(Number(/^VmRSS:\s+(\d+)/m.exec(serverStatus())?.[1]) / 1024);
+  // The image's own health check must agree.
+  compose(['up', '--no-build', '--wait', '--wait-timeout', '30']);
+}
+
+async function answers() {
+  assert.deepEqual(await (await get('/healthz')).json(), { status: 'ok' });
+  assert.deepEqual(await (await get('/readyz')).json(), { status: 'ready' });
+  assert.equal((await get('/api/none')).status, 401);
+  assert.equal((await get('/api/none', { 'x-api-key': `${apiKey}x` })).status, 401);
+  assert.equal((await get('/api/none', { 'x-api-key': password })).status, 401);
+  assert.equal((await get('/api/none', { 'x-api-key': apiKey })).status, 404);
+}
+
+function isConfined() {
+  assert.equal(inside(['id', '-u']).stdout, '10001');
+  const status = inside(['cat', '/proc/1/status']).stdout;
+  assert.match(status, /^CapEff:\s+0+$/m);
+  assert.match(status, /^CapBnd:\s+0+$/m);
+  assert.match(status, /^NoNewPrivs:\s+1$/m);
+  assert.match(status, /^Seccomp:\s+2$/m);
+  for (const target of ['/app/x', '/plugins/x', '/app/apps/server/assets/filters/vendor/x']) {
+    assert.notEqual(inside(['touch', target], { status: null }).status, 0, `${target} is writable`);
+  }
+  inside(['touch', '/data/kept', '/tmp/x']);
+  const providers = inside([
+    'find',
+    '/app',
+    '-path',
+    '*provider-mock*',
+    '-o',
+    '-name',
+    'providers',
+  ]);
+  assert.equal(providers.stdout, '', 'the image contains a provider');
+  const setuid = inside(['find', '/usr', '-perm', '/6000', '-type', 'f']).stdout;
+  assert.equal(setuid, '', 'the image contains setuid programs');
+}
+
+function sandboxWorks() {
+  const result = JSON.parse(inside(['node', '--input-type=module', '-'], { input: PROBE }).stdout);
+  assert.equal(result.error, undefined, result.error);
+  assert.equal(result.title, 'works');
+  assert.ok(result.renderers.length > 0, 'no renderer was seen');
+  for (const renderer of result.renderers) {
+    assert.equal(renderer.namespaced, true, 'a renderer is outside the namespace sandbox');
+    assert.equal(renderer.filtered, true, 'a renderer has no seccomp filter of its own');
+  }
+  assert.equal(result.unsandboxed, false, 'the browser was started with its sandbox off');
+  report.chromium = result.version;
+  report.memory = result.memory;
+  report.processes = result.processes;
+  report.tasks = result.tasks;
+}
+
+/** Without permission to create the sandbox the browser must not start at all. */
+function failsClosed() {
+  const { stdout } = docker(
+    // prettier-ignore
+    ['run', '--rm', '-i', '--cap-drop=ALL', '--security-opt=no-new-privileges:true', image, '--input-type=module', '-'],
+    { input: PROBE },
+  );
+  const result = JSON.parse(stdout);
+  assert.match(result.error ?? 'the browser started', /browser is not available/);
+}
+
+function stops() {
+  const id = compose(['ps', '-q', 'trickster']).stdout;
+  const started = performance.now();
+  compose(['stop']);
+  report.shutdownMs = Math.round(performance.now() - started);
+  const [{ State: state }] = JSON.parse(docker(['inspect', id]).stdout);
+  assert.equal(state.ExitCode, 0, 'the service did not stop cleanly');
+  assert.equal(state.OOMKilled, false);
+
+  const { output } = compose(['logs', '--no-color']);
+  for (const secret of [password, apiKey]) {
+    assert.equal(output.includes(secret), false, 'a secret reached the log');
+  }
+
+  compose(['rm', '-f']);
+  compose(['up', '-d', '--no-build', '--wait', '--wait-timeout', '30']);
+  inside(['test', '-f', '/data/kept']);
+  compose(['kill', '-s', 'SIGINT']);
+  const again = compose(['ps', '-aq', 'trickster']).stdout;
+  assert.equal(docker(['wait', again]).stdout, '0');
+}
+
+try {
+  await check('image metadata', inspectImage);
+  await check('size and forbidden text', () => searchImage(process.env.SMOKE_FORBIDDEN));
+  await check('missing and invalid configuration is refused', rejectsConfiguration);
+  await check('starts and becomes healthy', startService);
+  await check('health, readiness and API key', answers);
+  await check('runs unprivileged on a read-only file system', isConfined);
+  await check('Chromium runs inside its sandbox', sandboxWorks);
+  await check('Chromium does not start without its sandbox', failsClosed);
+  await check('stops cleanly and keeps /data', stops);
+  console.log(JSON.stringify(report, null, 2));
+  if (reportFile) writeFileSync(reportFile, `${JSON.stringify(report, null, 2)}\n`);
+} finally {
+  compose(['down', '--volumes', '--timeout', '1'], { status: null });
+}

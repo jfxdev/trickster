@@ -7,3 +7,5 @@ apps/server/assets/filters/vendor/
 .env
 .env.*
 *.log
+docker/plugins/*
+!docker/plugins/.gitkeep
