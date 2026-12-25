@@ -4,9 +4,9 @@ A standalone, API-first discovery and torrent metadata resolution service for **
 distribution sources. It returns normalized release descriptions and validated artifact
 references; it never transfers payloads.
 
-> **Status:** foundation only (issue #2). The provider contract, registry, conformance toolkit and
-> a secured HTTP skeleton exist. There is no scraper, search or resolution API, Docker image or
-> plugin loading from disk yet. See epic #1.
+> **Status:** early development. The provider contract, registry, conformance toolkit, a secured
+> HTTP skeleton and the shared scraper exist (issues #2 and #3). There is no search or resolution
+> API, Docker image or plugin loading from disk yet. See epic #1.
 
 Trickster ships no real source integrations. Providers are independently maintained plugins, and
 you are responsible for being authorized to use the sources they access. **Plugins run inside the
@@ -22,6 +22,8 @@ Node.js 26 (also tested: 22 and 24) and pnpm 10.
 ```sh
 pnpm install --frozen-lockfile
 pnpm build
+pnpm --filter @trickster/server exec playwright-core install chromium-headless-shell
+pnpm filters:fetch   # optional: full ad and tracker lists
 export TRICKSTER_PASSWORD="$(openssl rand -base64 24)"
 export TRICKSTER_API_KEY="$(openssl rand -hex 32)"
 pnpm start
@@ -58,6 +60,25 @@ providers:
     config: {} # validated against the provider's schema
 ```
 
+## Scraper
+
+Providers reach their sources through one shared scraper: HTTPS only, declared public hosts only,
+with rate limits, cooldowns and a sandboxed Chromium with ad blocking. See
+[ADR 003](docs/adr/003-scraper-lifecycle.md) and [ADR 006](docs/adr/006-network-security.md).
+
+- **Run as a non-root user.** Chromium does not start its sandbox as root, and the sandbox cannot be
+  turned off. It also needs unprivileged user namespaces; some distributions restrict them.
+- `pnpm filters:fetch` downloads pinned EasyList and EasyPrivacy, which have their own licenses.
+  Without it only a short built-in list is active, and the server says so at startup.
+- Limits can be changed under `scraper:`, within fixed ceilings:
+
+```yaml
+scraper: { requestsPerSecond: 0.5, browserContexts: 1 }
+```
+
+A source that rate limits, refuses or challenges is left alone for a cooldown period. That does not
+affect `/healthz` or `/readyz`.
+
 Ten wrong API keys from one address within a minute block that address for the rest of the minute.
 Behind a reverse proxy all clients share one address, so this blocks everyone.
 
@@ -82,6 +103,8 @@ providers/<id>/
    `context` to reach the outside world, and keep unknown values `null`.
 4. Add fixtures for normal, empty, malformed and changed responses, and run the conformance checks.
 
+The scraper is described in the [SDK reference](packages/sdk/README.md#scraper).
+
 A provider may import only `@trickster/sdk`, `zod` and its own files. Lint enforces this for
 providers in this repository; the conformance checks cover behavior. Neither is a sandbox.
 
@@ -100,7 +123,7 @@ manifest and publish a new version; remove it after the announced date.
 | `pnpm test:coverage` | Tests with 80% gates, globally and per package                  |
 | `pnpm test:pack`     | External plugin against the packed SDK (run `pnpm build` first) |
 
-Tests run offline. `test:pack` installs packages, so it needs the registry or a warm pnpm store.
+Tests run offline, but need the Chromium build above, `openssl` and a non-root user. `test:pack` installs packages, so it needs the registry or a warm pnpm store.
 
 Layout and dependency rules are in [ADR 001](docs/adr/001-monorepo.md); the other decisions are in
 [`docs/adr`](docs/adr). MIT licensed.

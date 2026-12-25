@@ -31,6 +31,10 @@ jobs:
       # Node 25 and later no longer ship Corepack.
       - run: npm install --global pnpm@10.34.10
       - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @trickster/server exec playwright-core install --with-deps chromium-headless-shell
+      # Ubuntu 24.04 restricts the user namespaces that Chromium's sandbox needs. The tests run
+      # with the sandbox on, as the server does.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: pnpm format:check
       - run: pnpm lint
       - run: pnpm check:deps
