@@ -1,0 +1,17 @@
+{
+  "results": [
+    {
+      "id": "nimbus-orchard",
+      "category": "movie",
+      "title": "Nimbus Orchard",
+      "description": null,
+      "synopsis": null,
+      "released": null,
+      "infoHash": "0000000000000000000000000000000000000003",
+      "bytes": null,
+      "seeders": 0
+    }
+  ],
+  "next": null,
+  "total": 3
+}

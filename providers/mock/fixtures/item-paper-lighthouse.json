@@ -1,0 +1,16 @@
+{
+  "id": "paper-lighthouse",
+  "category": "movie",
+  "title": "The Paper Lighthouse",
+  "description": "A synthetic fixture release.",
+  "synopsis": "An invented keeper folds a lighthouse out of paper.",
+  "released": "2021-03-14",
+  "infoHash": "0000000000000000000000000000000000000001",
+  "bytes": 1048576,
+  "seeders": 7,
+  "languages": [
+    "pt-BR",
+    "en"
+  ],
+  "magnet": "magnet:?xt=urn:btih:0000000000000000000000000000000000000001&dn=The%20Paper%20Lighthouse"
+}
