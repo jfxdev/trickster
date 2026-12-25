@@ -171,7 +171,7 @@ describe('plugins', () => {
       assetSha256: 'g',
     };
     const status = {
-      restartRequired: undefined,
+      restartRequired: true,
       removed: [{ id: 'gone', version: '1.0.0', secret: 'secret' }],
       plugins: [
         {
@@ -180,7 +180,7 @@ describe('plugins', () => {
           desiredVersion: '2.0.0',
           previousVersion: '1.0.0',
           active: { version: '1.0.0', secret: 'secret' },
-          pendingActivation: undefined,
+          pendingActivation: true,
           secret: 'secret',
           versions: [
             { ...version, version: '1.0.0', source: { ...npm, secret: 'secret' } },
@@ -194,12 +194,12 @@ describe('plugins', () => {
     expect(JSON.stringify(result)).not.toContain('secret');
     expect(result).toMatchObject({
       mode: 'managed',
-      restartRequired: null,
+      restartRequired: true,
       removed: [{ id: 'gone', version: '1.0.0' }],
       plugins: [
         {
           activeVersion: '1.0.0',
-          pendingActivation: null,
+          pendingActivation: true,
           versions: [{ source: npm, sizeBytes: 110 }, { source: github }],
         },
       ],
