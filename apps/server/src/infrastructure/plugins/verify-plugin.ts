@@ -1,11 +1,10 @@
 import { createHash } from 'node:crypto';
+import { MAX_ARTIFACT_BYTES, MAX_MANIFEST_BYTES } from '../../application/plugins/settings.js';
 import type { PluginPin } from '../../domain/plugin.js';
 import { FileProblem, readConfinedFile } from './confined-file.js';
 
 export const MANIFEST_FILE = 'manifest.json';
 export const ARTIFACT_FILE = 'plugin.mjs';
-const MAX_MANIFEST_BYTES = 128 * 1024;
-const MAX_ARTIFACT_BYTES = 10 * 1024 * 1024;
 
 export interface VerifiedPlugin {
   readonly id: string;
