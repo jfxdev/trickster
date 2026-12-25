@@ -14,6 +14,9 @@ explains what a reference does not. The reasons are in [ADR 018](adr/018-http-ap
 | `GET /torznab/download`             | Signature in the link                                      |
 | `GET /docs`, `GET /openapi.json`    | Password, as HTTP Basic with the name `admin`              |
 | `/admin/*`                          | Password. Reserved for managing plugins (#12), empty today |
+| `/`, `/ui/*`                        | The [web UI](web-ui.md), which has a session of its own    |
+
+`/ui/api` belongs to the web UI of the same version. It is not a public interface and can change at any time.
 
 ## Credentials
 

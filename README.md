@@ -1,12 +1,17 @@
-# Trickster
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/trickster-dark.svg">
+    <img src="docs/assets/trickster-light.svg" alt="trickster." height="40">
+  </picture>
+</h1>
 
 A standalone, API-first discovery and torrent metadata resolution service for **authorized**
 distribution sources. It returns normalized release descriptions and validated artifact
 references; it never transfers payloads.
 
 > **Status:** early development. The provider contract, registry, conformance toolkit, the shared scraper,
-> plugin loading from a local directory, search, resolution, the REST API and Torznab exist, and a container
-> image can be built locally. There is no official release. See epic #1.
+> plugin loading from a local directory, search, resolution, the REST API, Torznab and a first version of the
+> web UI exist, and a container image can be built locally. There is no official release. See epic #1.
 
 Trickster ships no real source integrations. Providers are independently maintained plugins, and
 you are responsible for being authorized to use the sources they access. **Plugins run inside the
@@ -30,12 +35,15 @@ pnpm start
 curl http://127.0.0.1:8080/healthz
 ```
 
+Then open <http://127.0.0.1:8080/> for the [web UI](docs/web-ui.md), and sign in with the password.
+
 | Endpoint                      | Access                                                                 |
 | ----------------------------- | ---------------------------------------------------------------------- |
 | `GET /healthz`, `GET /readyz` | Public                                                                 |
 | `/api/v1/*`                   | `X-API-Key` header. See the [REST API](docs/api.md)                    |
 | `/torznab/api`                | The same key, or `apikey` in the query. See [Torznab](docs/torznab.md) |
 | `/docs`, `/openapi.json`      | HTTP Basic: `admin` and `TRICKSTER_PASSWORD`                           |
+| `/ui/`                        | `TRICKSTER_PASSWORD`, for a session. See the [web UI](docs/web-ui.md)  |
 
 Put TLS in front of the service: [Behind a reverse proxy](docs/reverse-proxy.md). Rotate a secret by changing it and
 restarting. A new API key also gives every release a new GUID.
@@ -55,7 +63,7 @@ for third-party terms.
 
 | Variable                    | Default     | Notes                                                                                                |
 | --------------------------- | ----------- | ---------------------------------------------------------------------------------------------------- |
-| `TRICKSTER_PASSWORD`        | required    | At least 12 characters; for the documentation and administration                                     |
+| `TRICKSTER_PASSWORD`        | required    | At least 12 characters; for the web UI, documentation and administration                             |
 | `TRICKSTER_API_KEY`         | required    | At least 32 characters, no spaces; different from the password                                       |
 | `TRICKSTER_HOST`            | `127.0.0.1` |                                                                                                      |
 | `TRICKSTER_PORT`            | `8080`      |                                                                                                      |
@@ -89,7 +97,7 @@ providers:
 ```
 
 See [External providers](docs/external-providers.md#install-a-plugin) for installing a plugin. A persistent
-[plugin store](docs/plugin-management.md) exists as well, but has no operator interface yet.
+[plugin store](docs/plugin-management.md) exists as well. The web UI shows it, but cannot change it yet.
 
 ## Search
 
@@ -163,12 +171,13 @@ manifest and publish a new version; remove it after the announced date.
 
 | Script                         | Purpose                                                                                        |
 | ------------------------------ | ---------------------------------------------------------------------------------------------- |
-| `pnpm build`                   | Compile JavaScript and declarations                                                            |
+| `pnpm build`                   | Compile the server, the packages and the web UI                                                |
 | `pnpm typecheck`               | Type-check sources and tests                                                                   |
 | `pnpm lint`                    | Lint, including import boundaries                                                              |
 | `pnpm format:check`            | Formatting                                                                                     |
 | `pnpm check:deps`              | Dependency graph, exact versions, no install scripts                                           |
 | `pnpm test:coverage`           | Tests with 80% gates, globally and per package                                                 |
+| `pnpm check:bundle`            | Compressed size of the web UI against its budget (run `pnpm build` first)                      |
 | `pnpm test:pack`               | External plugin against the packed SDK, up to a resolved artifact (run `pnpm build` first)     |
 | `pnpm check:*`                 | Also `licenses`, `packages`, `browser` and `release`, see [supply chain](docs/supply-chain.md) |
 | `pnpm bench:search`            | Measure the search fan-out (run `pnpm build` first)                                            |

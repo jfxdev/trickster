@@ -1,0 +1,135 @@
+# ADR 020: Web UI and design system
+
+Status: accepted (issue #39, first phase)
+
+## Context
+
+The operator needs more than an API: a place to search, to see how providers behave and, later, to manage plugins and
+run diagnostics (#12, #14, #17). Everything must stay in one image, one process and one port, without a second
+runtime. Trickster should feel like a precision tool: discreet, fast and quiet, with the search in front.
+
+This phase delivers the shell, signing in, discovery with resolution, an overview, and read-only providers and plugins.
+How the operator signs in is a decision of its own: [ADR 021](021-operator-sessions.md).
+
+## Decision
+
+### A static application in `apps/web`
+
+Vue 3 with the Composition API, strict TypeScript, Vue Router, and Vite, compiled to static files. There is no server
+rendering and no state library: one search and one session are two small modules with refs.
+
+- **It uses the DTOs of the server and none of its code.** `@trickster/server/contract` exports types and nothing else.
+  The boundary rule refuses any other import from the server, the SDK or Node.js, also in `.vue` files.
+- **It calls the same routes as every client,** mounted once more under `/ui/api/v1` (ADR 021). So there is no second
+  contract for searches, resolutions or providers. `/ui/api` adds only the session, the state of the service and a
+  read-only view of the plugin store. These belong to the image and are not part of the public document.
+- **What the server cannot do is said and not simulated.** Plugins are read-only and diagnostics are an explanation,
+  until #12 and #17 bring the operations.
+
+### Served by Fastify, below `/ui` only
+
+- The files are read into memory once, compressed once, and looked up in a map. No path from a request reaches the file
+  system.
+- **The fallback for paths of the application exists only inside `/ui`,** and not for paths that look like files.
+  `/ui/api` ends in its own 404. So the fallback cannot answer for `/api`, `/admin`, `/torznab`, `/docs`,
+  `/openapi.json`, `/metrics` or the health checks, whatever they add later. The alternative, a fallback at `/` with a
+  list of exceptions, fails open when somebody forgets to extend the list.
+- `/` and `/ui` redirect to `ui/`. All addresses are relative, and the server writes the depth of the path into
+  `<base>`. So the UI works below a path of a reverse proxy without any setting.
+- Files under `assets/` are named after their content and cached forever. The page is never cached, so an update is
+  seen at once.
+- **Without a build the server still works.** It logs that the UI is missing and has no `/ui`.
+
+### Safe with data from strangers
+
+Titles and descriptions come from sources that nobody controls.
+
+- They are shown as text. Lint refuses `v-html`, `innerHTML` and their relatives.
+- **The content security policy** allows scripts, styles, images and requests from the server itself only, nothing
+  inline, no frames, and Trusted Types for whoever tries anyway. A theme that was chosen is applied by a small file
+  instead of an inline script.
+- **Artwork is not loaded.** Its address is shown as text. Loading it would tell a stranger's server who searches what.
+- The only link made from data is a magnet link, and only if it starts with `magnet:?`.
+- **A search is not part of the address,** because proxies and the history of the browser would keep it. The price:
+  a search cannot be bookmarked, and a reload starts over.
+- `localStorage` holds the theme and whether shortcuts are on. Lint allows it in one file.
+
+### Design
+
+Tokens are CSS custom properties in [`tokens.css`](../../apps/web/src/styles/tokens.css); there is no other place for a
+color. The components use native elements and scoped styles.
+
+- **Grayscale,** from white over graphite to near black. Color appears only for a state: fine, attention, failure. A
+  state always has a word as well, so color is never the only signal.
+- **Light, dark or the system's choice,** with `light-dark()`, so each color is stated once with both values.
+- Thin lines instead of cards, no shadows or gradients, compact rows, the fonts of the system.
+- One column. The navigation is a line at the top, and at the bottom on a phone.
+- **The search is the first page.** `/` goes to it, `j` and `k` walk through results, `?` lists all shortcuts. Single
+  keys can be turned off, because they disturb speech input.
+- Panels keep the focus and give it back. New pages move it to their content. Motion is short and gone if the system
+  asks for less.
+- Wit belongs to empty pages. **Warnings and errors say exactly what is the matter,** with the code and the request ID.
+- The symbol is `VenetianMask` of Lucide beside the wordmark `trickster.`, in the navigation, on the sign-in page, as
+  favicon and in the README.
+
+### Dependencies
+
+| Package                                  | Why                                                                                      |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `vue`, `vue-router`, `@lucide/vue`       | Required by the issue. Only the icons in use are bundled                                 |
+| `primevue` **4.5.5**                     | Its drawer: focus, stacking, closing and scroll lock. **Version 5 needs a paid license** |
+| `vite`, `@vitejs/plugin-vue`, `vue-tsc`  | Build and type check. Vite is the version that Vitest already brings                     |
+| `happy-dom`                              | A page for component tests, without a browser                                            |
+| `axe-core`                               | Accessibility checks in the real browser                                                 |
+| `eslint-plugin-vue`, `vue-eslint-parser` | Lint, and with it the boundaries, inside `.vue` files                                    |
+
+Nothing from the last four rows reaches the browser or the image.
+
+- **PrimeVue stays at 4.** It is the last line under MIT. `check:licenses` refuses version 5, so an update cannot slip
+  through. Only one component is used, behind `SidePanel.vue`, so replacing it stays a small task.
+- **Unstyled is not enough for the policy:** PrimeVue would still insert a `<style>` element and bundle its styles. The
+  build replaces both modules with empty ones.
+- `@vue/test-utils` is left out. It brings dependencies with known vulnerabilities, and mounting an application takes
+  twenty lines.
+
+### Browsers
+
+Chrome 123, Firefox 120, Safari 17.5 and later, the first with `light-dark()`. Older ones would need every color twice.
+
+### Budget
+
+CI fails above **95 kB of JavaScript and 6 kB of CSS**, compressed (`pnpm check:bundle`).
+
+|            | Raw      | Compressed | Budget |
+| ---------- | -------- | ---------- | ------ |
+| JavaScript | 252.6 kB | 82.8 kB    | 95 kB  |
+| CSS        | 15.5 kB  | 3.9 kB     | 6 kB   |
+
+About half of the JavaScript is Vue and its router, and a quarter is PrimeVue. At 1.6 Mbit/s, a slow mobile
+connection, the budget takes half a second, once: afterwards the files come from the cache. The rest of the budget is
+meant for managing plugins and diagnostics. **All pages are one bundle,** because splitting off the smaller ones would
+save about 5 kB and cost a request for each. Whoever hits the limit should split first and raise it last.
+
+### Tests
+
+- **Component tests** in happy-dom run the whole application against fake answers of the server. They count for the
+  coverage gate of `apps/web`.
+- **Browser tests** compile the application as for production, serve it with the real server around synthetic
+  providers, and open it in Chromium: the way from password to artifact with the keyboard, the session, the policy,
+  both themes with axe-core on a phone and in a wide window. They fail on any message in the console and on any request
+  to elsewhere.
+- They use the locked `playwright-core` and Vitest rather than `@playwright/test`, which would be a second test runner
+  with a second browser setup.
+
+## Consequences
+
+- One image, one process, and about 300 kB more in it. No Node.js package of the UI is in the image.
+- `pnpm build` builds the server and the UI. Whoever wants only the server uses `tsc -b`.
+- The notices of the bundled packages are written by the build and are in the image under `/licenses/web`.
+- The UI needs JavaScript. The REST API does not.
+- English only, for now.
+
+## Left for later phases
+
+Installing, updating and removing plugins (#12), diagnostics (#17), a live view of cooldowns, and removing the
+read-only notices when the server has these operations.

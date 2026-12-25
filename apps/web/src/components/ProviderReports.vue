@@ -78,6 +78,7 @@ ul {
 li {
   display: flex;
   flex-wrap: wrap;
+  align-items: baseline;
   gap: 0 var(--space-3);
 }
 </style>

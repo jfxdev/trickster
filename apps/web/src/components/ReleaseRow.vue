@@ -28,7 +28,8 @@ const others = computed(() => release.alternatives.length);
     </span>
     <span class="data"><StatusTag :label="identityLabel(release.identity)" /></span>
     <span class="data number">
-      {{ formatCount(release.seeders) }}<span class="unit"> seeders</span>
+      {{ formatCount(release.seeders) }}
+      <span class="unit">{{ release.seeders === 1 ? 'seeder' : 'seeders' }}</span>
     </span>
     <span class="data number">
       <span class="sr-only">Size </span>{{ formatBytes(release.sizeBytes) }}
@@ -75,6 +76,7 @@ const others = computed(() => release.alternatives.length);
 .meta {
   display: flex;
   flex-wrap: wrap;
+  align-items: baseline;
   gap: 0 var(--space-3);
   color: var(--text-muted);
   font-size: var(--text-xs);

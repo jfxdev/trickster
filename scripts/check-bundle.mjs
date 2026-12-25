@@ -1,4 +1,4 @@
-// Fails when the web UI outgrows its budget. Run after the build. See docs/adr/019-web-ui.md.
+// Fails when the web UI outgrows its budget. Run after the build. See docs/adr/020-web-ui.md.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { gzipSync } from 'node:zlib';

@@ -20,7 +20,7 @@ export default defineConfig(({ command }) => ({
   resolve: { alias: withoutPrimeStyles },
   define: { __VUE_OPTIONS_API__: 'true', __VUE_PROD_DEVTOOLS__: 'false' },
   build: {
-    // The first versions with `light-dark()`, so that every color is stated once. See ADR 019.
+    // The first versions with `light-dark()`, so that every color is stated once. See ADR 020.
     target: ['chrome123', 'firefox120', 'safari17.5'],
     // Inlined files would need `data:` in the content security policy.
     assetsInlineLimit: 0,

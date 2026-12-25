@@ -10,6 +10,7 @@ carry besides it. It records what was checked and is not legal advice.
 | Trickster                   | MIT                                                        | `/licenses/LICENSE`                        |
 | Node.js and what it bundles | MIT and others                                             | `/licenses/node/LICENSE`                   |
 | npm packages                | MIT, ISC, BSD-3-Clause, Apache-2.0, BlueOak-1.0.0, MPL-2.0 | `LICENSE` in each package, `node_modules/` |
+| Bundled into the web UI     | MIT and ISC                                                | `/licenses/web/license.md`                 |
 | Ubuntu packages             | Various, mostly LGPL, MIT and BSD                          | `/usr/share/doc/<package>/copyright`       |
 | Chrome Headless Shell       | Chromium's open source licenses. **See below.**            | Next to the binary, in `/opt/browsers/`    |
 | EasyList and EasyPrivacy    | CC BY-SA 3.0. **See below**                                | `/licenses/licensing.md` (this page)       |
@@ -24,6 +25,14 @@ The page at `/docs` is Swagger UI 5.34.0 (Apache-2.0, Copyright 2020-2021 SmartB
 `@fastify/swagger-ui` contains it but not its notices, so these are in [`licenses/swagger-ui`](licenses/swagger-ui),
 copied from `swagger-ui-dist` 5.34.0, and in the image in `/licenses/swagger-ui/`. **Whoever updates
 `@fastify/swagger-ui` must update them, too.**
+
+The web UI contains Vue, Vue Router, PrimeVue 4 (all MIT) and icons of Lucide (ISC; some come from Feather, MIT). The
+symbol of Trickster is Lucide's `VenetianMask`, unmodified except for its stroke width. The build collects the
+notices of everything that is in the bundle. **PrimeVue 5 and later need a paid license** and must not be used;
+`check:licenses` refuses them.
+
+`BSD-2-Clause` is the license of `entities`, which the compiler of Vue uses while building. It is not part of the
+bundle or the image.
 
 `BlueOak-1.0.0` is a permissive license, used by helpers of `@fastify/static` (`glob`, `minimatch`, `lru-cache`
 and others). It asks that whoever gets a copy also gets its text or a link to it: <https://blueoakcouncil.org/license/1.0.0>.

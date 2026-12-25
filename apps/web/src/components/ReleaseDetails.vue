@@ -64,7 +64,7 @@ async function resolve(): Promise<void> {
       <label v-for="item in sources" :key="item.guid" class="check">
         <input v-model="chosen" type="radio" name="source" :value="item.guid" />
         <span class="mono">{{ item.provider.id }}</span>
-        <span class="muted">{{ formatCount(item.seeders) }} seeders</span>
+        <span class="muted">Seeders: {{ formatCount(item.seeders) }}</span>
         <StatusTag v-if="item.stale" :label="{ text: 'Older result', tone: 'warn' }" />
       </label>
     </fieldset>
