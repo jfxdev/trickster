@@ -1,5 +1,5 @@
 import { ProviderError, releaseRef } from '@trickster/sdk';
-import type { IdentityLedger } from '@trickster/server';
+import { MAX_RELEVANCE_BYTES, type IdentityLedger } from '@trickster/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeRelease, type FakeProvider } from '../../../../tests/support/fake-executor.js';
 import { createHarness, MOVIE, names, page, paged, refs } from '../support/search.js';
@@ -321,9 +321,10 @@ describe('bounds', () => {
     const sizes = pages.map(({ items }) => Buffer.byteLength(JSON.stringify(items)));
     const limit = 4 * 1024 * 1024;
     expect(Math.max(...sizes)).toBeLessThanOrEqual(limit);
-    // It ends early only because the next release, of about 31 KB, does not fit.
+    // It ends early only because the next release, of about 31 KB, does not fit next to the room
+    // reserved for the relevance of each.
     expect(pages[0]?.items.length).toBeLessThan(50);
-    expect(sizes[0]).toBeGreaterThan(limit - 32 * 1024);
+    expect(sizes[0]).toBeGreaterThan(limit - 32 * 1024 - 50 * MAX_RELEVANCE_BYTES);
     // Each of the 100 releases once, although their alternatives are spread over two pages.
     const hashes = pages.flatMap(({ items }) => items.map(({ release }) => release.infoHash));
     expect(hashes).toHaveLength(100);

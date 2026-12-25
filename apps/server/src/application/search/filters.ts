@@ -17,14 +17,18 @@ function subtags(tag: string) {
 }
 
 /** Whether two tags can mean the same language. `pt` fits both `pt-BR` and `pt-PT`. */
-function sameLanguage(left: string, right: string): boolean {
+export function sameLanguage(left: string, right: string): boolean {
   const [one, two] = [subtags(left), subtags(right)];
   const agree = (part: 'script' | 'region') =>
     one[part] === undefined || two[part] === undefined || one[part] === two[part];
   return one.language === two.language && agree('script') && agree('region');
 }
 
-function yearOf({ category, metadata }: ReleaseCandidate): number | undefined {
+/** The year a release states, directly or as part of its date. */
+export function yearOf({
+  category,
+  metadata,
+}: Pick<ReleaseCandidate, 'category' | 'metadata'>): number | undefined {
   const { year } = readAttributes(category, metadata.attributes);
   return (
     year ?? (metadata.releaseDate === null ? undefined : Number(metadata.releaseDate.slice(0, 4)))

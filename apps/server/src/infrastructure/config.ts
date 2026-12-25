@@ -16,6 +16,13 @@ import {
 } from '../application/network/limits.js';
 import type { ProviderSettings } from '../application/provider-registry.js';
 import {
+  DEFAULT_RANKING,
+  SIGNALS,
+  WEIGHT_BOUNDS,
+  type RankingSettings,
+  type Signal,
+} from '../application/ranking/settings.js';
+import {
   DEFAULT_RESOLUTION,
   RESOLUTION_CEILINGS,
   type ResolutionSettings,
@@ -59,6 +66,17 @@ function limitsSchema<K extends string>(
     .default({} as never);
 }
 
+const weightsSchema = z
+  .strictObject(
+    Object.fromEntries(
+      SIGNALS.map((signal) => {
+        const { min, max } = WEIGHT_BOUNDS[signal];
+        return [signal, z.int().min(min).max(max).optional()];
+      }),
+    ) as Record<Signal, z.ZodOptional<z.ZodInt>>,
+  )
+  .default({} as never);
+
 function withDefaults<T extends object>(defaults: T, changes: object): T {
   const set = Object.entries(changes).filter(([, value]) => value !== undefined);
   return { ...defaults, ...(Object.fromEntries(set) as Partial<T>) };
@@ -94,6 +112,7 @@ const fileSchema = z.strictObject({
     new Set(['requestsPerSecond', 'globalRequestsPerSecond']),
   ),
   search: limitsSchema(SEARCH_CEILINGS, new Set(['queueSize'])),
+  ranking: z.strictObject({ weights: weightsSchema }).default({ weights: {} }),
   resolution: limitsSchema(RESOLUTION_CEILINGS),
   cache: limitsSchema(CACHE_CEILINGS, CACHE_MAY_BE_ZERO),
   plugins: pluginsSchema,
@@ -114,6 +133,7 @@ export interface Settings {
   readonly logging: { readonly level: LogLevel };
   readonly scraper: NetworkLimits;
   readonly search: SearchSettings;
+  readonly ranking: RankingSettings;
   readonly resolution: ResolutionSettings;
   readonly cache: CacheSettings;
   readonly plugins: PluginSource;
@@ -174,6 +194,7 @@ export function loadSettings(env: NodeJS.ProcessEnv): Settings {
     },
     scraper: withDefaults(DEFAULT_LIMITS, file.scraper),
     search: withDefaults(DEFAULT_SEARCH, file.search),
+    ranking: { weights: withDefaults(DEFAULT_RANKING.weights, file.ranking.weights) },
     resolution: withDefaults(DEFAULT_RESOLUTION, file.resolution),
     cache: withDefaults(DEFAULT_CACHE, file.cache),
     plugins: {

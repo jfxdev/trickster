@@ -2,6 +2,7 @@ import type { Release, ReleaseRef } from '@trickster/sdk';
 import type { ExecutionFailure, ProviderIdentity } from '../execution/provider-executor.js';
 import type { VerifiedIdentity } from '../identity/verified-identities.js';
 import type { Truncation } from '../instrumentation.js';
+import type { Relevance } from '../ranking/ranker.js';
 
 /**
  * How far it is known what a release is.
@@ -38,6 +39,11 @@ export interface SearchResult extends SourceRelease {
   readonly alternatives: readonly SourceRelease[];
 }
 
+export interface RankedResult extends SearchResult {
+  /** Judges `release` alone. Its alternatives neither add to it nor take from it. */
+  readonly relevance: Relevance;
+}
+
 export interface ProviderReport {
   readonly provider: ProviderIdentity;
   /** `ok` also means that nothing was found. `stale` answers come from an expired cache entry. */
@@ -53,7 +59,8 @@ export interface ProviderReport {
 }
 
 export interface SearchResponse {
-  readonly items: readonly SearchResult[];
+  /** The most relevant of this page first. A later page may have more relevant ones. */
+  readonly items: readonly RankedResult[];
   /** Absent at the end. A page may have few items or none and still have a next one. */
   readonly nextCursor?: string;
   /** In merge order. On a later page, only the providers that had more. */

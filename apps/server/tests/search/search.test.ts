@@ -182,7 +182,12 @@ describe('merging', () => {
       provider('b', ['b0']),
       provider('c', [], { search: () => after(100, () => page(['c0', 'c1'])) }),
     ];
-    const { search } = createHarness({ providers, priorities: { c: 5, a: -1 } });
+    // Without a weight, the priority affects the merge only.
+    const { search } = createHarness({
+      providers,
+      priorities: { c: 5, a: -1 },
+      weights: { priority: 0 },
+    });
     const response = await settle(search());
     expect(names(response)).toEqual(['c0', 'b0', 'a0', 'c1', 'a1', 'a2']);
     expect(response.providers.map(({ provider: { id } }) => id)).toEqual(['c', 'b', 'a']);
@@ -224,6 +229,10 @@ describe('merging', () => {
         identity: { status: 'declared', infoHash: HASH },
         stale: false,
         alternatives: [],
+        relevance: {
+          score: 16,
+          signals: { title: 0, availability: 0, priority: 0.5, completeness: 0.125 },
+        },
       },
     ]);
     expect(Object.isFrozen(items[0]?.release)).toBe(true);

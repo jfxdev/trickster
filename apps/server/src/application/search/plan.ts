@@ -10,6 +10,7 @@ import {
 import { AppError } from '../../domain/errors.js';
 import { failure } from '../execution/failure.js';
 import type { ExecutionFailure, ProviderStatus } from '../execution/provider-executor.js';
+import { readPreferences, type RankingPreferences } from '../ranking/preferences.js';
 
 const MAX_PROVIDER_FILTER = 100;
 
@@ -20,6 +21,8 @@ export interface SearchRequest {
   readonly providers?: readonly string[];
   /** Only providers that search by these fields themselves. */
   readonly requires?: readonly SearchField[];
+  /** Move matching releases up. Unlike the fields of the query, they leave nothing out. */
+  readonly preferences?: RankingPreferences;
   /** `nextCursor` of the previous response. Everything else must be repeated unchanged. */
   readonly cursor?: string;
 }
@@ -37,9 +40,13 @@ export interface Participant {
 
 export interface SearchPlan {
   readonly query: SearchQuery;
+  readonly preferences: RankingPreferences;
   /** In merge order: by descending priority, then by ID. */
   readonly participants: readonly Participant[];
-  /** Everything a cursor depends on: the query, and which providers in which version and setup. */
+  /**
+   * Everything a cursor depends on: the query, which providers in which version and setup, and how
+   * releases are ranked.
+   */
   readonly binding: string;
 }
 
@@ -110,16 +117,20 @@ export interface PlanningContext {
   readonly priorityOf: (providerId: string) => number;
   /** Changes whenever the configuration of the provider does. */
   readonly scopeOf: (providerId: string) => string;
+  /** Fingerprint of the ranker. */
+  readonly ranking: string;
 }
 
 /** Validates a request and decides who takes part. */
 export function planSearch(request: SearchRequest, context: PlanningContext): SearchPlan {
-  const { registered, priorityOf, scopeOf } = context;
+  const { registered, priorityOf, scopeOf, ranking } = context;
   const query = readQuery(request.query);
   const { providers: names, requires = [] } = request;
   if (requires.some((field) => !SEARCH_FIELDS.includes(field))) {
     return invalid(['requires: unknown search field']);
   }
+  const preferences = readPreferences(query.category, request.preferences);
+  if (!preferences.ok) return invalid(preferences.issues);
   if (names !== undefined) checkNames(names, new Set(registered.map((p) => p.manifest.id)));
 
   const participants = registered.flatMap(({ manifest, lifecycle }): Participant[] => {
@@ -139,8 +150,10 @@ export function planSearch(request: SearchRequest, context: PlanningContext): Se
     ({ manifest: a }, { manifest: b }) =>
       priorityOf(b.id) - priorityOf(a.id) || (a.id < b.id ? -1 : 1),
   );
+  const { platform, edition, quality } = preferences.value;
   return {
     query,
+    preferences: preferences.value,
     participants,
     binding: JSON.stringify([
       canonicalQuery(query),
@@ -150,7 +163,9 @@ export function planSearch(request: SearchRequest, context: PlanningContext): Se
         manifest.version,
         scope,
         refused?.code ?? null,
+        priorityOf(manifest.id),
       ]),
+      [ranking, platform ?? null, edition ?? null, quality ?? null],
     ]),
   };
 }

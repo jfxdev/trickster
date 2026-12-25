@@ -31,7 +31,7 @@ or circuit breaker: those belong to the network governor (ADR 003).
 
 - **Order.** The next release comes from the provider that has given least so far. Ties go to the higher
   `priority`, then to the lower ID. So every provider's best release comes before anyone's second, and a
-  priority cannot starve another source. Speed plays no part. #15 may rank what is returned.
+  priority cannot starve another source. Speed plays no part. ADR 014 then orders the releases within a page.
 - **Identity.** Two releases are the same only if the application has verified both, see below. What sources
   say about them, an info hash included, never merges anything.
 - **No mixing.** The first description stays as it is, and the others become its `alternatives`. Every value
@@ -160,8 +160,8 @@ remain local to a process. Run one replica.
 
 - **Merging fields of equal releases** gives fuller records, but a reader could no longer tell who said what.
 - **Merging on a hash that two sources declare** finds more duplicates, but they may share the same wrong page.
-- **Marking equal declared hashes as likely duplicates** is left to clients and to ranking (#15), which see
-  both `identity` values.
+- **Marking equal declared hashes as likely duplicates** is left to clients, which see both `identity` values.
+  Ranking does not use them (ADR 014).
 - **Provider by provider, in order of priority,** is simpler, but starves whoever comes last.
 - **Streaming releases as they arrive** is faster to the first one, but the order would depend on timing, and
   cursors could not be stable. Deferred.

@@ -25,16 +25,16 @@ provider has returned before ends that provider. What is cut short is reported a
   that none is returned twice;
 - an expiry, 15 minutes after it was issued;
 - a digest of what it is bound to: the query and filters, and every participating provider with its version,
-  configuration and place in the merge order.
+  configuration, priority and place in the merge order, and how releases are ranked (ADR 014).
 
 It is encrypted and authenticated with AES-256-GCM. A signature alone would leave the cursors of providers
 readable, and those may contain anything.
 
-| The cursor                                                                     | Error             |
-| ------------------------------------------------------------------------------ | ----------------- |
-| was altered, is no cursor, or was issued with another API key or cursor format | `INVALID_CURSOR`  |
-| is too old                                                                     | `EXPIRED_CURSOR`  |
-| belongs to another query, filter, provider version, configuration or priority  | `CURSOR_MISMATCH` |
+| The cursor                                                                                         | Error             |
+| -------------------------------------------------------------------------------------------------- | ----------------- |
+| was altered, is no cursor, or was issued with another API key or cursor format                     | `INVALID_CURSOR`  |
+| is too old                                                                                         | `EXPIRED_CURSOR`  |
+| belongs to another query, preference, filter, provider version, configuration, priority or ranking | `CURSOR_MISMATCH` |
 
 In each case the client starts again from the first page.
 
@@ -48,6 +48,7 @@ cursors. After the upgrade, removal, addition or reconfiguration of a participat
 
 - The default page has 25 releases, the largest 100. A page may have fewer, or none, and still have a
   `nextCursor`. **Only a missing `nextCursor` means the end.**
+- Each page is ordered by relevance by itself (ADR 014).
 - With unchanged sources, following the cursors gives the same order every time, and no release twice.
 - Otherwise pagination is best effort. If a source changes between two requests and its page is no longer
   cached, a release can be missed. An alternative found after its release has been returned is dropped, but only

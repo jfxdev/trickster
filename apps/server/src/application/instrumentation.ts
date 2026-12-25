@@ -1,3 +1,4 @@
+import type { Category } from '@trickster/sdk';
 import type { ExecutionErrorCode } from './execution/provider-executor.js';
 import type { ResolutionErrorCode } from './resolution/result.js';
 import type { ReleaseIdentity } from './search/result.js';
@@ -32,6 +33,12 @@ export type ApplicationEvent =
       readonly durationMs: number;
       readonly results: number;
       readonly duplicates: number;
+    }
+  | {
+      readonly type: 'ranking';
+      readonly category: Category;
+      readonly releases: number;
+      readonly durationMs: number;
     }
   | {
       readonly type: 'refused-search';
@@ -113,6 +120,11 @@ export function createCounters(): Counters {
           measure('search', event.durationMs);
           return;
         }
+        case 'ranking':
+          count(`ranking/${event.category}`);
+          count('ranked-releases', event.releases);
+          measure('ranking', event.durationMs);
+          return;
         case 'refused-search':
           count(`refused-search/${event.reason}`);
           return;

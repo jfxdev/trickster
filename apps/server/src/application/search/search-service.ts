@@ -4,13 +4,14 @@ import type { ProviderIdentity } from '../execution/provider-executor.js';
 import type { VerifiedIdentities } from '../identity/verified-identities.js';
 import type { Instrumentation, SearchOutcome } from '../instrumentation.js';
 import type { TokenSealer } from '../ports.js';
+import { MAX_RELEVANCE_BYTES, type Ranker } from '../ranking/ranker.js';
 import type { ProviderCalls } from '../provider-calls.js';
 import { Collector } from './collector.js';
 import { createCursorCodec, type Continuation } from './cursor.js';
 import { matches } from './filters.js';
 import type { PageLoader } from './pages.js';
 import { planSearch, type PlanningContext, type SearchPlan, type SearchRequest } from './plan.js';
-import type { ProviderReport, SearchResponse } from './result.js';
+import type { ProviderReport, RankedResult, SearchResponse, SearchResult } from './result.js';
 import { MAX_BUFFERED_BYTES, MAX_RESPONSE_BYTES, type SearchSettings } from './settings.js';
 import { firstPosition, Source } from './source.js';
 
@@ -20,6 +21,7 @@ const FINGERPRINT_LENGTH = 11;
 export interface SearchServiceOptions extends Pick<PlanningContext, 'priorityOf' | 'scopeOf'> {
   readonly calls: Pick<ProviderCalls, 'providers'>;
   readonly loader: PageLoader;
+  readonly ranker: Ranker;
   readonly sealer: TokenSealer;
   readonly clock: Clock;
   readonly logger: Logger;
@@ -78,7 +80,7 @@ function outcomeOf(reports: readonly ProviderReport[], partial: boolean): Search
 
 export function createSearchService(options: SearchServiceOptions): SearchService {
   const { calls, loader, sealer, clock, logger, settings, instrumentation } = options;
-  const { priorityOf, scopeOf, identities, releaseId } = options;
+  const { ranker, priorityOf, scopeOf, identities, releaseId } = options;
   const codec = createCursorCodec({ sealer, clock, ttlSeconds: settings.cursorTtlSeconds });
   const digest = (text: string) => sealer.digest(text).slice(0, FINGERPRINT_LENGTH);
   let running = 0;
@@ -136,6 +138,24 @@ export function createSearchService(options: SearchServiceOptions): SearchServic
     }
   }
 
+  /** Orders one page. What is on it, and where the next one goes on, has been decided before. */
+  function order(
+    { query, preferences }: SearchPlan,
+    results: readonly SearchResult[],
+  ): readonly RankedResult[] {
+    const startedAt = clock.now();
+    const ranked = ranker.rank({ query, preferences, priorityOf }, results);
+    instrumentation.record({
+      type: 'ranking',
+      category: query.category,
+      releases: ranked.length,
+      durationMs: clock.now() - startedAt,
+    });
+    return Object.freeze(
+      ranked.map(({ item, relevance }) => Object.freeze({ ...item, relevance })),
+    );
+  }
+
   async function run(
     request: SearchRequest,
     caller: AbortSignal,
@@ -143,13 +163,18 @@ export function createSearchService(options: SearchServiceOptions): SearchServic
   ): Promise<SearchResponse> {
     const startedAt = clock.now();
     const registered = calls.providers();
-    const plan = planSearch(request, { registered, priorityOf, scopeOf });
+    const plan = planSearch(request, {
+      registered,
+      priorityOf,
+      scopeOf,
+      ranking: ranker.fingerprint,
+    });
     const { binding, query } = plan;
     const continuation =
       request.cursor === undefined ? undefined : codec.decode(binding, request.cursor);
     const sources = sourcesOf(plan, continuation);
     const collector = new Collector({
-      maxBytes: MAX_RESPONSE_BYTES,
+      maxBytes: MAX_RESPONSE_BYTES - query.pageSize * MAX_RELEVANCE_BYTES,
       seen: continuation?.seen ?? [],
       identities,
       digest,
@@ -186,7 +211,7 @@ export function createSearchService(options: SearchServiceOptions): SearchServic
       if (reason === undefined) continue;
       instrumentation.record({ type: 'truncated', providerId: provider.id, reason });
     }
-    const items = collector.results();
+    const items = order(plan, collector.results());
     const unfinished = sources.filter(({ hasMore }) => hasMore).map(({ position }) => position);
     const partial = reports.some((r) => r.status !== 'ok' || r.truncated !== undefined);
     finish(outcomeOf(reports, partial));
