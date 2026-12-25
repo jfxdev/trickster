@@ -1,8 +1,14 @@
 import { fileURLToPath } from 'node:url';
 import { ESLint } from 'eslint';
+import tseslint from 'typescript-eslint';
 import { describe, expect, it } from 'vitest';
 
-const eslint = new ESLint({ cwd: fileURLToPath(new URL('../..', import.meta.url)) });
+// No boundary rule reads types, so linting here does not load the TypeScript program. `pnpm lint`
+// runs the same rules with it.
+const eslint = new ESLint({
+  cwd: fileURLToPath(new URL('../..', import.meta.url)),
+  overrideConfig: tseslint.configs.disableTypeChecked,
+});
 const BOUNDARY_RULES = new Set([
   'local/boundaries',
   'no-restricted-globals',

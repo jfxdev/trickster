@@ -64,9 +64,12 @@ describe('browser pool', () => {
   it('replaces a browser that crashed', async () => {
     const pool = start();
     const first = await browserOf(pool);
+    // Waits for the event rather than a fixed time: a crash can take over a second to show.
+    const disconnected = new Promise((resolve) => first.once('disconnected', resolve));
     const session = await first.newBrowserCDPSession();
     void session.send('Browser.crash').catch(() => undefined);
-    await expect.poll(() => first.isConnected()).toBe(false);
+    await disconnected;
+    expect(first.isConnected()).toBe(false);
 
     const second = await browserOf(pool);
 
