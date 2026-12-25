@@ -53,7 +53,9 @@ export default defineProvider({
 The [SDK reference](../packages/sdk/README.md) describes the manifest, data and errors.
 
 - Call `assertActive(context)` first, and reach the source only through `context.scraper`.
-- Return one bounded page per call. Do not retry, cache, schedule or start background work.
+- Return one bounded page per call. Do not retry, schedule or start background work.
+- The server caches your pages. For anything else worth keeping, use `context.cache`: in memory only,
+  values up to 256 KiB, for at most a day, and gone after a restart or a new version.
 - Keep unknown values `null`. Report rate limits, refusals and challenges; never work around them.
 - Reject references and cursors you did not issue.
 - Report changed markup as `PARSE_FAILED`, so that it is not mistaken for a network failure.
