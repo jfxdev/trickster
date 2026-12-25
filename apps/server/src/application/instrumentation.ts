@@ -1,4 +1,9 @@
 import type { ExecutionErrorCode } from './execution/provider-executor.js';
+import type { ResolutionErrorCode } from './resolution/result.js';
+import type { ReleaseIdentity } from './search/result.js';
+
+/** What a provider can be asked to do. */
+export type ProviderOperation = 'search' | 'resolve' | 'health';
 
 export type SearchOutcome =
   /** Every provider answered. */
@@ -34,7 +39,7 @@ export type ApplicationEvent =
     }
   | {
       readonly type: 'provider-call';
-      readonly operation: 'search' | 'health';
+      readonly operation: ProviderOperation;
       readonly providerId: string;
       readonly outcome: 'ok' | ExecutionErrorCode;
       readonly durationMs: number;
@@ -44,6 +49,14 @@ export type ApplicationEvent =
       readonly operation: 'search' | 'health';
       readonly providerId: string;
       readonly outcome: CacheOutcome;
+    }
+  | {
+      readonly type: 'resolution';
+      /** What is known about the artifact, or why there is none. */
+      readonly outcome: ReleaseIdentity['status'] | ResolutionErrorCode;
+      /** Shared the call of an identical request. */
+      readonly coalesced: boolean;
+      readonly durationMs: number;
     }
   | { readonly type: 'truncated'; readonly providerId: string; readonly reason: Truncation }
   | { readonly type: 'shared-cache-unavailable' };
@@ -109,6 +122,11 @@ export function createCounters(): Counters {
           return;
         case 'cache':
           count(`cache/${event.operation}/${event.providerId}/${event.outcome}`);
+          return;
+        case 'resolution':
+          count(`resolution/${event.outcome}`);
+          if (event.coalesced) count('resolution-coalesced');
+          measure('resolution', event.durationMs);
           return;
         case 'truncated':
           count(`truncated/${event.providerId}/${event.reason}`);

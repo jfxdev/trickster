@@ -2,12 +2,13 @@
 export interface SearchSettings {
   /** Time for a whole search. Providers that take longer are reported as failed. */
   readonly deadlineMs: number;
-  /** Time for one page of one provider, waiting for a slot included. */
+  /** Time for one call of a provider in any operation, waiting for a slot included. */
   readonly providerTimeoutMs: number;
-  /** Provider calls at once, over all searches. */
+  /** Provider calls at once, over all providers and operations. */
   readonly concurrency: number;
+  /** Calls of one provider at once, over all operations. */
   readonly providerConcurrency: number;
-  /** Provider calls that may wait for a slot, over all searches. */
+  /** Provider calls that may wait for a slot, over all providers and operations. */
   readonly queueSize: number;
   readonly maxSearches: number;
   /** Pages one search may ask of one provider. */

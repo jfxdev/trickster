@@ -85,6 +85,80 @@ function policyFor(file) {
   return undefined;
 }
 
+const SRC = 'apps/server/src';
+const PUBLIC = `${SRC}/index.ts`;
+const ROOT = `${SRC}/composition-root.ts`;
+const REGISTRATION = `${SRC}/application/provider-registry.ts`;
+const EXECUTABLES = `${SRC}/application/execution/executable-providers.ts`;
+const CALLS = `${SRC}/application/provider-calls.ts`;
+const CREATE_EXECUTOR = `${SRC}/application/execution/create-executor.ts`;
+const IN_PROCESS = `${SRC}/infrastructure/execution/in-process-executor.ts`;
+const CONTEXT = `${SRC}/application/provider-context.ts`;
+const PLUGIN_LOADER = `${SRC}/infrastructure/plugins/directory-provider-loader.ts`;
+const STATIC_LOADER = `${SRC}/infrastructure/static-provider-loader.ts`;
+
+/**
+ * Server modules that lead to a provider's code, and the only files that may import them (ADR 013).
+ * With `names`, only these exports are restricted; importing the module as a whole counts too,
+ * because it would include them.
+ */
+const RESTRICTED = [
+  {
+    module: '@trickster/sdk',
+    names: ['Provider', 'defineProvider'],
+    files: [REGISTRATION, EXECUTABLES, STATIC_LOADER],
+  },
+  { module: '@trickster/sdk', names: ['ProviderContext'], files: [CONTEXT, IN_PROCESS] },
+  { module: EXECUTABLES, files: [REGISTRATION] },
+  {
+    module: REGISTRATION,
+    names: ['registerProviders', 'ProviderRegistration'],
+    files: [ROOT, IN_PROCESS, PUBLIC],
+  },
+  {
+    module: `${SRC}/application/ports.ts`,
+    names: ['ProviderLoader', 'ProviderCandidate'],
+    files: [REGISTRATION, PLUGIN_LOADER, STATIC_LOADER, ROOT, PUBLIC],
+  },
+  { module: CONTEXT, files: [IN_PROCESS, ROOT, PUBLIC] },
+  {
+    module: `${SRC}/application/execution/provider-executor.ts`,
+    names: ['ProviderExecutor'],
+    files: [CREATE_EXECUTOR, IN_PROCESS, CALLS, PUBLIC],
+  },
+  { module: CREATE_EXECUTOR, files: [IN_PROCESS, PUBLIC] },
+  { module: IN_PROCESS, files: [ROOT, PUBLIC] },
+  { module: PLUGIN_LOADER, files: [ROOT, PUBLIC] },
+  { module: STATIC_LOADER, files: [PUBLIC] },
+  // One admission policy, and no scheduler besides it and the one of the network governor.
+  { module: CALLS, names: ['createProviderCalls'], files: [ROOT, PUBLIC] },
+  {
+    module: `${SRC}/application/network/scheduler.ts`,
+    names: ['createScheduler'],
+    files: [CALLS, `${SRC}/application/network/governor.ts`],
+  },
+  // For consumers of the package. From inside, it would lead around everything above.
+  { module: PUBLIC, files: [] },
+];
+
+/** The names an import, export or import type takes from a module. `undefined` is all of them. */
+function namesOf(node) {
+  if (node.type === 'TSImportType') {
+    let name = node.qualifier;
+    while (name?.type === 'TSQualifiedName') name = name.left;
+    return name ? [name.name] : undefined;
+  }
+  if (node.type !== 'ImportDeclaration' && node.type !== 'ExportNamedDeclaration') return undefined;
+  const names = [];
+  for (const specifier of node.specifiers) {
+    if (specifier.type === 'ImportNamespaceSpecifier') return undefined;
+    const name = specifier.type === 'ExportSpecifier' ? specifier.local : specifier.imported;
+    // A default import has no name; no module of the server has a default export.
+    if (name) names.push(name.name ?? name.value);
+  }
+  return names;
+}
+
 /** @type {import('eslint').Rule.RuleModule} */
 export default {
   meta: {
@@ -93,6 +167,8 @@ export default {
     messages: {
       forbidden: 'The {{layer}} layer may not import "{{specifier}}".',
       dynamic: 'The {{layer}} layer may not load modules dynamically.',
+      execution:
+        '"{{what}}" leads to provider code. Call providers through ProviderCalls (ADR 013).',
     },
   },
   create(context) {
@@ -101,12 +177,33 @@ export default {
     if (policy === undefined) return {};
     const { layer, bare, within, dynamic = false } = policy;
 
+    /** The module's file, or its specifier if it is a package. */
+    const target = (specifier) =>
+      specifier.startsWith('.')
+        ? relative(context.cwd, resolve(dirname(context.filename), specifier))
+            .split(sep)
+            .join('/')
+            .replace(/\.js$/, '.ts')
+        : specifier;
     const allowed = (specifier) => {
       if (!specifier.startsWith('.')) return bare.some((pattern) => pattern.test(specifier));
-      const target = relative(context.cwd, resolve(dirname(context.filename), specifier))
-        .split(sep)
-        .join('/');
-      return within.some((directory) => target === directory || target.startsWith(`${directory}/`));
+      const file = target(specifier);
+      return within.some((directory) => file === directory || file.startsWith(`${directory}/`));
+    };
+    const checkExecution = (node, specifier) => {
+      if (!path.startsWith(`${SRC}/`)) return;
+      const module = target(specifier);
+      const taken = namesOf(node);
+      for (const { module: restricted, names, files } of RESTRICTED) {
+        if (module !== restricted || files.includes(path)) continue;
+        if (names === undefined || taken === undefined) {
+          context.report({ node, messageId: 'execution', data: { what: specifier } });
+        } else {
+          for (const what of taken.filter((name) => names.includes(name))) {
+            context.report({ node, messageId: 'execution', data: { what } });
+          }
+        }
+      }
     };
     const check = (node, source) => {
       if (source === null || source === undefined) return;
@@ -114,6 +211,8 @@ export default {
         context.report({ node, messageId: 'dynamic', data: { layer } });
       } else if (!allowed(source.value)) {
         context.report({ node, messageId: 'forbidden', data: { layer, specifier: source.value } });
+      } else {
+        checkExecution(node, source.value);
       }
     };
 

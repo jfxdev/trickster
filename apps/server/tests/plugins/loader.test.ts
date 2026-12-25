@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { createFakeLogger } from '@trickster/provider-testing';
 import {
   ajvConfigValidator,
-  createProviderRegistry,
+  registerProviders,
   directoryProviderLoader,
   PluginError,
   type PluginPin,
@@ -66,7 +66,7 @@ const register = (
     allow.map(({ id }) => [id, { enabled: true }]),
   ),
 ) =>
-  createProviderRegistry({
+  registerProviders({
     loader: directoryProviderLoader({ directory: plugins.root, allow }),
     settings,
     validator: ajvConfigValidator,
@@ -88,7 +88,10 @@ async function problems(allow: readonly PluginPin[]): Promise<readonly PluginPro
 
 describe('valid plugins', () => {
   it('registers allowed plugins in allowlist order', async () => {
-    const registry = await register([install('zeta'), install('alpha', {}, 'nested/alpha-1.0.0')]);
+    const { registry } = await register([
+      install('zeta'),
+      install('alpha', {}, 'nested/alpha-1.0.0'),
+    ]);
     expect(registry.list().map(({ manifest }) => manifest.id)).toEqual(['zeta', 'alpha']);
     expect(executed()).toHaveLength(2);
   });
@@ -140,13 +143,13 @@ describe('the allowlist', () => {
   it('never looks at a plugin that is not allowed', async () => {
     const pin = install('sample');
     plugins.install('stray', 'not json', 'globalThis.pluginRuns.push("stray");');
-    const registry = await register([pin]);
+    const { registry } = await register([pin]);
     expect(registry.list()).toHaveLength(1);
     expect(executed()).toEqual([pin.manifestSha256]);
   });
 
   it('does not run a plugin that is allowed but disabled', async () => {
-    const registry = await register([install('sample')], {});
+    const { registry } = await register([install('sample')], {});
     expect(registry.list()).toMatchObject([{ enabled: false, manifest: { id: 'sample' } }]);
     expect(executed()).toEqual([]);
   });

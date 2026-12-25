@@ -14,7 +14,7 @@ import {
 import {
   ajvConfigValidator,
   createInProcessExecutor,
-  createProviderRegistry,
+  registerProviders,
   EXECUTION_ERROR_CODES,
   MAX_EXECUTION_MS,
   staticProviderLoader,
@@ -60,7 +60,7 @@ async function startInProcess(...providers: readonly FakeProvider[]): Promise<St
       health: (context) => run({ operation: 'health' }, context),
     };
   });
-  const registry = await createProviderRegistry({
+  const registration = await registerProviders({
     loader: staticProviderLoader(loaded),
     settings: Object.fromEntries(
       providers.map((fake) => [fakeManifest(fake).id, { enabled: fake.enabled ?? true }]),
@@ -69,7 +69,7 @@ async function startInProcess(...providers: readonly FakeProvider[]): Promise<St
     logger,
   });
   const executor = createInProcessExecutor({
-    registry,
+    registration,
     contexts: {
       clock: { now: () => Date.now() },
       logger: () => logger,

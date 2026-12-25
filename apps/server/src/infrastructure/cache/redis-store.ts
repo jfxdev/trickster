@@ -1,6 +1,6 @@
 import type { Logger } from '@trickster/sdk';
 import { createClient } from '@redis/client';
-import type { CacheStore } from '../../application/cache/cache-store.js';
+import type { SharedStore } from '../../application/cache/cache-store.js';
 
 const KEY_PREFIX = 'trickster:';
 const MAX_VALUE_LENGTH = 8 * 1024 * 1024;
@@ -17,7 +17,7 @@ export interface RedisStoreOptions {
   readonly onUnavailable?: () => void;
 }
 
-export interface RedisStore extends CacheStore {
+export interface RedisStore extends SharedStore {
   readonly close: () => void;
 }
 
@@ -36,6 +36,7 @@ function reasonOf(error: unknown): string {
 export function createRedisStore(options: RedisStoreOptions): RedisStore {
   const { url, logger, timeoutMs = 250, onUnavailable = () => undefined } = options;
   let healthy: boolean | undefined;
+  let sessions = 0;
   const client = createClient({
     url,
     disableOfflineQueue: true,
@@ -59,7 +60,9 @@ export function createRedisStore(options: RedisStoreOptions): RedisStore {
     }
     healthy = false;
   });
+  // Emitted in the same step in which the client becomes ready, so no command can slip in before.
   client.on('ready', () => {
+    sessions += 1;
     healthy = true;
     logger.info('redis cache connected');
   });
@@ -79,6 +82,7 @@ export function createRedisStore(options: RedisStoreOptions): RedisStore {
   }
 
   return Object.freeze({
+    session: () => sessions,
     get: async (key: string) => {
       const value = await attempt(() => client.get(KEY_PREFIX + key));
       return value === null || (value?.length ?? 0) > MAX_VALUE_LENGTH ? undefined : value;
@@ -90,6 +94,9 @@ export function createRedisStore(options: RedisStoreOptions): RedisStore {
         client.set(KEY_PREFIX + key, value, { expiration: { type: 'PX', value: milliseconds } }),
       );
     },
+    // The number of keys removed, which does not matter, or nothing if the command failed.
+    delete: async (key: string) =>
+      (await attempt(() => client.del(KEY_PREFIX + key))) !== undefined,
     close: () => {
       if (client.isOpen) client.destroy();
     },

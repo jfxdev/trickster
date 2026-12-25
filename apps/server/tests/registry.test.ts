@@ -2,7 +2,7 @@ import { createFakeLogger } from '@trickster/provider-testing';
 import type { Provider } from '@trickster/sdk';
 import {
   ajvConfigValidator,
-  createProviderRegistry,
+  registerProviders,
   staticProviderLoader,
   type ProviderCandidate,
   type ProviderSettings,
@@ -24,7 +24,7 @@ function register(
   settings: Record<string, ProviderSettings> = { sample: { enabled: true } },
   logger = createFakeLogger(),
 ) {
-  return createProviderRegistry({
+  return registerProviders({
     loader: { discover: () => Promise.resolve(candidates) },
     settings,
     validator: ajvConfigValidator,
@@ -34,7 +34,7 @@ function register(
 
 describe('provider registry', () => {
   it('registers enabled and disabled providers', async () => {
-    const registry = await createProviderRegistry({
+    const { registry, executables } = await registerProviders({
       loader: staticProviderLoader([sampleProvider()]),
       settings: {},
       validator: ajvConfigValidator,
@@ -42,17 +42,27 @@ describe('provider registry', () => {
     });
 
     expect(registry.list()).toMatchObject([{ enabled: false, manifest: { id: 'sample' } }]);
-    expect(() => registry.require('sample')).toThrow('disabled');
-    expect(() => registry.require('nope')).toThrow('Unknown provider');
-    expect(() => registry.require('__proto__')).toThrow('Unknown provider');
+    for (const id of ['sample', 'nope', '__proto__']) expect(executables.get(id)).toBeUndefined();
   });
 
   it('returns enabled providers with frozen configuration', async () => {
-    const registry = await register([candidate(sampleManifest())]);
-    const entry = registry.require('sample');
+    const { registry, executables } = await register([candidate(sampleManifest())]);
+    const [entry] = registry.list();
 
-    expect(entry.config).toEqual({});
-    expect(Object.isFrozen(entry.config)).toBe(true);
+    expect(entry).toEqual({ enabled: true, manifest: sampleManifest(), config: {} });
+    expect(Object.isFrozen(entry?.enabled === true && entry.config)).toBe(true);
+    expect(executables.get('sample')).toMatchObject({
+      config: {},
+      provider: { manifest: sampleManifest() },
+    });
+  });
+
+  it('describes providers without any code, so that nobody can call them past the executor', async () => {
+    const { registry } = await register([candidate(sampleManifest())]);
+    // Copying fails on anything that is not plain data, such as a function.
+    expect(structuredClone(registry.list())).toEqual(registry.list());
+    expect(Object.keys(registry)).toEqual(['list']);
+    expect(Object.isFrozen(registry.list()) && Object.isFrozen(registry.list()[0])).toBe(true);
   });
 
   it('never loads a disabled provider', async () => {

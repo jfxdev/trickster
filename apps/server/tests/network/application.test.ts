@@ -40,14 +40,9 @@ async function start(providers: string, overrides: Partial<Provider> = {}) {
   return application;
 }
 
-function call(id: string) {
-  const entry = application.registry.require(id);
-  const context = application.createContext(entry, {
-    signal: new AbortController().signal,
-    timeoutMs: 10_000,
-  });
-  return { provider: entry.provider, context };
-}
+const SAMPLE = { id: 'sample', version: '1.0.0' };
+const REEL = searchQuerySchema.parse({ category: 'movie', title: 'reel' });
+const { signal } = new AbortController();
 
 describe('providers on the shared scraper', () => {
   it('searches, resolves and probes through the real transport', async () => {
@@ -61,14 +56,16 @@ describe('providers on the shared scraper', () => {
     await start('{ mock: { enabled: true } }');
     const query = searchQuerySchema.parse({ category: 'movie', title: 'paper' });
 
-    const { provider, context } = call('mock');
-    const page = await provider.search(query, context);
-    const artifact = await provider.resolve(releaseRef('mock:v1:paper-lighthouse'), context);
-    const health = await provider.health(context);
+    const { calls } = application;
+    const { manifest } = mockProvider;
+    const page = await calls.search(manifest, query, signal);
+    const ref = releaseRef('mock:v1:paper-lighthouse');
+    const artifact = await calls.resolve(manifest, ref, signal);
+    const health = await calls.health(manifest, signal);
 
-    expect(page.items).toHaveLength(2);
-    expect(artifact.type).toBe('magnet');
-    expect(health.status).toBe('healthy');
+    expect(page.ok && page.value.items).toHaveLength(2);
+    expect(artifact).toMatchObject({ ok: true, value: { type: 'magnet' } });
+    expect(health).toMatchObject({ ok: true, value: { status: 'healthy' } });
     expect(network.received.map((request) => request.host)).toEqual([source, source, source]);
     expect(application.sources()).toEqual([
       expect.objectContaining({ providerId: 'mock', health: 'healthy' }),
@@ -79,10 +76,10 @@ describe('providers on the shared scraper', () => {
   it('keeps the service live and ready while a source is blocked', async () => {
     network.routes.set('files.sample.example/search', reply(403));
     await start('{ sample: { enabled: true } }');
-    const { provider, context } = call('sample');
-    const query = searchQuerySchema.parse({ category: 'movie', title: 'reel' });
-
-    await expect(provider.search(query, context)).rejects.toMatchObject({ code: 'ACCESS_DENIED' });
+    expect(await application.calls.search(SAMPLE, REEL, signal)).toMatchObject({
+      error: { code: 'ACCESS_DENIED' },
+    });
+    expect(application.calls.refusedAt(SAMPLE)).toBeLessThanOrEqual(Date.now());
 
     expect(application.sources()[1]).toMatchObject({ health: 'blocked', breaker: 'open' });
     for (const url of ['/healthz', '/readyz']) {
@@ -120,33 +117,31 @@ describe('providers on the shared scraper', () => {
         return { items: [] };
       },
     });
-    const { executor } = application;
-    const sample = { id: 'sample', version: '1.0.0' };
-    const query = searchQuerySchema.parse({ category: 'movie', title: 'reel' });
-    const options = { signal: new AbortController().signal, timeoutMs: 10_000 };
-    const running = executor.search(sample, query, options);
+    const { calls } = application;
+    const running = calls.search(SAMPLE, REEL, signal);
     await expect.poll(() => network.received.length).toBe(1);
 
     const stopped = application.stop();
-    expect(await executor.search(sample, query, options)).toMatchObject({
-      error: { code: 'PROVIDER_STOPPED' },
+    expect(calls.providers()[1]).toMatchObject({ lifecycle: 'draining', active: 1 });
+    expect(await calls.search(SAMPLE, REEL, signal)).toMatchObject({
+      error: { code: 'UNAVAILABLE' },
     });
     expect(await running).toMatchObject({ ok: true });
     await stopped;
     expect(network.paths(host)).toEqual(['/first', '/second']);
   });
 
-  it('shares one grace period between providers and network', async () => {
-    network.routes.set('files.sample.example/never', () => undefined);
-    await start('{ sample: { enabled: true } }', { search: () => new Promise(() => undefined) });
-    const { executor, registry, createContext } = application;
-    const options = { signal: new AbortController().signal, timeoutMs: 30_000 };
-    const query = searchQuerySchema.parse({ category: 'movie', title: 'reel' });
-    const search = executor.search({ id: 'sample', version: '1.0.0' }, query, options);
-    // Not tied to a call of the executor, so only closing the network ends it.
-    const context = createContext(registry.require('sample'), options);
-    const request = context.scraper.fetch({ host: 'files.sample.example', path: '/never' });
-    const ended = expect(request).rejects.toMatchObject({ code: 'UNAVAILABLE' });
+  it('ends a provider that hangs, and its request, within one grace period', async () => {
+    const host = 'files.sample.example';
+    network.routes.set(`${host}/never`, () => undefined);
+    const ended = vi.fn();
+    await start('{ sample: { enabled: true } }', {
+      search: (_query, { scraper }) => {
+        scraper.fetch({ host, path: '/never' }).catch(ended);
+        return new Promise(() => undefined);
+      },
+    });
+    const search = application.calls.search(SAMPLE, REEL, signal);
     await expect.poll(() => network.received.length).toBe(1);
 
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
@@ -161,18 +156,24 @@ describe('providers on the shared scraper', () => {
       await vi.runAllTimersAsync();
       vi.useRealTimers();
     }
-    await ended;
+    expect(ended).toHaveBeenCalledTimes(1);
   });
 
   it('finishes draining the network even when the app cannot close', async () => {
-    let settled = false;
     network.routes.set('files.sample.example/slow', (_request, response) => {
       setTimeout(() => response.end('late'), 500);
     });
     await start('{ sample: { enabled: true } }');
     const failing = await createApplication({
       env: { ...process.env, ...ENV, TRICKSTER_CONFIG_FILE: join(directory, 'trickster.yaml') },
-      loader: staticProviderLoader([sampleProvider()]),
+      loader: staticProviderLoader([
+        sampleProvider({
+          async search(_query, { scraper }) {
+            await scraper.fetch({ host: 'files.sample.example', path: '/slow' });
+            return { items: [] };
+          },
+        }),
+      ]),
       network: network.overrides,
       logDestination: captureLogs().destination,
       routes: (api, _options, done) => {
@@ -180,17 +181,10 @@ describe('providers on the shared scraper', () => {
         done();
       },
     });
-    const context = failing.createContext(failing.registry.require('sample'), {
-      signal: new AbortController().signal,
-      timeoutMs: 10_000,
-    });
-    const request = { host: 'files.sample.example', path: '/slow' };
-    void context.scraper.fetch(request).then(() => {
-      settled = true;
-    });
+    const search = failing.calls.search(SAMPLE, REEL, signal);
     await expect.poll(() => network.received.length).toBe(1);
 
     await expect(failing.stop()).rejects.toThrow('cannot close');
-    expect(settled).toBe(true);
+    expect(await search).toMatchObject({ ok: true });
   });
 });

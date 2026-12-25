@@ -1,21 +1,20 @@
 import { cursor as toCursor, searchPageSchema, type Clock } from '@trickster/sdk';
 import type { CacheStore } from '../cache/cache-store.js';
-import { createResponseCache, type Loaded } from '../cache/response-cache.js';
+import { createResponseCache, type Encoded, type Loaded } from '../cache/response-cache.js';
 import { looksSensitive } from '../cache/sensitive.js';
 import type { CacheSettings } from '../cache/settings.js';
 import { failure } from '../execution/failure.js';
-import type { ProviderExecutor } from '../execution/provider-executor.js';
 import type { Instrumentation } from '../instrumentation.js';
 import type { TokenSealer } from '../ports.js';
 import { cacheOutcome, type ProviderCalls } from '../provider-calls.js';
 import { normalizePage, type SizedPage } from './normalize.js';
 import { canonicalQuery, type Participant } from './plan.js';
+import { isShareable } from './shareable.js';
 
 /** Raised when normalization changes, so that pages cached by an older server are not used. */
 const FORMAT = 1;
 
 export interface PageLoaderOptions {
-  readonly executor: ProviderExecutor;
   readonly calls: ProviderCalls;
   readonly store: CacheStore;
   readonly sealer: TokenSealer;
@@ -37,11 +36,11 @@ export interface PageLoader {
   ): Promise<Loaded<SizedPage>>;
 }
 
-function encode({ page, bytes }: SizedPage): string | undefined {
+function encode({ page, bytes }: SizedPage): Encoded | undefined {
   if (looksSensitive(page.items) || looksSensitive(page.nextCursor ?? null)) {
     return undefined;
   }
-  return JSON.stringify({ page, bytes });
+  return { text: JSON.stringify({ page, bytes }), shareable: () => isShareable(page) };
 }
 
 function decode(stored: unknown): SizedPage | undefined {
@@ -51,13 +50,9 @@ function decode(stored: unknown): SizedPage | undefined {
 }
 
 export function createPageLoader(options: PageLoaderOptions): PageLoader {
-  const { executor, calls, sealer, settings, instrumentation } = options;
+  const { calls, sealer, settings, instrumentation } = options;
   const cache = createResponseCache<SizedPage>({
     store: options.store,
-    maxAgeMs:
-      (Math.max(settings.searchTtlSeconds, settings.emptyTtlSeconds) +
-        settings.staleIfErrorSeconds) *
-      1000,
     clock: options.clock,
     random: options.random,
     encode,
@@ -84,10 +79,9 @@ export function createPageLoader(options: PageLoaderOptions): PageLoader {
             staleMs: empty ? 0 : settings.staleIfErrorSeconds * 1000,
           };
         },
+        refusedAt: () => calls.refusedAt(manifest),
         fetch: async (shared) => {
-          const result = await calls.run('search', manifest, shared, (call) =>
-            executor.search(manifest, query, call),
-          );
+          const result = await calls.search(manifest, query, shared);
           if (!result.ok) return result;
           const value = normalizePage(result.value);
           return value === undefined

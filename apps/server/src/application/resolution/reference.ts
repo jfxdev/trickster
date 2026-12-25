@@ -1,0 +1,78 @@
+import type { Category, Clock, ReleaseCandidate, ReleaseRef } from '@trickster/sdk';
+import type { ProviderIdentity } from '../execution/provider-executor.js';
+import type { TokenSealer } from '../ports.js';
+
+/** Told apart by its content too, in case two kinds of token ever share a key. */
+const PURPOSE = 'release-reference';
+/** Raised when the content below changes, so that references of another server are refused. */
+const FORMAT = 1;
+/** The SDK's limit for the ID of a release. */
+const MAX_LENGTH = 4096;
+
+/** What a public release ID stands for. */
+export interface ReleaseReference {
+  readonly provider: ProviderIdentity;
+  /** The provider's own reference. It may be sensitive: do not log it. */
+  readonly ref: ReleaseRef;
+  readonly category: Category;
+  /** Declared by the source when the release was found. */
+  readonly infoHash: string | null;
+}
+
+interface Header {
+  readonly purpose: string;
+  readonly format: number;
+  readonly expiresAt: number;
+  readonly id: string;
+  readonly version: string;
+  readonly category: Category;
+  readonly infoHash: string | null;
+}
+
+export interface ReferenceCodec {
+  /** Issues a public ID, which neither reveals the reference nor can be altered. */
+  issue(
+    provider: ProviderIdentity,
+    release: Pick<ReleaseCandidate, 'ref' | 'category' | 'infoHash'>,
+  ): string;
+  open(releaseId: string): ReleaseReference | 'INVALID_REFERENCE' | 'EXPIRED_REFERENCE';
+}
+
+export interface ReferenceCodecOptions {
+  /** Has keys of its own, so that a cursor is not even readable here. */
+  readonly sealer: TokenSealer;
+  readonly clock: Clock;
+  readonly ttlSeconds: number;
+}
+
+export function createReferenceCodec(options: ReferenceCodecOptions): ReferenceCodec {
+  const { sealer, clock, ttlSeconds } = options;
+  return Object.freeze<ReferenceCodec>({
+    issue: ({ id, version }, { ref, category, infoHash }) => {
+      const header: Header = {
+        purpose: PURPOSE,
+        format: FORMAT,
+        expiresAt: clock.now() + ttlSeconds * 1000,
+        id,
+        version,
+        category,
+        infoHash,
+      };
+      // The reference is printable ASCII. As JSON it could take twice the space, which is limited.
+      return sealer.seal(`${JSON.stringify(header)}\n${ref}`);
+    },
+    open: (releaseId) => {
+      if (releaseId.length > MAX_LENGTH) return 'INVALID_REFERENCE';
+      const [, header, ref] = /^(\{.*\})\n(.+)$/.exec(sealer.open(releaseId) ?? '') ?? [];
+      if (header === undefined || ref === undefined) return 'INVALID_REFERENCE';
+      // Only this service can have written it, but another version of it may have.
+      const { purpose, format, expiresAt, id, version, category, infoHash } = JSON.parse(
+        header,
+      ) as Header;
+      if (purpose !== PURPOSE || format !== FORMAT) return 'INVALID_REFERENCE';
+      if (clock.now() >= expiresAt) return 'EXPIRED_REFERENCE';
+      const provider = Object.freeze({ id, version });
+      return Object.freeze({ provider, ref: ref as ReleaseRef, category, infoHash });
+    },
+  });
+}

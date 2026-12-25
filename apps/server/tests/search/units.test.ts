@@ -12,7 +12,7 @@ import { describe, expect, it } from 'vitest';
 import { createCounters } from '../../src/application/instrumentation.js';
 import { createCursorCodec } from '../../src/application/search/cursor.js';
 import { matches } from '../../src/application/search/filters.js';
-import { normalizeCandidate, normalizePage } from '../../src/application/search/normalize.js';
+import { normalizeDescribed, normalizePage } from '../../src/application/search/normalize.js';
 import { canonicalQuery } from '../../src/application/search/plan.js';
 import { fakeRelease } from '../../../../tests/support/fake-executor.js';
 import { sampleManifest } from '../../../../tests/support/sample-provider.js';
@@ -23,7 +23,7 @@ const candidate = (attributes: JsonObject, overrides: Parameters<typeof fakeRele
 
 describe('normalization', () => {
   const normalized = (category: 'movie' | 'series' | 'game', attributes: JsonObject) =>
-    normalizeCandidate(candidate(attributes, { category })).metadata.attributes;
+    normalizeDescribed(candidate(attributes, { category })).metadata.attributes;
 
   it('gives recognized values one spelling', () => {
     expect(
@@ -99,7 +99,7 @@ describe('normalization', () => {
         'attributes.x': 'unknown',
       },
     });
-    expect(normalizeCandidate(input)).toEqual({
+    expect(normalizeDescribed(input)).toEqual({
       ...input,
       provenance: { name: 'source', sizeBytes: 'inferred' },
     });
@@ -114,7 +114,7 @@ describe('normalization', () => {
     });
     const sized = normalizePage(page);
     const bytes = page.items.reduce(
-      (sum, item) => sum + Buffer.byteLength(JSON.stringify(normalizeCandidate(item))),
+      (sum, item) => sum + Buffer.byteLength(JSON.stringify(normalizeDescribed(item))),
       0,
     );
     expect(sized).toMatchObject({ bytes, page: { nextCursor: 'n', total: 9 } });
@@ -210,6 +210,7 @@ describe('cursor codec', () => {
     sources: [
       { id: 'a', cursor: 'secret-cursor', offset: 2, position: 7, failures: 0, visited: ['v'] },
     ],
+    returned: 1,
     seen: ['s'],
   };
   const setup = (key = 1, clock = createFakeClock()) => ({
@@ -253,7 +254,7 @@ describe('cursor codec', () => {
   );
 
   it('rejects the format of another server version', () => {
-    const token = sealerWith(1).seal(JSON.stringify({ format: 2 }));
+    const token = sealerWith(1).seal(JSON.stringify({ format: 1 }));
     expect(() => setup().codec.decode('q', token)).toThrow('not valid');
   });
 

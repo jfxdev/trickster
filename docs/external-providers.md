@@ -58,6 +58,9 @@ The [SDK reference](../packages/sdk/README.md) describes the manifest, data and 
   values up to 256 KiB, for at most a day, and gone after a restart or a new version.
 - Keep unknown values `null`. Report rate limits, refusals and challenges; never work around them.
 - Reject references and cursors you did not issue.
+- Return from `resolve` a magnet link or the torrent metadata itself, byte for byte as the source has it.
+  What is malformed, or does not have the info hash you declared, is refused. See
+  [Resolving releases](resolution.md).
 - Report changed markup as `PARSE_FAILED`, so that it is not mistaken for a network failure.
 - Do no work at import time. A top-level `await` that takes longer than 10 seconds stops startup, and
   a synchronous loop blocks it for good.

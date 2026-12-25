@@ -1,8 +1,10 @@
-import type { Clock, Logger, ReleaseRef } from '@trickster/sdk';
+import type { Clock, Logger, ReleaseCandidate } from '@trickster/sdk';
 import { AppError } from '../../domain/errors.js';
-import type { ProviderExecutor, ProviderIdentity } from '../execution/provider-executor.js';
+import type { ProviderIdentity } from '../execution/provider-executor.js';
+import type { VerifiedIdentities } from '../identity/verified-identities.js';
 import type { Instrumentation, SearchOutcome } from '../instrumentation.js';
 import type { TokenSealer } from '../ports.js';
+import type { ProviderCalls } from '../provider-calls.js';
 import { Collector } from './collector.js';
 import { createCursorCodec, type Continuation } from './cursor.js';
 import { matches } from './filters.js';
@@ -16,15 +18,17 @@ import { firstPosition, Source } from './source.js';
 const FINGERPRINT_LENGTH = 11;
 
 export interface SearchServiceOptions extends Pick<PlanningContext, 'priorityOf' | 'scopeOf'> {
-  readonly executor: ProviderExecutor;
+  readonly calls: Pick<ProviderCalls, 'providers'>;
   readonly loader: PageLoader;
   readonly sealer: TokenSealer;
   readonly clock: Clock;
   readonly logger: Logger;
   readonly settings: SearchSettings;
   readonly instrumentation: Instrumentation;
-  /** Issues the public ID of a release. The ID must not reveal the reference. */
-  readonly releaseId: (provider: ProviderIdentity, ref: ReleaseRef) => string;
+  /** What resolution has verified. Only this makes releases of two sources one item. */
+  readonly identities: VerifiedIdentities;
+  /** Issues the public ID of a release. Called once for every release returned. */
+  readonly releaseId: (provider: ProviderIdentity, candidate: ReleaseCandidate) => string;
 }
 
 export interface SearchService {
@@ -73,8 +77,8 @@ function outcomeOf(reports: readonly ProviderReport[], partial: boolean): Search
 }
 
 export function createSearchService(options: SearchServiceOptions): SearchService {
-  const { executor, loader, sealer, clock, logger, settings, instrumentation } = options;
-  const { priorityOf, scopeOf, releaseId } = options;
+  const { calls, loader, sealer, clock, logger, settings, instrumentation } = options;
+  const { priorityOf, scopeOf, identities, releaseId } = options;
   const codec = createCursorCodec({ sealer, clock, ttlSeconds: settings.cursorTtlSeconds });
   const digest = (text: string) => sealer.digest(text).slice(0, FINGERPRINT_LENGTH);
   let running = 0;
@@ -138,7 +142,7 @@ export function createSearchService(options: SearchServiceOptions): SearchServic
     signal: AbortSignal,
   ): Promise<SearchResponse> {
     const startedAt = clock.now();
-    const registered = executor.providers();
+    const registered = calls.providers();
     const plan = planSearch(request, { registered, priorityOf, scopeOf });
     const { binding, query } = plan;
     const continuation =
@@ -147,10 +151,12 @@ export function createSearchService(options: SearchServiceOptions): SearchServic
     const collector = new Collector({
       maxBytes: MAX_RESPONSE_BYTES,
       seen: continuation?.seen ?? [],
+      identities,
       digest,
       releaseId,
     });
-    const left = settings.maxResults - (continuation?.seen.length ?? 0);
+    const before = continuation?.returned ?? 0;
+    const left = settings.maxResults - before;
 
     await collect(plan, sources, collector, Math.min(query.pageSize, left), signal);
 
@@ -171,7 +177,8 @@ export function createSearchService(options: SearchServiceOptions): SearchServic
     }
 
     const { seen } = collector;
-    if (seen.length >= settings.maxResults) {
+    const returned = before + collector.size;
+    if (returned >= settings.maxResults) {
       for (const source of sources) if (source.hasMore) source.truncate('result-limit');
     }
     const reports = sources.map((source) => source.report());
@@ -187,7 +194,7 @@ export function createSearchService(options: SearchServiceOptions): SearchServic
       items,
       ...(unfinished.length === 0
         ? {}
-        : { nextCursor: codec.encode(binding, { sources: unfinished, seen }) }),
+        : { nextCursor: codec.encode(binding, { sources: unfinished, returned, seen }) }),
       providers: Object.freeze(reports),
       partial,
       stale: items.some((item) => item.stale || item.alternatives.some(({ stale }) => stale)),

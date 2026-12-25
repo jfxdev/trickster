@@ -142,3 +142,76 @@ describe('layer boundaries', () => {
     ]);
   });
 });
+
+describe('the way to provider code', () => {
+  const src = 'apps/server/src';
+  const services = [
+    `${src}/application/search/search-service.ts`,
+    `${src}/application/provider-health.ts`,
+    `${src}/api/app.ts`,
+    `${src}/infrastructure/logger.ts`,
+    `${src}/search-composition.ts`,
+  ];
+  // `@` stands for the path from the linted file to `apps/server/src`.
+  const from = (file: string, code: string) => {
+    const depth = file.slice(src.length + 1).split('/').length - 1;
+    return code.replaceAll('@/', depth === 0 ? './' : '../'.repeat(depth));
+  };
+
+  it.each([
+    ['provider objects', "import type { Provider } from '@trickster/sdk';"],
+    ['provider objects under another name', "import type { Provider as P } from '@trickster/sdk';"],
+    ['the SDK as a whole', "import type * as sdk from '@trickster/sdk';"],
+    ['provider objects by import type', "export type P = import('@trickster/sdk').Provider;"],
+    ['a re-export of provider objects', "export type { Provider } from '@trickster/sdk';"],
+    ['a re-export of the whole SDK', "export * from '@trickster/sdk';"],
+    ['contexts', "import type { ProviderContext } from '@trickster/sdk';"],
+    ['context factories', "import '@/application/provider-context.js';"],
+    ['loaded code', "import '@/application/execution/executable-providers.js';"],
+    ['registration', "import { registerProviders } from '@/application/provider-registry.js';"],
+    ['loaders', "import type { ProviderLoader } from '@/application/ports.js';"],
+    ['candidates', "export type C = import('@/application/ports.js').ProviderCandidate;"],
+    [
+      'the executor',
+      "import type { ProviderExecutor } from '@/application/execution/provider-executor.js';",
+    ],
+    ['executor construction', "import '@/application/execution/create-executor.js';"],
+    ['a second admission policy', "import * as calls from '@/application/provider-calls.js';"],
+    ['a second scheduler', "import { createScheduler } from '@/application/network/scheduler.js';"],
+    ['the public entry point', "import '@/index.js';"],
+  ])('is closed to services: %s', async (_name, code) => {
+    for (const file of services) {
+      await expect(broken(file, from(file, code)), file).resolves.toContain('local/boundaries');
+    }
+  });
+
+  it.each([
+    ['infrastructure/execution/in-process-executor.js'],
+    ['infrastructure/plugins/directory-provider-loader.js'],
+    ['infrastructure/static-provider-loader.js'],
+  ])('is closed to the search wiring: %s', async (module) => {
+    const code = `import './${module}';`;
+    await expect(broken(`${src}/search-composition.ts`, code)).resolves.toEqual([
+      'local/boundaries',
+    ]);
+  });
+
+  it('is open to what a service needs', async () => {
+    const code = [
+      "import type { ProviderManifest, SearchQuery } from '@trickster/sdk';",
+      "import type { ProviderCalls } from '@/application/provider-calls.js';",
+      "import type { ProviderRegistry } from '@/application/provider-registry.js';",
+      "import type { ProviderIdentity } from '@/application/execution/provider-executor.js';",
+    ].join('\n');
+    for (const file of services) await expect(broken(file, from(file, code))).resolves.toEqual([]);
+  });
+
+  it('is open to the executor and to registration', async () => {
+    const executor = `${src}/infrastructure/execution/in-process-executor.ts`;
+    const registration = `${src}/application/provider-registry.ts`;
+    const context = "import '@/application/provider-context.js';";
+    await expect(broken(executor, from(executor, context))).resolves.toEqual([]);
+    const loaded = "import '@/application/execution/executable-providers.js';";
+    await expect(broken(registration, from(registration, loaded))).resolves.toEqual([]);
+  });
+});

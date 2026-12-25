@@ -2,7 +2,6 @@ import { createFakeClock, createFakeLogger } from '@trickster/provider-testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryStore } from '../../src/infrastructure/cache/memory-store.js';
 import { createRedisStore, type RedisStore } from '../../src/infrastructure/cache/redis-store.js';
-import { createTieredStore } from '../../src/infrastructure/cache/tiered-store.js';
 import { startFakeRedis } from '../support/fake-redis.js';
 
 describe('memory store', () => {
@@ -107,6 +106,20 @@ describe('redis store', () => {
     expect(onUnavailable).not.toHaveBeenCalled();
   });
 
+  it('deletes values, and tells whether it could', async () => {
+    const { server, redis, onUnavailable } = await connect();
+    await roundTrip(redis);
+    await expect(redis.delete('a')).resolves.toBe(true);
+    expect(server.values.size).toBe(0);
+    // It is gone either way.
+    await expect(redis.delete('a')).resolves.toBe(true);
+    server.refuse();
+    await expect(redis.delete('a')).resolves.toBe(false);
+    await server.stop();
+    await expect(redis.delete('a')).resolves.toBe(false);
+    expect(onUnavailable).toHaveBeenCalledTimes(2);
+  });
+
   it('ignores values that are too large, and writes none', async () => {
     const { server, redis } = await connect({ timeoutMs: 5000 });
     const large = 'x'.repeat(8 * 1024 * 1024 + 1);
@@ -133,6 +146,7 @@ describe('redis store', () => {
 
   it('answers at once during an outage, reports it once and reconnects', async () => {
     const { server, redis, logger, onUnavailable } = await connect();
+    expect(redis.session()).toBe(1);
     await server.stop();
     await vi.waitFor(() => {
       expect(logger.entries.at(-1)?.message).toContain('redis is unavailable');
@@ -148,6 +162,7 @@ describe('redis store', () => {
       },
       { timeout: 10_000 },
     );
+    expect(redis.session()).toBe(2);
     await expect(roundTrip(redis)).resolves.toBe('über "1"');
     const warnings = logger.entries.filter(({ level }) => level === 'warn');
     expect(warnings).toHaveLength(1);
@@ -175,21 +190,5 @@ describe('redis store', () => {
     redis.close();
     redis.close();
     await expect(redis.get('a')).resolves.toBeUndefined();
-  });
-});
-
-describe('tiered store', () => {
-  it('writes to both, reads locally first and survives the loss of either', async () => {
-    const clock = createFakeClock();
-    const create = () => createMemoryStore({ clock, maxBytes: 100_000, maxEntries: 10 });
-    const [local, shared] = [create(), create()];
-    const store = createTieredStore(local, shared);
-    await store.set('a', '1', 1000);
-    await expect(shared.get('a')).resolves.toBe('1');
-    await shared.delete('a');
-    await expect(store.get('a')).resolves.toBe('1');
-    await store.set('b', '2', 1000);
-    await local.delete('b');
-    await expect(store.get('b')).resolves.toBe('2');
   });
 });
