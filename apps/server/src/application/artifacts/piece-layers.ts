@@ -79,7 +79,8 @@ export function checkPieceLayers(
       const layer = layers?.entries.get(key) ?? invalid('a file has no "piece layers"');
       if (layer.type !== 'string') return invalid('"piece layers" is malformed');
       if (layer.bytes.length !== length) invalid('"piece layers" do not match the size of a file');
-      if (byteText(rootOf(layer.bytes, pieceHeight, hash, padding)) !== key) {
+      const found = rootOf(layer.bytes, pieceHeight, hash, padding);
+      if (!root.every((byte, index) => byte === found[index])) {
         invalid('"piece layers" do not lead to "pieces root"');
       }
       checked.set(key, length);
