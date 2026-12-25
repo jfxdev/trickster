@@ -56,8 +56,8 @@ Only `import-artifact.ts` may use `import()`; lint enforces this.
 
 ### Fit with planned work
 
-- **Managed installation (#10, #13, #14)** can produce the same `PluginSource` from its lockfile and
-  reuse the loader. `path` allows one directory per version.
+- **Managed installation (#10, #13, #14)** produces the same `PluginSource` from its lockfile and
+  reuses the loader ([ADR 016](016-plugin-store.md)). `path` allows one directory per version.
 - **`ProviderExecutor` (#16)**: verification returns bytes and does not import them, so another
   executor can receive the same verified artifact.
 - **Safe mode (#19)**: a provider that is not enabled is never imported.
