@@ -11,7 +11,6 @@ import {
 } from '../../domain/managed-plugin.js';
 import type { ProviderStatus } from '../execution/provider-executor.js';
 import type { ContentHasher } from '../ports.js';
-import type { ProviderCalls } from '../provider-calls.js';
 import { inspectPackage } from './inspect-package.js';
 import type {
   ManagedPluginStatus,
@@ -34,12 +33,22 @@ import {
   selectVersion,
 } from './state.js';
 
+/** What the manager may do with running plugins. Nobody else gets it, so nobody else can stop one. */
+export interface PluginRuntime {
+  /** Every provider this process has loaded. */
+  providers(): readonly ProviderStatus[];
+  /**
+   * Refuses new calls to a provider at once and until the next start, also those that wait for a slot.
+   * Lets running ones finish for a bounded time, then ends them. Resolves after the last one.
+   */
+  drain(providerId: string): Promise<void>;
+}
+
 export interface PluginManagerOptions {
   readonly store: PluginStore;
   /** What this process runs. Nobody else can run something from the store, because it has one owner. */
   readonly active: readonly ActivePlugin[];
-  /** Knows whether a plugin still serves, and takes it out of service. */
-  readonly calls: Pick<ProviderCalls, 'providers' | 'drain'>;
+  readonly runtime: PluginRuntime;
   readonly limits: PluginStoreLimits;
   readonly hasher: ContentHasher;
   readonly clock: Clock;
@@ -74,7 +83,16 @@ function stateOf(
 }
 
 export function createPluginManager(options: PluginManagerOptions): PluginManager {
-  const { store, active, calls, limits, hasher, clock, logger, sdkVersion = SDK_VERSION } = options;
+  const {
+    store,
+    active,
+    runtime,
+    limits,
+    hasher,
+    clock,
+    logger,
+    sdkVersion = SDK_VERSION,
+  } = options;
   const running = new Map(active.map((plugin) => [plugin.id, plugin]));
 
   /** The installed version whose content this process runs. Its name alone could be reused. */
@@ -84,7 +102,7 @@ export function createPluginManager(options: PluginManagerOptions): PluginManage
   };
 
   const serviceOf = (id: string): Service =>
-    calls.providers().find(({ manifest }) => manifest.id === id) ?? {
+    runtime.providers().find(({ manifest }) => manifest.id === id) ?? {
       lifecycle: 'stopped',
       active: 0,
     };
@@ -139,7 +157,7 @@ export function createPluginManager(options: PluginManagerOptions): PluginManage
     const wanted = new Set(activationOf(state).map(({ id }) => id));
     for (const { id, version } of active) {
       if (wanted.has(id) || serviceOf(id).lifecycle !== 'ready') continue;
-      void calls.drain(id).then(() => {
+      void runtime.drain(id).then(() => {
         logger.info('plugin stopped', { pluginId: id, version });
       });
     }

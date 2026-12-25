@@ -19,8 +19,9 @@ full disks and two processes at once. There is no database.
   enabled. It is persistent.
 - **Active** state is what a process has loaded. It is known to that process only and never written down,
   because a file could claim something that is no longer true.
-- `restartRequired` is the difference between the two. Operations change the desired state and nothing
-  else: **no operation loads, unloads or runs code.** Only the server has the store open, so whoever
+- `restartRequired` is the difference between the two. Operations change the desired state, and
+  **no operation loads, unloads or runs code.** One that takes a running plugin out of the desired state also ends its
+  service at once ([ADR 022](022-plugin-lifecycle.md)). Only the server has the store open, so whoever
   can change the desired state always knows the active one, too.
 
 ### Parts
@@ -162,8 +163,8 @@ by itself**.
 - **#14, lifecycle.** `install` never changes what is desired; `selectVersion` does, in one commit, and
   records `previousVersion`: the running version, compared by content, which is known to work, or else the one
   desired before.
-  Both stay in the store until something else is selected. An upgrade or rollback policy, draining and
-  recovery from a failed start build on that.
+  Both stay in the store until something else is selected. Rollback, draining and the states of a plugin are in
+  [ADR 022](022-plugin-lifecycle.md).
 - **#19, backup and migration.** A backup is `plugins.lock.json` and `plugins/artifacts`, taken together
   while nothing changes. `staging` and `recovery` are not part of it. A restore needs a stopped server, which
   opening the store proves. A migration starts where
@@ -216,5 +217,6 @@ same user ID, and a plugin is one.
 - A server of the first version does not know this lock. Stop it before the new one starts.
 - After `remove`, the copy in `recovery` refers to files that are gone. After an interrupted change it can
   equal the current state, so that there is no older one to go back to.
-- A plugin that is intact but fails while it is imported stops startup, as in manual mode. Until #14 and #19
-  the way out is to restore the previous lockfile by hand ([Managing plugins](../plugin-management.md)).
+- A plugin that is intact but fails while it is imported stops startup, as in manual mode. Until #19
+  the way out is to edit the lockfile by hand
+  ([Managing plugins](../plugin-management.md#when-a-plugin-stops-the-start)).

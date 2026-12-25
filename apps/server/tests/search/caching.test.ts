@@ -223,7 +223,7 @@ describe('caching search pages', () => {
   });
 
   it('does not answer for a provider that has left service', async () => {
-    const { search, health, calls, executor } = createHarness({
+    const { search, health, executor } = createHarness({
       providers: [one(), paged('b', 3, 1)],
     });
     const { signal } = new AbortController();
@@ -233,7 +233,7 @@ describe('caching search pages', () => {
     await health.check('a', signal);
     const { length } = executor.calls;
 
-    await calls.drain('a');
+    await executor.drain('a', 0);
     const after = await search({ query });
     expect(names(after)).toEqual(['b0', 'b1']);
     expect(after).toMatchObject({
