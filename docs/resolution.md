@@ -69,6 +69,9 @@ IDs survive a restart. Rotating `TRICKSTER_API_KEY` ends all of them, and so doe
 
 What the service does not do, and the API therefore has to:
 
+- **Never publish `ref`.** Clients recognize a release by `guid` and resolve its `id`
+  ([ADR 017](adr/017-release-identity.md)). Publish both for each alternative too.
+- **Accept cursors in a body.** They can take tens of kilobytes, and up to 1 MiB.
 - **Accept the ID in a body** or allow for 4,096 characters, and never write it, a cursor, a URL with one of them, or
   an artifact to a log.
 - **Bound concurrent requests.** Waiting calls are bounded by `search.queueSize`, but each finished resolution may
