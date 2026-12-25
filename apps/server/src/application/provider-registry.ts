@@ -13,6 +13,8 @@ import type { ConfigValidator, ProviderCandidate, ProviderLoader } from './ports
 
 export interface ProviderSettings {
   readonly enabled: boolean;
+  /** Higher goes first among otherwise equal releases of a search. 0 unless set. */
+  readonly priority?: number;
   readonly config?: unknown;
 }
 

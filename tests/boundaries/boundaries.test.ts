@@ -105,6 +105,20 @@ describe('layer boundaries', () => {
     },
   );
 
+  it('lets only the shared cache import a Redis client', async () => {
+    const code = "import '@redis/client';";
+    const cache = 'apps/server/src/infrastructure/cache/redis-store.ts';
+    await expect(broken(cache, code)).resolves.toEqual([]);
+    for (const file of [
+      'apps/server/src/infrastructure/logger.ts',
+      'apps/server/src/application/cache/response-cache.ts',
+      'apps/server/src/search-composition.ts',
+      PROVIDER,
+    ]) {
+      await expect(broken(file, code)).resolves.toEqual(['local/boundaries']);
+    }
+  });
+
   it('lets only the plugin importer load modules dynamically', async () => {
     const code = 'export const load = (url: string) => import(url);';
     const plugins = 'apps/server/src/infrastructure/plugins';

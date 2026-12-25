@@ -3,7 +3,10 @@ import type { FastifyPluginCallback } from 'fastify';
 import type { DestinationStream } from 'pino';
 import { buildApp } from './api/app.js';
 import { createFailureThrottle } from './api/failure-throttle.js';
+import { createProviderCaches } from './application/cache/provider-caches.js';
+import { PROVIDER_CACHE_SHARE } from './application/cache/settings.js';
 import type { ProviderExecutor } from './application/execution/provider-executor.js';
+import type { Counters } from './application/instrumentation.js';
 import type { SourceStatus } from './application/network/governor.js';
 import type { ProviderLoader, ScraperFactory } from './application/ports.js';
 import {
@@ -11,7 +14,10 @@ import {
   type ContextDependencies,
   type ContextFactory,
 } from './application/provider-context.js';
+import type { ProviderHealthService } from './application/provider-health.js';
 import { createProviderRegistry, type ProviderRegistry } from './application/provider-registry.js';
+import type { SearchService } from './application/search/search-service.js';
+import { createMemoryStore } from './infrastructure/cache/memory-store.js';
 import { ajvConfigValidator } from './infrastructure/config-validator.js';
 import { loadSettings, type Settings } from './infrastructure/config.js';
 import { createInProcessExecutor } from './infrastructure/execution/in-process-executor.js';
@@ -23,6 +29,7 @@ import {
   type NetworkOverrides,
 } from './infrastructure/scraper/network-runtime.js';
 import { systemClock } from './infrastructure/system-clock.js';
+import { createSearchRuntime } from './search-composition.js';
 
 // Leaves room for the browser to close within the process's shutdown limit.
 const DRAIN_GRACE_MS = 5000;
@@ -46,6 +53,10 @@ export interface Application {
   readonly registry: ProviderRegistry;
   /** Runs provider code. Nothing else should: see ADR 013. */
   readonly executor: ProviderExecutor;
+  readonly search: SearchService;
+  readonly health: ProviderHealthService;
+  /** Counts of what search and caches did. Publishing them is up to #9. */
+  readonly counters: Pick<Counters, 'snapshot'>;
   readonly createContext: ContextFactory;
   /** Operational state of every source. Not the same as liveness or readiness. */
   sources(): readonly SourceStatus[];
@@ -77,12 +88,28 @@ export async function createApplication(options: ApplicationOptions): Promise<Ap
           env,
         })
       : undefined;
+  const providerLogger = (providerId: string) => createScopedLogger(root, providerId);
+  const providerStore = createMemoryStore({
+    clock,
+    maxBytes: Math.floor(settings.cache.maxBytes * PROVIDER_CACHE_SHARE),
+    maxEntries: settings.cache.maxEntries,
+  });
   const contexts: ContextDependencies = {
     clock,
-    logger: (providerId) => createScopedLogger(root, providerId),
+    logger: providerLogger,
     scrapers: options.scrapers ?? (network as NonNullable<typeof network>).scrapers,
+    caches: createProviderCaches(providerStore, providerLogger),
   };
   const executor = createInProcessExecutor({ registry, contexts });
+
+  const searching = createSearchRuntime({
+    executor,
+    registry,
+    settings,
+    secrets,
+    clock,
+    logger: createScopedLogger(root),
+  });
   const sources = (): readonly SourceStatus[] =>
     registry.list().map((entry) => {
       const { id: providerId } = entry.manifest;
@@ -112,11 +139,15 @@ export async function createApplication(options: ApplicationOptions): Promise<Ap
     settings,
     registry,
     executor,
+    search: searching.search,
+    health: searching.health,
+    counters: searching.counters,
     createContext: createContextFactory(contexts),
     sources,
     start: () => app.listen(settings.server),
     stop: async () => {
       ready = false;
+      searching.refuse();
       // Both drain at once, so that a long request cannot use up the whole shutdown limit.
       // Providers go first, because the calls they finish may still need the network, which gets
       // what is left of the same grace period.
@@ -126,6 +157,7 @@ export async function createApplication(options: ApplicationOptions): Promise<Ap
         .then(() => network?.close(Math.max(0, DRAIN_GRACE_MS - (performance.now() - started))));
       // Both finish even if one fails, so nothing is still running when this settles.
       const results = await Promise.allSettled([app.close(), drained]);
+      searching.dispose();
       for (const result of results) {
         if (result.status === 'rejected') throw result.reason;
       }

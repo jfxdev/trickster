@@ -3,21 +3,21 @@ import { abortError } from './failure.js';
 
 export type SlotKind = 'http' | 'browser';
 
-export interface SlotRequest {
+export interface SlotRequest<K extends string = SlotKind> {
   readonly providerId: string;
-  readonly kind: SlotKind;
+  readonly kind: K;
   readonly maxPerSource: number;
   readonly signal: AbortSignal;
 }
 
-export interface SchedulerOptions {
-  readonly slots: Readonly<Record<SlotKind, number>>;
+export interface SchedulerOptions<K extends string = SlotKind> {
+  readonly slots: Readonly<Record<K, number>>;
   readonly queueSize: number;
 }
 
-export interface Scheduler {
+export interface Scheduler<K extends string = SlotKind> {
   /** Resolves with a function that frees the slot. */
-  acquire(request: SlotRequest): Promise<() => void>;
+  acquire(request: SlotRequest<K>): Promise<() => void>;
   stats(providerId: string): { readonly active: number; readonly queued: number };
   /** Rejects everything queued and accepts nothing more. */
   close(): void;
@@ -25,8 +25,8 @@ export interface Scheduler {
   idle(): Promise<void>;
 }
 
-interface Waiter {
-  readonly kind: SlotKind;
+interface Waiter<K> {
+  readonly kind: K;
   readonly maxPerSource: number;
   grant(release: () => void): void;
   refuse(error: ProviderError): void;
@@ -38,17 +38,17 @@ const closedError = () => new ProviderError('UNAVAILABLE', 'The service is shutt
  * Bounded concurrency with one bounded queue. Sources take turns, so a busy source cannot keep
  * another one waiting behind its backlog.
  */
-export function createScheduler(options: SchedulerOptions): Scheduler {
-  const free: Record<SlotKind, number> = { ...options.slots };
+export function createScheduler<K extends string>(options: SchedulerOptions<K>): Scheduler<K> {
+  const free: Record<K, number> = { ...options.slots };
   const active = new Map<string, number>();
   // Insertion order is the turn order: a served source moves to the back.
-  const queues = new Map<string, Waiter[]>();
+  const queues = new Map<string, Waiter<K>[]>();
   let queued = 0;
   let held = 0;
   let closed = false;
   let drained: (() => void)[] = [];
 
-  const releaser = (providerId: string, kind: SlotKind): (() => void) => {
+  const releaser = (providerId: string, kind: K): (() => void) => {
     let released = false;
     return () => {
       if (released) return;
@@ -88,7 +88,7 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
     while (grantNext());
   }
 
-  function remove(providerId: string, waiter: Waiter): boolean {
+  function remove(providerId: string, waiter: Waiter<K>): boolean {
     const queue = queues.get(providerId);
     const index = queue?.indexOf(waiter) ?? -1;
     if (queue === undefined || index < 0) return false;
@@ -112,7 +112,7 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
         const onAbort = () => {
           if (remove(providerId, waiter)) reject(abortError(signal));
         };
-        const waiter: Waiter = {
+        const waiter: Waiter<K> = {
           kind,
           maxPerSource,
           grant: (release) => {

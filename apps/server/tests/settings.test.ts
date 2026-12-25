@@ -3,7 +3,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { inspect } from 'node:util';
 import { afterAll, describe, expect, it } from 'vitest';
+import { CACHE_CEILINGS, DEFAULT_CACHE } from '../src/application/cache/settings.js';
 import { DEFAULT_LIMITS, LIMIT_CEILINGS } from '../src/application/network/limits.js';
+import { DEFAULT_SEARCH, SEARCH_CEILINGS } from '../src/application/search/settings.js';
 import { loadSettings } from '../src/infrastructure/config.js';
 import { ajvConfigValidator } from '../src/infrastructure/config-validator.js';
 import { loadSecrets } from '../src/infrastructure/secrets.js';
@@ -47,12 +49,73 @@ describe('secrets', () => {
   });
 });
 
+describe('secrets of the search', () => {
+  const load = (url: string) => loadSecrets({ ...ENV, TRICKSTER_REDIS_URL: url });
+
+  it('derives a key per purpose that follows the secret', () => {
+    const { apiKey } = loadSecrets(ENV);
+    expect(apiKey.deriveKey('a')).toHaveLength(32);
+    expect(apiKey.deriveKey('a')).toEqual(loadSecrets(ENV).apiKey.deriveKey('a'));
+    expect(apiKey.deriveKey('a')).not.toEqual(apiKey.deriveKey('b'));
+    const rotated = loadSecrets({ ...ENV, TRICKSTER_API_KEY: `${API_KEY}x` });
+    expect(apiKey.deriveKey('a')).not.toEqual(rotated.apiKey.deriveKey('a'));
+  });
+
+  it('accepts a Redis URL', () => {
+    expect(loadSecrets(ENV)).not.toHaveProperty('redisUrl');
+    expect(load('')).not.toHaveProperty('redisUrl');
+    for (const url of ['redis://cache:6379', 'rediss://user:pw@cache.example:6380/2']) {
+      expect(load(url).redisUrl).toBe(url);
+    }
+  });
+
+  it.each([
+    'cache:6379',
+    'http://cache',
+    'redis://',
+    'redis://cache/db',
+    'redis://cache?x=hunter2',
+  ])('rejects %s as a Redis URL without repeating it', (url) => {
+    expect(() => load(url)).toThrow('TRICKSTER_REDIS_URL must be');
+    expect(() => load(url)).not.toThrow('hunter2');
+  });
+});
+
+describe('limits of search and cache', () => {
+  const load = (section: string) => loadSettings(file('limits.yaml', `version: 1\n${section}`));
+
+  it('can be changed one at a time', () => {
+    expect(load('search: { concurrency: 2 }').search).toEqual({
+      ...DEFAULT_SEARCH,
+      concurrency: 2,
+    });
+    expect(load('cache: { searchTtlSeconds: 0 }').cache).toEqual({
+      ...DEFAULT_CACHE,
+      searchTtlSeconds: 0,
+    });
+  });
+
+  it('stay within their ceilings', () => {
+    for (const [name, ceiling] of Object.entries<number>({ ...SEARCH_CEILINGS })) {
+      expect(() => load(`search: { ${name}: ${String(ceiling + 1)} }`)).toThrow(`search.${name}`);
+    }
+    for (const [name, ceiling] of Object.entries<number>({ ...CACHE_CEILINGS })) {
+      expect(() => load(`cache: { ${name}: ${String(ceiling + 1)} }`)).toThrow(`cache.${name}`);
+    }
+    expect(() => load('search: { maxDepth: 0 }')).toThrow('search.maxDepth');
+    expect(() => load('cache: { maxBytes: 0 }')).toThrow('cache.maxBytes');
+    expect(() => load('providers: { a: { priority: 101 } }')).toThrow('priority');
+  });
+});
+
 describe('settings', () => {
   it('has safe defaults', () => {
     expect(loadSettings({})).toEqual({
       server: { host: '127.0.0.1', port: 8080 },
       logging: { level: 'info' },
       scraper: DEFAULT_LIMITS,
+      search: DEFAULT_SEARCH,
+      cache: DEFAULT_CACHE,
       plugins: { directory: undefined, allow: [] },
       providers: {},
     });
@@ -68,17 +131,19 @@ describe('settings', () => {
         'logging: { level: debug }',
         'providers:',
         '  mock: { enabled: true, config: { maxResults: 2 } }',
-        '  other: {}',
+        '  other: { priority: -5 }',
       ].join('\n'),
     );
     expect(loadSettings(env)).toEqual({
       server: { host: '0.0.0.0', port: 9000 },
       logging: { level: 'debug' },
       scraper: DEFAULT_LIMITS,
+      search: DEFAULT_SEARCH,
+      cache: DEFAULT_CACHE,
       plugins: { directory: undefined, allow: [] },
       providers: {
-        mock: { enabled: true, config: { maxResults: 2 } },
-        other: { enabled: false },
+        mock: { enabled: true, priority: 0, config: { maxResults: 2 } },
+        other: { enabled: false, priority: -5 },
       },
     });
     const overridden = loadSettings({
