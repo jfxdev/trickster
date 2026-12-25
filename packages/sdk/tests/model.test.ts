@@ -158,6 +158,44 @@ describe('artifact metadata', () => {
     expect(readAttributes('movie', { artworkUrl: 'http://art.example/' })).toEqual({});
   });
 
+  const generous = {
+    maxDepth: 10,
+    maxKeys: 1000,
+    maxArrayLength: 1000,
+    maxStringLength: 1000,
+    maxBytes: 10_000,
+  };
+
+  it.each([
+    [null],
+    [[]],
+    [{}],
+    [[1, -0, 1e21, 0.5, true, null]],
+    [{ a: 'quote " and \\ and \n', ключ: ['日本', '😀', '\uD800'], c: { d: {}, e: [[], [{}]] } }],
+  ])('counts exactly the bytes of %j', (value) => {
+    const size = new TextEncoder().encode(JSON.stringify(value)).byteLength;
+    expect(readBoundedJson(value, { ...generous, maxBytes: size }).ok).toBe(true);
+    expect(readBoundedJson(value, { ...generous, maxBytes: size - 1 })).toEqual({
+      ok: false,
+      issue: 'value is too large',
+    });
+  });
+
+  it('stops reading as soon as the byte budget is spent', () => {
+    let visited = 0;
+    const counted = {
+      get a() {
+        visited += 1;
+        return 'x'.repeat(100);
+      },
+    };
+    // Small in memory, but 200^4 objects when written out.
+    let shared: unknown = counted;
+    for (let level = 0; level < 4; level += 1) shared = Array.from({ length: 200 }, () => shared);
+    expect(readBoundedJson(shared, generous)).toEqual({ ok: false, issue: 'value is too large' });
+    expect(visited).toBeLessThan(100);
+  });
+
   it('reports limits from the bounded reader', () => {
     const limits = {
       maxDepth: 2,
