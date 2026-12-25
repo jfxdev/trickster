@@ -9,8 +9,8 @@ export const MAX_PAGE_SIZE = 50;
 export const manifest: ProviderManifest = providerManifestSchema.parse({
   manifestVersion: 1,
   id: 'mock',
-  version: '0.1.0',
-  sdk: '^0.1.0',
+  version: '0.2.0',
+  sdk: '^0.2.0',
   categories: ['movie', 'series', 'game'],
   capabilities: {
     transports: ['http'],

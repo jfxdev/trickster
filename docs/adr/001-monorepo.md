@@ -20,7 +20,8 @@ One pnpm workspace, one Docker image:
 
 Inside the server, `api -> application -> domain/SDK`, and `infrastructure` implements
 application ports. Only `composition-root.ts` wires them together. Lint and `pnpm check:deps`
-enforce both graphs.
+enforce both graphs. Only `infrastructure/scraper` may import `playwright-core` and
+`@ghostery/adblocker`.
 
 All real source integrations live outside this repository. `providers/mock` is synthetic.
 

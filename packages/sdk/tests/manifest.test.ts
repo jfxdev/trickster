@@ -19,13 +19,14 @@ describe('SDK version', () => {
   });
 
   it.each([
-    ['^0.1.0', true],
-    ['~0.1', true],
-    ['^0.2.0', false],
+    ['^0.2.0', true],
+    ['~0.2', true],
+    ['^0.1.0', false],
+    ['^0.3.0', false],
     ['^1.0.0', false],
     ['*', false],
     ['', false],
-    ['>=0.1.0', false],
+    ['>=0.2.0', false],
     ['latest', false],
   ])('range %j is compatible: %s', (range, expected) => {
     expect(isSdkCompatible(range)).toBe(expected);

@@ -132,3 +132,49 @@ describe('configuration', () => {
     );
   });
 });
+
+describe('fixture scraper methods and statuses', () => {
+  const posting = {
+    ...manifest,
+    capabilities: { ...manifest.capabilities, httpMethods: ['GET', 'POST'] as const },
+  };
+
+  it('matches routes on the method and the body', async () => {
+    const body = { type: 'form', fields: { q: 'reel' } } as const;
+    const scraper = createFixtureScraper({
+      manifest: posting,
+      routes: [
+        { path: '/a', method: 'POST', requestBody: body, body: 'form' },
+        { path: '/a', method: 'POST', body: 'other' },
+        { path: '/a', body: 'get' },
+      ],
+    });
+    const read = async (extra: object) =>
+      new TextDecoder().decode((await scraper.fetch({ ...request, ...extra })).body);
+
+    await expect(read({ method: 'POST', body })).resolves.toBe('form');
+    await expect(read({ method: 'POST' })).resolves.toBe('other');
+    await expect(read({})).resolves.toBe('get');
+    expect(scraper.requests[0]).toMatchObject({ method: 'POST', body, transport: 'http' });
+  });
+
+  it('refuses a method the manifest does not declare', async () => {
+    const scraper = createFixtureScraper({ manifest });
+    await expect(scraper.fetch({ ...request, method: 'POST' })).rejects.toMatchObject({
+      code: 'UNSUPPORTED_CAPABILITY',
+    });
+    expect(scraper.requests).toHaveLength(0);
+  });
+
+  it.each([
+    [401, 'ACCESS_DENIED'],
+    [403, 'ACCESS_DENIED'],
+    [429, 'RATE_LIMITED'],
+    [451, 'ACCESS_DENIED'],
+    [500, 'UNAVAILABLE'],
+    [503, 'UNAVAILABLE'],
+  ])('rejects a %i as the runtime does', async (status, code) => {
+    const scraper = createFixtureScraper({ manifest, routes: [{ path: '/a', status }] });
+    await expect(scraper.fetch(request)).rejects.toMatchObject({ code });
+  });
+});

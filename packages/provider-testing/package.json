@@ -1,6 +1,6 @@
 {
   "name": "@trickster/provider-testing",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Fakes and conformance checks for Trickster providers",
   "private": true,
   "license": "MIT",
