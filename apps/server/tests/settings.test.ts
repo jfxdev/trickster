@@ -74,6 +74,7 @@ describe('secrets of the search', () => {
     'http://cache',
     'redis://',
     'redis://cache/db',
+    'redis://user:50%@cache',
     'redis://cache?x=hunter2',
   ])('rejects %s as a Redis URL without repeating it', (url) => {
     expect(() => load(url)).toThrow('TRICKSTER_REDIS_URL must be');

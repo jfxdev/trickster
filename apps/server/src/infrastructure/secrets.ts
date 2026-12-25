@@ -46,7 +46,12 @@ export interface Secrets {
 
 function isRedisUrl(value: string): boolean {
   if (value.length > 2048 || !URL.canParse(value)) return false;
-  const { protocol, hostname, pathname, search, hash } = new URL(value);
+  const { protocol, hostname, pathname, search, hash, username, password } = new URL(value);
+  try {
+    decodeURIComponent(username + password);
+  } catch {
+    return false;
+  }
   return (
     (protocol === 'redis:' || protocol === 'rediss:') &&
     hostname !== '' &&
