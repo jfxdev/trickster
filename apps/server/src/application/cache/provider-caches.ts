@@ -1,6 +1,6 @@
 import { readBoundedJson, type JsonLimits, type Logger, type ScopedCache } from '@trickster/sdk';
 import type { CacheFactory, ProviderLoggerFactory } from '../ports.js';
-import type { LocalCacheStore } from './cache-store.js';
+import type { CacheStore } from './cache-store.js';
 import { looksSensitive } from './sensitive.js';
 
 const MAX_TTL_SECONDS = 86_400;
@@ -15,10 +15,10 @@ const VALUE_LIMITS: JsonLimits = Object.freeze({
 
 /**
  * The `context.cache` of each provider version. It lives in this process only. What it refuses to
- * keep is a cache miss later on, never an error for the provider.
+ * keep is a cache miss later on, never an error for the provider. `store` must be one in memory.
  */
 export function createProviderCaches(
-  store: LocalCacheStore,
+  store: CacheStore,
   loggers: ProviderLoggerFactory,
 ): CacheFactory {
   const create = (id: string, version: string, logger: Logger): ScopedCache => {

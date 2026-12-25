@@ -5,6 +5,7 @@ import { inspect } from 'node:util';
 import { afterAll, describe, expect, it } from 'vitest';
 import { CACHE_CEILINGS, DEFAULT_CACHE } from '../src/application/cache/settings.js';
 import { DEFAULT_LIMITS, LIMIT_CEILINGS } from '../src/application/network/limits.js';
+import { DEFAULT_RESOLUTION } from '../src/application/resolution/settings.js';
 import { DEFAULT_SEARCH, SEARCH_CEILINGS } from '../src/application/search/settings.js';
 import { loadSettings } from '../src/infrastructure/config.js';
 import { ajvConfigValidator } from '../src/infrastructure/config-validator.js';

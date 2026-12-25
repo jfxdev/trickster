@@ -10,13 +10,13 @@ import {
 import type { Loaded } from './cache/response-cache.js';
 import { failure } from './execution/failure.js';
 import type {
-  ExecutionErrorCode,
   ExecutionOptions,
   ExecutionOutcome,
   ProviderExecutor,
   ProviderIdentity,
   ProviderStatus,
 } from './execution/provider-executor.js';
+import { REFUSALS } from './execution/refusals.js';
 import type { CacheOutcome, Instrumentation, ProviderOperation } from './instrumentation.js';
 import { createScheduler } from './network/scheduler.js';
 
@@ -26,12 +26,6 @@ import { createScheduler } from './network/scheduler.js';
  * `providerConcurrency`, or a healthy provider would be refused.
  */
 export const MAX_UNRETURNED = 4;
-
-/** With these a source refuses its content, as opposed to being out of reach. */
-export const REFUSALS: ReadonlySet<ExecutionErrorCode> = new Set([
-  'ACCESS_DENIED',
-  'CHALLENGE_REQUIRED',
-]);
 
 export interface ProviderCallsOptions {
   readonly executor: ProviderExecutor;

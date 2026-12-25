@@ -14,6 +14,7 @@ import { cacheOutcome, type ProviderCalls } from './provider-calls.js';
 
 export interface ProviderHealthOptions {
   readonly calls: ProviderCalls;
+  /** One in memory. A probe is about now, and its message is free text of the provider. */
   readonly store: CacheStore;
   readonly clock: Clock;
   readonly random: () => number;
@@ -34,12 +35,12 @@ export function createProviderHealth(options: ProviderHealthOptions): ProviderHe
   const { calls, store, clock, random, settings, instrumentation, scopeOf } = options;
   const cache = createResponseCache<ProviderHealth>({
     store,
-    maxAgeMs: settings.healthTtlSeconds * 1000,
     clock,
     random,
-    // The message is free text of the provider.
     encode: (health) =>
-      looksSensitive(health.message ?? null) ? undefined : JSON.stringify(health),
+      looksSensitive(health.message ?? null)
+        ? undefined
+        : { text: JSON.stringify(health), shareable: false },
     decode: (stored) => providerHealthSchema.safeParse(stored).data,
   });
   const lifetimeOf = ({ cachePolicy }: ProviderManifest) => ({

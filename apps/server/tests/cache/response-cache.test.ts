@@ -8,26 +8,19 @@ import {
 import { failure } from '../../src/application/execution/failure.js';
 import type { ExecutionErrorCode } from '../../src/application/execution/provider-executor.js';
 import { createMemoryStore } from '../../src/infrastructure/cache/memory-store.js';
-import { createTieredStore } from '../../src/infrastructure/cache/tiered-store.js';
 
 const failed = (code: ExecutionErrorCode): Fetched<string> => ({ ok: false, error: failure(code) });
 const found = (value: string): Fetched<string> => ({ ok: true, value });
 
 function setup({ random = () => 0 }: { random?: () => number } = {}) {
   const clock = createFakeClock();
-  const memory = () => createMemoryStore({ clock, maxBytes: 1_000_000, maxEntries: 10 });
-  const [local, shared] = [memory(), memory()];
-  let reachable = true;
-  const store = createTieredStore(local, {
-    get: (key) => (reachable ? shared.get(key) : Promise.resolve(undefined)),
-    set: (...entry) => (reachable ? shared.set(...entry) : Promise.resolve()),
-  });
+  const local = createMemoryStore({ clock, maxBytes: 1_000_000, maxEntries: 10 });
   const cache = createResponseCache<string>({
-    store,
-    maxAgeMs: 1500,
+    store: local,
     clock,
     random,
-    encode: (value) => (value === 'secret' ? undefined : JSON.stringify(value)),
+    encode: (value) =>
+      value === 'secret' ? undefined : { text: JSON.stringify(value), shareable: true },
     decode: (stored) => (typeof stored === 'string' ? stored : undefined),
   });
   const load = (fetch: LoadRequest<string>['fetch'], options: Partial<LoadRequest<string>> = {}) =>
@@ -38,10 +31,7 @@ function setup({ random = () => 0 }: { random?: () => number } = {}) {
       fetch,
       ...options,
     });
-  const reach = (value: boolean) => {
-    reachable = value;
-  };
-  return { clock, local, shared, reach, load };
+  return { clock, local, load };
 }
 
 /** A fetch that ends when the test says so. */
@@ -140,28 +130,6 @@ describe('response cache', () => {
     },
   );
 
-  it('does not bring back a withdrawn value that a shared store kept during an outage', async () => {
-    const { load, clock, shared, reach } = setup();
-    // As after a restart: only the shared store has it.
-    const now = clock.now();
-    const entry = { storedAt: now, freshUntil: now + 1000, value: 'old' };
-    await shared.set('k', JSON.stringify(entry), 1500);
-    reach(false);
-    await load(() => Promise.resolve(failed('ACCESS_DENIED')));
-    reach(true);
-    for (const wait of [0, 1000, 499]) {
-      clock.advance(wait);
-      await expect(load(() => Promise.resolve(failed('UNAVAILABLE')))).resolves.toMatchObject({
-        ok: false,
-        error: { code: 'UNAVAILABLE' },
-      });
-    }
-    await expect(load(() => Promise.resolve(found('new')))).resolves.toMatchObject({
-      value: 'new',
-    });
-    await expect(load(() => Promise.resolve(found('x')))).resolves.toMatchObject({ value: 'new' });
-  });
-
   it('does not fall back to a value that became too old during the request', async () => {
     const { load, clock } = setup();
     await load(() => Promise.resolve(found('old')));
@@ -194,10 +162,21 @@ describe('response cache', () => {
     await load(() => Promise.resolve(failed('UNAVAILABLE')));
     await load(() => Promise.resolve(found('secret')));
     await load(() => Promise.resolve(found('x')), { lifetime: () => ({ freshMs: 0, staleMs: 9 }) });
-    expect(local.stats().entries).toBe(0);
-    // Only a mark that there is no value any more, not the error.
     await load(() => Promise.resolve(failed('ACCESS_DENIED')));
-    await expect(local.get('k')).resolves.toBe('{}');
+    expect(local.stats().entries).toBe(0);
+  });
+
+  it.each([
+    ['cannot be kept', found('secret'), { freshMs: 1000, staleMs: 500 }],
+    ['has no lifetime', found('new'), { freshMs: 0, staleMs: 0 }],
+  ])('drops an older value for a newer one that %s', async (_name, newer, lifetime) => {
+    const { load, clock, local } = setup();
+    await load(() => Promise.resolve(found('old')));
+    clock.advance(1000);
+    await load(() => Promise.resolve(newer), {
+      lifetime: (value) => (value === 'old' ? { freshMs: 1000, staleMs: 500 } : lifetime),
+    });
+    expect(local.stats().entries).toBe(0);
   });
 
   it.each([

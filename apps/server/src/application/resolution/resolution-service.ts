@@ -84,6 +84,7 @@ type Inspected =
 const NOWHERE: CacheStore = {
   get: () => Promise.resolve(undefined),
   set: () => Promise.resolve(),
+  delete: () => Promise.resolve(),
 };
 
 export function createResolutionService(
@@ -93,7 +94,6 @@ export function createResolutionService(
   // Only for sharing one call among everybody who waits for the same thing.
   const flights = createResponseCache<Inspected>({
     store: NOWHERE,
-    maxAgeMs: 0,
     clock,
     random: () => 0,
     encode: () => undefined,

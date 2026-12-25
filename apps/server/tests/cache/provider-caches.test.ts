@@ -70,12 +70,65 @@ describe('looksSensitive', () => {
     'Bearer abcdefghijklmnop1234',
     'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.c2ln',
     'id-eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.c2ln',
+    // Signed URLs of other services
+    'https://cdn.example/a?AWSAccessKeyId=AKIA&x=1',
+    'https://cdn.example/a?GoogleAccessId=me',
+    'https://blob.example/a?sv=2024&sig=abc',
+    'https://cdn.example/a?X-Oss-Signature=abc',
+    'https://cdn.example/a?hdnts=st=1~exp=2~hmac=abc',
+    'https://cdn.example/a?st=abc&e=1700000000',
+    'https://cdn.example/a?md5=abc',
+    'https://cdn.example/a?__token__=abc',
+    'https://cdn.example/a?rss_token=abc',
+    // Escaped, once and twice
+    'https://go.example/?u=https%3A%2F%2Fcdn.example%2Fa%3Ftoken%3Dabc',
+    'https://go.example/?u=https%253A%252F%252Fcdn.example%252Fa%253Ftoken%253Dabc',
+    'https%3a%2f%2fuser%3apw%40host.example',
+    String.raw`{"url":"https:\/\/user:pw@host.example"}`,
+    // Without a scheme, or not in a URL at all
+    '//user:pw@host.example/a',
+    'https://tracker.example/0123456789abcdef0123456789abcdef/announce',
+    'https://tracker.example/announce/0123456789abcdef0123456789abcdef',
+    '{"token":"abc"}',
+    String.raw`{\"session_token\": \"abc\"}`,
+    'Cookie: sid=1',
+    'Set-Cookie: a=b',
+    'Authorization: Digest username',
+    'x-api-key: abc',
+    'password: hunter2',
+    `ghp_${'a'.repeat(36)}`,
+    'AKIAABCDEFGHIJKLMNOP',
+    '-----BEGIN RSA PRIVATE KEY-----',
   ])('recognizes %s', (text) => {
     expect(looksSensitive(text)).toBe(true);
     expect(looksSensitive({ a: [null, { b: text }] })).toBe(true);
   });
 
   it.each([
+    { token: 'abc' },
+    { session: { 'Access-Token': 'abc' } },
+    { list: [{ rssToken: 'abc' }] },
+    { 'a.apiKey': 12_345 },
+    { cookie: ['a'] },
+    { passkey: 'abc' },
+    { 'https://host.example/?token=abc': true },
+  ])('recognizes the key in %j', (value) => {
+    expect(looksSensitive(value)).toBe(true);
+  });
+
+  it.each([
+    { token: null },
+    { tokens: 3, keyboard: 'x', signatureTune: 'x', author: 'x', passage: 'x' },
+    { quality: '1080p', languages: ['pt-BR'], year: 2021 },
+  ])('accepts the keys in %j', (value) => {
+    expect(looksSensitive(value)).toBe(false);
+  });
+
+  it.each([
+    'The Secret: Dare to Dream',
+    '100% Wolf %zz %4',
+    'https://art.example/t/p/w500/poster%20one.jpg',
+    'https://tracker.example/announce',
     'https://art.example/poster.jpg?size=large',
     'mock:v1:paper-lighthouse',
     'The Token of Basic Expiry: a key secret',
@@ -86,7 +139,25 @@ describe('looksSensitive', () => {
   });
 
   it('stays fast on hostile text', () => {
-    const parts = ['a.', 'a://', 'eyJ', 'eyJ-', '-', 'eyJa.', '&key', 'basic ', 'basic\t\t'];
+    const parts = [
+      'a.',
+      'a://',
+      'eyJ',
+      'eyJ-',
+      '-',
+      'eyJa.',
+      '&key',
+      'basic ',
+      'basic\t\t',
+      '//',
+      '//a',
+      '?a',
+      '%25',
+      '\\/',
+      '"token" ',
+      'cookie ',
+      '/0a',
+    ];
     const texts = parts.map((part) => part.repeat(Math.floor(65_536 / part.length)));
     const startedAt = performance.now();
     expect(looksSensitive(texts)).toBe(false);

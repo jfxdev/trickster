@@ -36,7 +36,7 @@ interface ProviderContext<C> {
 - **No arbitrary URLs.** The scraper takes `{ host, path, query }`, with `host` taken from the
   manifest. The host runtime enforces that at the network boundary (issue #3).
 - **Opaque references.** `ReleaseRef` and `Cursor` are bounded strings that only the issuing
-  provider interprets. The application issues public IDs and binds them to a provider (#5).
+  provider interprets. The application issues public IDs and binds them to a provider (ADR 014).
 - **Unsupported capabilities are declared.** A search in an undeclared category fails with
   `UNSUPPORTED_CAPABILITY`. Optional search fields a provider does not declare are ignored by it
   and filtered by the application. A cursor the provider did not issue fails with

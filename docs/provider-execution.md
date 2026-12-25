@@ -43,21 +43,12 @@ outcome.provider; // { id, version }
 follows cursors, caches and merges. Do not repeat any of that around the executor; use `Application.search` and
 `Application.health`.
 
-## For resolution (#5)
+## Resolution
 
-```ts
-const outcome = await calls.resolve({ id, version }, ref, signal);
-```
+[Resolving releases](resolution.md) is built on this port too. It opens public IDs, shares equal calls, and checks
+magnet links and torrent metadata, of which the executor only checks the SDK schema. Use `Application.resolution`.
 
-Store the provider's ID **and** version in the public reference and pass both. A reference of a removed or replaced plugin then yields `UNKNOWN_PROVIDER` or `VERSION_MISMATCH`, and
-never reaches other code. The executor checks the SDK schema only: comparing the artifact with the
-release, its expiry, and parsing magnets and torrents remain part of #5.
-
-- Take `calls` as a dependency, like `createSearchService` does, and wire it in the composition root. That is
-  the instance searches use, which is what makes the limits hold across both.
-- Coalesce identical resolutions before calling, not after. Two calls take two slots.
-- `ACCESS_DENIED` and `CHALLENGE_REQUIRED` of a resolution also end the use of stale search results of
-  that provider. `calls` remembers them; there is nothing to do.
+`ACCESS_DENIED` and `CHALLENGE_REQUIRED` of a resolution also end the use of stale search results of that provider.
 
 ## For diagnostics (#17)
 
