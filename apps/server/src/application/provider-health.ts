@@ -7,6 +7,7 @@ import {
 import { AppError } from '../domain/errors.js';
 import type { CacheStore } from './cache/cache-store.js';
 import { createResponseCache, type Loaded } from './cache/response-cache.js';
+import { looksSensitive } from './cache/sensitive.js';
 import type { CacheSettings } from './cache/settings.js';
 import type { ProviderExecutor } from './execution/provider-executor.js';
 import type { Instrumentation } from './instrumentation.js';
@@ -25,8 +26,8 @@ export interface ProviderHealthOptions {
 
 export interface ProviderHealthService {
   /**
-   * The provider's own probe of its source, asked at most once per cache lifetime. A failed probe is
-   * returned as it is and never cached. Rejects with `UNKNOWN_PROVIDER` only.
+   * The provider's own probe of its source, or a recent successful one from the cache. A failed probe
+   * is returned as it is and never cached. Rejects with `UNKNOWN_PROVIDER` only.
    */
   check(providerId: string, signal: AbortSignal): Promise<Loaded<ProviderHealth>>;
 }
@@ -37,7 +38,9 @@ export function createProviderHealth(options: ProviderHealthOptions): ProviderHe
     store,
     clock,
     random,
-    encode: (health) => JSON.stringify(health),
+    // The message is free text of the provider.
+    encode: (health) =>
+      looksSensitive(health.message ?? null) ? undefined : JSON.stringify(health),
     decode: (stored) => providerHealthSchema.safeParse(stored).data,
   });
   const lifetimeOf = ({ cachePolicy }: ProviderManifest) => ({

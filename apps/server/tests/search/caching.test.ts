@@ -181,6 +181,19 @@ describe('provider health', () => {
     expect(counts()).toMatchObject({ 'cache/health/a/hit': 1, 'provider-call/health/a/ok': 2 });
   });
 
+  it('does not keep a message that seems to contain a credential', async () => {
+    const message = 'Checked https://source.example/feed?passkey=0123456789abcdef';
+    const { health, executor } = createHarness({
+      providers: [
+        { manifest: { id: 'a' }, health: () => ({ status: 'healthy', checkedAt: 0, message }) },
+      ],
+    });
+    for (let index = 0; index < 2; index += 1) {
+      await expect(health.check('a', signal)).resolves.toMatchObject({ value: { message } });
+    }
+    expect(executor.calls).toHaveLength(2);
+  });
+
   it('returns failures without keeping them', async () => {
     const { health, executor } = createHarness({
       providers: [

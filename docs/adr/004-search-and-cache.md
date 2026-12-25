@@ -57,7 +57,7 @@ cursor, at 4 MiB.
 | Stampedes       | Identical requests share one call. It is cancelled only when nobody waits for it any more                          |
 | Stale-if-error  | For 10 min after expiry, if the source is `RATE_LIMITED`, `UNAVAILABLE` or timed out. Labelled `stale`             |
 | Withdrawn       | After `ACCESS_DENIED` or `CHALLENGE_REQUIRED` the older answer is deleted. Behind a broken provider it is not used |
-| Never stored    | Errors, and pages that seem to contain a credential or a signed URL                                                |
+| Never stored    | Errors, and pages or health messages that seem to contain a credential or a signed URL                             |
 | Local store     | LRU, at most 128 MiB (estimated) and 10,000 entries                                                                |
 | `context.cache` | One eighth of that budget, separate for each provider and version, never in Redis                                  |
 | Invalidation    | A new provider version or configuration changes the key. Shorter lifetimes also apply to what is already stored    |
