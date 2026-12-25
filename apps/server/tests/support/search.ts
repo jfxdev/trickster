@@ -1,10 +1,13 @@
 import { createFakeLogger } from '@trickster/provider-testing';
 import type { ProviderManifestInput } from '@trickster/sdk';
 import {
+  createWeightedRanker,
   DEFAULT_CACHE,
+  DEFAULT_RANKING,
   DEFAULT_SEARCH,
   type CacheSettings,
   type CacheStore,
+  type RankingWeights,
   type SearchRequest,
   type SearchResponse,
   type SearchSettings,
@@ -35,6 +38,7 @@ export interface HarnessOptions {
   readonly priorities?: Readonly<Record<string, number>>;
   readonly scopes?: Readonly<Record<string, string>>;
   readonly key?: number;
+  readonly weights?: Partial<RankingWeights>;
 }
 
 export const MOVIE = { category: 'movie', title: 'paper' } as const;
@@ -67,6 +71,7 @@ export function createHarness(options: HarnessOptions) {
   const service = createSearchService({
     ...shared,
     loader: createPageLoader({ ...shared, settings: cache }),
+    ranker: createWeightedRanker({ ...DEFAULT_RANKING.weights, ...options.weights }),
     logger,
     settings,
     priorityOf: (id) => options.priorities?.[id] ?? 0,

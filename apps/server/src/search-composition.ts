@@ -5,6 +5,7 @@ import { createCounters, type Counters } from './application/instrumentation.js'
 import { createProviderCalls } from './application/provider-calls.js';
 import { createProviderHealth, type ProviderHealthService } from './application/provider-health.js';
 import type { ProviderRegistry } from './application/provider-registry.js';
+import { createWeightedRanker } from './application/ranking/weighted-ranker.js';
 import { createPageLoader } from './application/search/pages.js';
 import { createSearchService, type SearchService } from './application/search/search-service.js';
 import { createMemoryStore } from './infrastructure/cache/memory-store.js';
@@ -79,6 +80,7 @@ export function createSearchRuntime(options: SearchRuntimeOptions): SearchRuntim
   const search = createSearchService({
     ...shared,
     loader: createPageLoader({ ...shared, settings: settings.cache }),
+    ranker: createWeightedRanker(settings.ranking.weights),
     logger,
     settings: settings.search,
     priorityOf: (providerId) => settings.providers[providerId]?.priority ?? 0,

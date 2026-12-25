@@ -77,7 +77,7 @@ plugins:
 providers:
   example-id:
     enabled: true # providers are disabled unless enabled
-    priority: 0 # breaks ties when results are merged
+    priority: 0 # -100 to 100, slightly favors its results
     config: {} # validated against the provider's schema
 ```
 
@@ -86,8 +86,9 @@ See [External providers](docs/external-providers.md#install-a-plugin) for instal
 ## Search
 
 A search asks all enabled providers for the category at once and merges what they return. A provider that
-fails or is slow does not fail the search. Results are cached in memory. See
-[Searching](docs/search.md) for limits, cache lifetimes and Redis, and run a single replica.
+fails or is slow does not fail the search. Each page is ordered by relevance, with weights you can change.
+Results are cached in memory. See [Searching](docs/search.md) for ranking, limits, cache lifetimes and Redis,
+and run a single replica.
 
 ## Scraper
 
@@ -157,6 +158,7 @@ manifest and publish a new version; remove it after the announced date.
 | `pnpm test:pack`               | External plugin against the packed SDK (run `pnpm build` first)                                |
 | `pnpm check:*`                 | Also `licenses`, `packages`, `browser` and `release`, see [supply chain](docs/supply-chain.md) |
 | `pnpm bench:search`            | Measure the search fan-out (run `pnpm build` first)                                            |
+| `pnpm bench:ranking`           | Measure the ranking (run `pnpm build` first)                                                   |
 | `pnpm container:smoke <image>` | Run and inspect a built container image                                                        |
 
 Tests run offline, but need the Chromium build above, `openssl` and a non-root user. `test:pack` installs packages, so it needs the registry or a warm pnpm store.

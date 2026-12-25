@@ -5,6 +5,7 @@ import { inspect } from 'node:util';
 import { afterAll, describe, expect, it } from 'vitest';
 import { CACHE_CEILINGS, DEFAULT_CACHE } from '../src/application/cache/settings.js';
 import { DEFAULT_LIMITS, LIMIT_CEILINGS } from '../src/application/network/limits.js';
+import { DEFAULT_RANKING, WEIGHT_BOUNDS } from '../src/application/ranking/settings.js';
 import { DEFAULT_SEARCH, SEARCH_CEILINGS } from '../src/application/search/settings.js';
 import { loadSettings } from '../src/infrastructure/config.js';
 import { ajvConfigValidator } from '../src/infrastructure/config-validator.js';
@@ -110,6 +111,32 @@ describe('limits of search and cache', () => {
   });
 });
 
+describe('ranking weights', () => {
+  const load = (weights: string) =>
+    loadSettings(file('ranking.yaml', `version: 1\nranking: { weights: ${weights} }`));
+
+  it('can be changed one at a time', () => {
+    expect(load('{ availability: 0, title: 80 }').ranking.weights).toEqual({
+      ...DEFAULT_RANKING.weights,
+      availability: 0,
+      title: 80,
+    });
+  });
+
+  it('stay within their bounds', () => {
+    for (const [name, { min, max }] of Object.entries(WEIGHT_BOUNDS)) {
+      for (const value of [min - 1, max + 1, max - 0.5, '.nan', '.inf', 'high']) {
+        expect(() => load(`{ ${name}: ${String(value)} }`)).toThrow(`ranking.weights.${name}`);
+      }
+      const extremes = load(`{ ${name}: ${String(min)} }`).ranking.weights;
+      expect(extremes).toHaveProperty(name, min);
+    }
+    expect(() => load('{ infoHash: 1 }')).toThrow('ranking.weights');
+    const { title, availability, priority, completeness } = WEIGHT_BOUNDS;
+    expect(title.min).toBeGreaterThan(availability.max + priority.max + completeness.max);
+  });
+});
+
 describe('settings', () => {
   it('has safe defaults', () => {
     expect(loadSettings({})).toEqual({
@@ -117,6 +144,7 @@ describe('settings', () => {
       logging: { level: 'info' },
       scraper: DEFAULT_LIMITS,
       search: DEFAULT_SEARCH,
+      ranking: DEFAULT_RANKING,
       cache: DEFAULT_CACHE,
       plugins: { directory: undefined, allow: [] },
       providers: {},
@@ -141,6 +169,7 @@ describe('settings', () => {
       logging: { level: 'debug' },
       scraper: DEFAULT_LIMITS,
       search: DEFAULT_SEARCH,
+      ranking: DEFAULT_RANKING,
       cache: DEFAULT_CACHE,
       plugins: { directory: undefined, allow: [] },
       providers: {

@@ -33,7 +33,7 @@ or circuit breaker: those belong to the network governor (ADR 003).
 
 - **Order.** The next release comes from the provider that has given least so far. Ties go to the higher
   `priority`, then to the lower ID. So every provider's best release comes before anyone's second, and a
-  priority cannot starve another source. Speed plays no part. #15 may rank what is returned.
+  priority cannot starve another source. Speed plays no part. ADR 014 then orders the releases within a page.
 - **Identity.** Two releases are the same only if both sources state the same info hash, with provenance
   `source`. An inferred hash, a name or a size never merges anything.
 - **No mixing.** The first description stays as it is, and the others become its `alternatives`. Every value

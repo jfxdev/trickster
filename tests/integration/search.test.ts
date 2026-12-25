@@ -70,7 +70,9 @@ describe('a search through the whole service', () => {
   it('merges registered providers into canonical releases, page by page', async () => {
     const { application, search } = await start();
     const first = await search();
-    expect(names(first)).toEqual(['Sample Reel', 'The Paper Lighthouse']);
+    // `sample` has the higher priority and comes first in the merge, but its title does not match.
+    expect(names(first)).toEqual(['The Paper Lighthouse', 'Sample Reel']);
+    expect(first.items[0]?.relevance.signals.title).toBeGreaterThan(0.6);
     for (const { release } of first.items) {
       expect(releaseSchema.parse(release)).toEqual(release);
       expect(release.id).toMatch(/^[\w-]{43}$/);
@@ -81,6 +83,7 @@ describe('a search through the whole service', () => {
     expect(application.counters.snapshot().counts).toMatchObject({
       'search/first/complete': 1,
       'cache/search/mock/hit': 1,
+      'ranking/movie': 2,
     });
   });
 
@@ -106,6 +109,10 @@ describe('a search through the whole service', () => {
       env: { TRICKSTER_API_KEY: `${ENV['TRICKSTER_API_KEY'] ?? ''}9` },
     });
     await expect(rotated.search(nextCursor)).rejects.toMatchObject({ code: 'INVALID_CURSOR' });
+    const reweighted = await start({
+      yaml: `${PROVIDERS}\nranking: { weights: { priority: 0 } }`,
+    });
+    await expect(reweighted.search(nextCursor)).rejects.toMatchObject({ code: 'CURSOR_MISMATCH' });
     const reconfigured = await start({ yaml: PROVIDERS.replace('maxResults: 2', 'maxResults: 3') });
     await expect(reconfigured.search(nextCursor)).rejects.toMatchObject({
       code: 'CURSOR_MISMATCH',

@@ -40,10 +40,12 @@ function languages(value: JsonValue): JsonValue {
     : value;
 }
 
-function quality(value: JsonValue): JsonValue {
-  if (typeof value !== 'string') return value;
-  return ULTRA_HD.test(value) ? '2160p' : value.replace(RESOLUTION, '$1p');
+export function qualityLabel(label: string): string {
+  return ULTRA_HD.test(label) ? '2160p' : label.replace(RESOLUTION, '$1p');
 }
+
+const quality = (value: JsonValue): JsonValue =>
+  typeof value === 'string' ? qualityLabel(value) : value;
 
 const wholeNumber = (value: JsonValue): JsonValue =>
   typeof value === 'string' && WHOLE_NUMBER.test(value) ? Number(value) : value;
