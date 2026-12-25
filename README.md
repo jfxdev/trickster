@@ -5,8 +5,9 @@ distribution sources. It returns normalized release descriptions and validated a
 references; it never transfers payloads.
 
 > **Status:** early development. The provider contract, registry, conformance toolkit, a secured
-> HTTP skeleton and the shared scraper exist (issues #2 and #3). There is no search or resolution
-> API, Docker image or plugin loading from disk yet. See epic #1.
+> HTTP skeleton and the shared scraper exist (issues #2 and #3), and a container image can be built
+> locally (issue #8). There is no search or resolution API, plugin loading from disk or official
+> release yet. See epic #1.
 
 Trickster ships no real source integrations. Providers are independently maintained plugins, and
 you are responsible for being authorized to use the sources they access. **Plugins run inside the
@@ -36,6 +37,17 @@ curl http://127.0.0.1:8080/healthz
 | `/api/*`                      | `X-API-Key` header. No routes yet (issue #7) |
 
 Put TLS in front of the service. Rotate a secret by changing it and restarting.
+
+### In a container
+
+```sh
+cp docker/env.example docker/.env   # then fill in both secrets
+docker compose -f docker/compose.yaml up -d --build --wait
+```
+
+See [docs/container.md](docs/container.md) for the sandbox, volumes and resources,
+[docs/supply-chain.md](docs/supply-chain.md) for releases and [docs/licensing.md](docs/licensing.md)
+for third-party terms.
 
 ## Configuration
 
@@ -113,15 +125,17 @@ manifest and publish a new version; remove it after the announced date.
 
 ## Develop
 
-| Script               | Purpose                                                         |
-| -------------------- | --------------------------------------------------------------- |
-| `pnpm build`         | Compile JavaScript and declarations                             |
-| `pnpm typecheck`     | Type-check sources and tests                                    |
-| `pnpm lint`          | Lint, including import boundaries                               |
-| `pnpm format:check`  | Formatting                                                      |
-| `pnpm check:deps`    | Dependency graph, exact versions, no install scripts            |
-| `pnpm test:coverage` | Tests with 80% gates, globally and per package                  |
-| `pnpm test:pack`     | External plugin against the packed SDK (run `pnpm build` first) |
+| Script                         | Purpose                                                                                        |
+| ------------------------------ | ---------------------------------------------------------------------------------------------- |
+| `pnpm build`                   | Compile JavaScript and declarations                                                            |
+| `pnpm typecheck`               | Type-check sources and tests                                                                   |
+| `pnpm lint`                    | Lint, including import boundaries                                                              |
+| `pnpm format:check`            | Formatting                                                                                     |
+| `pnpm check:deps`              | Dependency graph, exact versions, no install scripts                                           |
+| `pnpm test:coverage`           | Tests with 80% gates, globally and per package                                                 |
+| `pnpm test:pack`               | External plugin against the packed SDK (run `pnpm build` first)                                |
+| `pnpm check:*`                 | Also `licenses`, `packages`, `browser` and `release`, see [supply chain](docs/supply-chain.md) |
+| `pnpm container:smoke <image>` | Run and inspect a built container image                                                        |
 
 Tests run offline, but need the Chromium build above, `openssl` and a non-root user. `test:pack` installs packages, so it needs the registry or a warm pnpm store.
 

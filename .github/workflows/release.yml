@@ -1,0 +1,143 @@
+name: Release
+
+# A manual run is a rehearsal: it builds and checks everything and publishes nothing.
+# A tag publishes one target, but only if scripts/release-gate.mjs finds nothing in the way.
+#   v1.2.3                    container image, to GHCR
+#   sdk-v1.2.3                @trickster/sdk, to npm
+#   provider-testing-v1.2.3   @trickster/provider-testing, to npm
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*', 'sdk-v*', 'provider-testing-v*']
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+# Explicit, because only then does a failure inside a pipe count.
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  gate:
+    name: Release gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: read
+      actions: read # To see how the release environment is protected.
+    outputs:
+      target: ${{ steps.gate.outputs.target }}
+      version: ${{ steps.gate.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - name: Blockers of every target
+        if: github.ref_type != 'tag'
+        run: node scripts/release-gate.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: The tag is on main and nothing blocks it
+        id: gate
+        if: github.ref_type == 'tag'
+        run: |
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+          node scripts/release-gate.mjs "$GITHUB_REF_NAME"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: The browser has current security fixes
+        if: github.ref_type == 'tag' && steps.gate.outputs.target == 'image'
+        run: |
+          npm install --global pnpm@10.34.10
+          pnpm install --frozen-lockfile
+          pnpm check:browser --strict
+
+  image:
+    needs: gate
+    if: github.ref_type != 'tag' || needs.gate.outputs.target == 'image'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/container.yml
+
+  packages:
+    needs: gate
+    permissions:
+      contents: read
+    uses: ./.github/workflows/packages.yml
+
+  publish-image:
+    name: Publish the image
+    needs: [gate, image, packages]
+    if: github.event_name == 'push' && needs.gate.outputs.target == 'image'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: release
+    permissions:
+      packages: write
+      id-token: write # Signs the attestation.
+      attestations: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}
+      VERSION: ${{ needs.gate.outputs.version }}
+    steps:
+      # amd64 only: arm64 is evaluated, not supported.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image-amd64
+          path: out
+      - name: Push exactly the archive that was tested
+        id: push
+        run: |
+          printf '%s' "$GITHUB_TOKEN" |
+            skopeo login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          if skopeo list-tags "docker://$IMAGE" | jq -e --arg tag "$VERSION" '.Tags | index($tag)'; then
+            echo "::error::$IMAGE:$VERSION exists already"; exit 1
+          fi
+          skopeo copy --all --preserve-digests --digestfile digest.txt \
+            oci-archive:out/image.tar "docker://$IMAGE:$VERSION"
+          echo "digest=$(cat digest.txt)" >> "$GITHUB_OUTPUT"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+
+  publish-package:
+    name: Publish the package
+    needs: [gate, packages]
+    if: >-
+      github.event_name == 'push' &&
+      contains(fromJSON('["sdk", "provider-testing"]'), needs.gate.outputs.target)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      id-token: write # npm trusted publishing and provenance. There is no npm token.
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          registry-url: https://registry.npmjs.org
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: out
+      - name: Publish exactly the tarball that was tested
+        run: |
+          cd out
+          sha256sum --check SHA256SUMS
+          npm publish "./trickster-$TARGET-$VERSION.tgz" --provenance --access public
+        env:
+          TARGET: ${{ needs.gate.outputs.target }}
+          VERSION: ${{ needs.gate.outputs.version }}
