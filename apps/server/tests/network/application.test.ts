@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mockProvider } from '@trickster/provider-mock';
-import { releaseRef, searchQuerySchema } from '@trickster/sdk';
+import { releaseRef, searchQuerySchema, type Provider } from '@trickster/sdk';
 import { createApplication, staticProviderLoader, type Application } from '@trickster/server';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { fixture } from '../../../../providers/mock/tests/scenarios.js';
@@ -27,13 +27,13 @@ afterAll(async () => {
   rmSync(directory, { recursive: true, force: true });
 });
 
-async function start(providers: string) {
+async function start(providers: string, overrides: Partial<Provider> = {}) {
   const path = join(directory, 'trickster.yaml');
   writeFileSync(path, `version: 1\nproviders: ${providers}\n`);
   logs = captureLogs();
   application = await createApplication({
     env: { ...process.env, ...ENV, TRICKSTER_CONFIG_FILE: path },
-    loader: staticProviderLoader([mockProvider, sampleProvider()]),
+    loader: staticProviderLoader([mockProvider, sampleProvider(overrides)]),
     network: network.overrides,
     logDestination: logs.destination,
   });
@@ -104,6 +104,36 @@ describe('providers on the shared scraper', () => {
     expect(application.sources()).toEqual([
       expect.objectContaining({ providerId: 'sample', health: 'healthy' }),
     ]);
+  });
+
+  it('lets a running provider use the network until it has finished', async () => {
+    network.routes.set('files.sample.example/first', (_request, response) => {
+      setTimeout(() => response.end('one'), 200);
+    });
+    network.routes.set('files.sample.example/second', reply(200, 'two'));
+    const host = 'files.sample.example';
+    await start('{ sample: { enabled: true } }', {
+      async search(_query, { scraper }) {
+        await scraper.fetch({ host, path: '/first' });
+        // By now the service is stopping.
+        await scraper.fetch({ host, path: '/second' });
+        return { items: [] };
+      },
+    });
+    const { executor } = application;
+    const sample = { id: 'sample', version: '1.0.0' };
+    const query = searchQuerySchema.parse({ category: 'movie', title: 'reel' });
+    const options = { signal: new AbortController().signal, timeoutMs: 10_000 };
+    const running = executor.search(sample, query, options);
+    await expect.poll(() => network.received.length).toBe(1);
+
+    const stopped = application.stop();
+    expect(await executor.search(sample, query, options)).toMatchObject({
+      error: { code: 'PROVIDER_STOPPED' },
+    });
+    expect(await running).toMatchObject({ ok: true });
+    await stopped;
+    expect(network.paths(host)).toEqual(['/first', '/second']);
   });
 
   it('finishes draining the network even when the app cannot close', async () => {

@@ -3,12 +3,18 @@ import type { FastifyPluginCallback } from 'fastify';
 import type { DestinationStream } from 'pino';
 import { buildApp } from './api/app.js';
 import { createFailureThrottle } from './api/failure-throttle.js';
+import type { ProviderExecutor } from './application/execution/provider-executor.js';
 import type { SourceStatus } from './application/network/governor.js';
 import type { ProviderLoader, ScraperFactory } from './application/ports.js';
-import { createContextFactory, type ContextFactory } from './application/provider-context.js';
+import {
+  createContextFactory,
+  type ContextDependencies,
+  type ContextFactory,
+} from './application/provider-context.js';
 import { createProviderRegistry, type ProviderRegistry } from './application/provider-registry.js';
 import { ajvConfigValidator } from './infrastructure/config-validator.js';
 import { loadSettings, type Settings } from './infrastructure/config.js';
+import { createInProcessExecutor } from './infrastructure/execution/in-process-executor.js';
 import { createRootLogger, createScopedLogger } from './infrastructure/logger.js';
 import { directoryProviderLoader } from './infrastructure/plugins/directory-provider-loader.js';
 import { loadSecrets } from './infrastructure/secrets.js';
@@ -38,6 +44,8 @@ export interface Application {
   readonly app: ReturnType<typeof buildApp>;
   readonly settings: Settings;
   readonly registry: ProviderRegistry;
+  /** Runs provider code. Nothing else should: see ADR 013. */
+  readonly executor: ProviderExecutor;
   readonly createContext: ContextFactory;
   /** Operational state of every source. Not the same as liveness or readiness. */
   sources(): readonly SourceStatus[];
@@ -69,11 +77,12 @@ export async function createApplication(options: ApplicationOptions): Promise<Ap
           env,
         })
       : undefined;
-  const createContext = createContextFactory({
+  const contexts: ContextDependencies = {
     clock,
     logger: (providerId) => createScopedLogger(root, providerId),
     scrapers: options.scrapers ?? (network as NonNullable<typeof network>).scrapers,
-  });
+  };
+  const executor = createInProcessExecutor({ registry, contexts });
   const sources = (): readonly SourceStatus[] =>
     registry.list().map((entry) => {
       const { id: providerId } = entry.manifest;
@@ -102,13 +111,16 @@ export async function createApplication(options: ApplicationOptions): Promise<Ap
     app,
     settings,
     registry,
-    createContext,
+    executor,
+    createContext: createContextFactory(contexts),
     sources,
     start: () => app.listen(settings.server),
     stop: async () => {
       ready = false;
       // Both drain at once, so that a long request cannot use up the whole shutdown limit.
-      const drained = network?.close(DRAIN_GRACE_MS);
+      // Providers go first, because the calls they finish may still need the network. After that
+      // no request is left, so the two grace periods do not add up.
+      const drained = executor.close(DRAIN_GRACE_MS).then(() => network?.close(DRAIN_GRACE_MS));
       // Both finish even if one fails, so nothing is still running when this settles.
       const results = await Promise.allSettled([app.close(), drained]);
       for (const result of results) {

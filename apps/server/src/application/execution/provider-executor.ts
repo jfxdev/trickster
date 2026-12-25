@@ -32,7 +32,10 @@ export interface ProviderIdentity {
 
 export interface ExecutionOptions {
   readonly signal: AbortSignal;
-  /** Time left for this call. Zero or less yields `TIMEOUT` without running the provider. */
+  /**
+   * Time left for this call, at most a minute. Zero or less yields `TIMEOUT` without running the
+   * provider.
+   */
   readonly timeoutMs: number;
 }
 

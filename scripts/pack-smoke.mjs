@@ -152,6 +152,29 @@ try {
   assert.equal(error.code, 'UNSUPPORTED_CAPABILITY');
   assert.match(error.stack, /trickster-plugin:external/);
   assert.doesNotMatch(error.stack, /base64/, 'a stack trace must not repeat the bundle');
+
+  // The same plugin behind the server's own execution boundary.
+  const executor = server.createInProcessExecutor({
+    registry,
+    contexts: {
+      clock: { now: Date.now },
+      logger: () => ({ debug() {}, info() {}, warn() {}, error() {} }),
+      scrapers: { create: () => ({}) },
+    },
+  });
+  const [{ manifest }] = executor.providers();
+  const call = { signal: new AbortController().signal, timeoutMs: 1000 };
+  const health = await executor.health(manifest, call);
+  assert.equal(health.ok && health.value.status, 'healthy');
+  const refused = await executor.search(manifest, query, call);
+  assert.deepEqual(
+    { ...refused, error: refused.error.code },
+    {
+      ok: false,
+      provider: { id: 'external', version: '1.0.0' },
+      error: 'UNSUPPORTED_CAPABILITY',
+    },
+  );
   console.log('Pack smoke test: ok');
 } finally {
   // Read-only directories cannot be emptied.

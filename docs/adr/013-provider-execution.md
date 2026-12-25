@@ -16,15 +16,15 @@ else calls `search`, `resolve` or `health` on a provider.
 
 ### Who owns what
 
-| Concern                                                                   | Owner                          |
-| ------------------------------------------------------------------------- | ------------------------------ |
-| Verifying, importing and registering plugins, provider configuration      | Loader and registry (ADR 010)  |
-| Running one call: admission, deadline, cancellation, output check, errors | Executor                       |
-| Lifecycle of a provider: ready, draining, stopped, disabled               | Executor                       |
-| How provider code is reached: a function call today                       | The invoker inside an executor |
-| Rate limits, network queue, retries, circuit breaker, cooldown            | Network governor (ADR 003)     |
-| Fan-out, provider concurrency, priority, pagination, cache, deduplication | Search orchestration (#4)      |
-| Public release IDs, magnet and torrent validation                         | Resolution (#5)                |
+| Concern                                                                   | Owner                                |
+| ------------------------------------------------------------------------- | ------------------------------------ |
+| Verifying, importing and registering plugins, provider configuration      | Loader and registry (ADR 010)        |
+| Running one call: admission, deadline, cancellation, output check, errors | Executor                             |
+| Lifecycle of a provider: ready, draining, stopped, disabled               | Executor                             |
+| How provider code is reached: a function call today                       | The `ProviderInvoker` of an executor |
+| Rate limits, network queue, retries, circuit breaker, cooldown            | Network governor (ADR 003)           |
+| Fan-out, provider concurrency, priority, pagination, cache, deduplication | Search orchestration (#4)            |
+| Public release IDs, magnet and torrent validation                         | Resolution (#5)                      |
 
 ### Contract
 
@@ -41,12 +41,13 @@ else calls `search`, `resolve` or `health` on a provider.
   `INVALID_OUTPUT`, as opposed to `PARSE_FAILED`, with which a provider reports that its source changed.
 - **Errors are untrusted.** Only a well-formed `ProviderError` keeps its code and retry hint. Anything
   else is `INTERNAL`, and so is a `CANCELLED` that nobody asked for. Messages in an outcome are the
-  application's own; the provider's text goes to its scoped log, which redacts it.
+  application's own. The provider's text goes to its scoped log, which removes URL credentials, query
+  strings and magnet links.
 
 ### Lifecycle
 
 ```text
-created ──> ready ──drain/close──> draining ──no active calls──> stopped
+created ──> ready ──drain or close──> draining ──no active calls──> stopped
 disabled (by configuration)
 ```
 
@@ -71,6 +72,9 @@ that ignores the signal keeps running. Its late result or error is ignored, and 
 A result that arrives after the deadline is a `TIMEOUT` even if no timer had a chance to fire, which
 is the case after a long synchronous computation.
 
+The provider's signal is aborted when a call ends for any reason, success included. Requests it left
+behind are torn down instead of holding up the source's next call.
+
 ## Trust boundary
 
 **The in-process executor is not a sandbox.** It keeps the mistakes of honest providers from spreading.
@@ -79,6 +83,8 @@ It cannot contain:
 - **Synchronous code.** A loop that does not yield blocks the whole process, including every deadline,
   health check and shutdown timer. Only ending the process stops it.
 - **Ignored cancellation.** An abandoned call keeps its memory and timers.
+- **Detached work.** A promise the provider neither awaits nor handles ends the process if it rejects.
+  Only requests made through the context are protected from this.
 - **Node built-ins and native code.** A plugin can import both, open sockets, read files, start processes
   or crash this one. It then bypasses the scraper, its network policy and its limits.
 - **Hostile code.** A plugin shares memory with the server and can read `TRICKSTER_PASSWORD` and
@@ -100,7 +106,7 @@ Install only plugins you trust ([ADR 010](010-plugin-format.md)).
 
 ## Consequences
 
-- Another executor has to supply only a way to reach the provider. Admission, deadlines, lifecycle,
-  validation and errors are shared.
+- Another executor has to supply only a `ProviderInvoker`. Admission, deadlines, lifecycle, validation
+  and errors are shared, as the fake executor for tests shows.
 - The number of abandoned calls is visible but not limited. Limiting concurrency is up to #4.
 - The registry still exposes provider objects. Calling them directly skips everything above.
