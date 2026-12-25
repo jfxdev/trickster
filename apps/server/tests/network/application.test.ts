@@ -79,7 +79,8 @@ describe('providers on the shared scraper', () => {
     expect(await application.calls.search(SAMPLE, REEL, signal)).toMatchObject({
       error: { code: 'ACCESS_DENIED' },
     });
-    expect(application.calls.refusedAt(SAMPLE)).toBeLessThanOrEqual(Date.now());
+    // Noticed twice: where the request was refused, and as the outcome of the call.
+    expect(application.calls.refusals(SAMPLE)).toBe(2);
 
     expect(application.sources()[1]).toMatchObject({ health: 'blocked', breaker: 'open' });
     for (const url of ['/healthz', '/readyz']) {

@@ -1,7 +1,13 @@
-import { ProviderError, releaseRef, searchQuerySchema } from '@trickster/sdk';
+import {
+  ProviderError,
+  releaseCandidateSchema,
+  releaseRef,
+  searchQuerySchema,
+} from '@trickster/sdk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   after,
+  fakeRelease,
   hang,
   untilEnded,
   type FakeProvider,
@@ -62,7 +68,12 @@ describe('identity', () => {
         infoHashes: { v1: V1, v2: null },
       },
     });
-    expect(identities.find(SAMPLE, REF)).toEqual({ infoHash: V1, basis: 'torrent' });
+    expect(identities.find(SAMPLE, REF)).toMatchObject({
+      infoHash: V1,
+      infoHashes: { v1: V1, v2: null },
+      basis: 'torrent',
+      verifiedAt: Date.now(),
+    });
     expect(identities.find(SAMPLE, releaseRef('r2'))).toBeUndefined();
   });
 
@@ -72,9 +83,14 @@ describe('identity', () => {
     for (const infoHash of [v1, v2]) {
       const { resolve, publish, identities } = torrent(INFO.hybrid);
       expect(await resolve(publish('r1', { infoHash }))).toMatchObject({
-        value: { identity: { infoHash }, infoHashes: { v1, v2 }, artifact: { infoHash } },
+        value: {
+          // Always goes by the same one, whichever the source named.
+          identity: { status: 'verified', infoHash: v1, infoHashes: { v1, v2 } },
+          infoHashes: { v1, v2 },
+          artifact: { infoHash },
+        },
       });
-      expect(identities.find(SAMPLE, REF)?.infoHash).toBe(infoHash);
+      expect(identities.find(SAMPLE, REF)?.infoHashes).toEqual({ v1, v2 });
     }
     const { resolve, publish } = torrent(INFO.v2);
     expect(await resolve(publish('r1'))).toMatchObject({
@@ -91,7 +107,7 @@ describe('identity', () => {
       torrent(INFO.v1, artifact),
       magnet(artifact),
     ]) {
-      identities.record(SAMPLE, REF, { infoHash: V1, basis: 'torrent' });
+      identities.record(SAMPLE, REF, { v1: V1, v2: null });
       expect(codeOf(await resolve(publish('r1', release)))).toBe('IDENTITY_MISMATCH');
       expect(identities.find(SAMPLE, REF)).toBeUndefined();
       expect(JSON.stringify(logger.entries)).not.toMatch(/f{40}|a{40}/);
@@ -100,10 +116,10 @@ describe('identity', () => {
 
   it('forgets a verification once the reference leads elsewhere', async () => {
     const { resolve, publish, identities } = magnet();
-    identities.record(SAMPLE, REF, { infoHash: HASH, basis: 'torrent' });
+    identities.record(SAMPLE, REF, { v1: HASH, v2: null });
     await resolve(publish('r1'));
     expect(identities.find(SAMPLE, REF)).toBeDefined();
-    identities.record(SAMPLE, REF, { infoHash: V1, basis: 'torrent' });
+    identities.record(SAMPLE, REF, { v1: V1, v2: null });
     await resolve(publish('r1'));
     expect(identities.find(SAMPLE, REF)).toBeUndefined();
   });
@@ -200,7 +216,7 @@ describe('references', () => {
 
 describe('metadata', () => {
   it('keeps what the search knew, with its provenance', async () => {
-    const { resolve, publish } = magnet({
+    const { resolve, publish, guidOf } = magnet({
       attributes: { quality: '1080P' },
       provenance: { name: 'source' },
     });
@@ -219,6 +235,8 @@ describe('metadata', () => {
     );
     expect(outcome).toMatchObject({
       value: {
+        guid: guidOf(SAMPLE, REF),
+        searchMetadata: 'merged',
         artifact: {
           infoHash: HASH,
           metadata: {
@@ -257,6 +275,51 @@ describe('metadata', () => {
     vi.advanceTimersByTime(1);
     expect(await resolve(publish('r1', described))).toMatchObject({
       value: { artifact: { metadata: { description: 'Known' } } },
+    });
+  });
+
+  it('does not take over what the source said before it refused, however late it arrives', async () => {
+    const { resolve, publish, calls, known, references } = createResolutionHarness([
+      resolving(() => fakeMagnet(), {
+        health: () => {
+          throw new ProviderError('CHALLENGE_REQUIRED', 'no');
+        },
+      }),
+    ]);
+    const candidate = releaseCandidateSchema.parse(
+      fakeRelease('r1', {
+        metadata: { name: 'Reel', description: 'Known', bio: null, releaseDate: null },
+      }),
+    );
+    const before = calls.refusals(SAMPLE);
+    await calls.health(SAMPLE, new AbortController().signal);
+    known.remember(SAMPLE, candidate, before);
+    expect(await resolve(references.issue(SAMPLE, candidate))).toMatchObject({
+      value: { searchMetadata: 'unavailable', artifact: { metadata: { description: null } } },
+    });
+    expect(await resolve(publish('r1'))).toMatchObject({ value: { searchMetadata: 'merged' } });
+  });
+
+  it('says so when what the search knew is gone, and invents nothing', async () => {
+    const release = {
+      infoHash: HASH,
+      metadata: { name: 'Reel', description: 'Known', bio: null, releaseDate: '2021-03-14' },
+      provenance: { infoHash: 'source', name: 'source' },
+    } as const;
+    const id = magnet().publish('r1', release);
+    // Another run with the same key.
+    const { resolve } = magnet({ infoHash: null });
+    expect(await resolve(id)).toMatchObject({
+      value: {
+        searchMetadata: 'unavailable',
+        artifact: {
+          // Only the hash is in the reference, because the artifact is checked against it.
+          infoHash: HASH,
+          metadata: { name: 'Reel', description: null, bio: null, releaseDate: null },
+          provenance: { infoHash: 'source' },
+        },
+        conflicts: [],
+      },
     });
   });
 

@@ -1,0 +1,131 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createFixtureScraper } from '@trickster/provider-testing';
+import {
+  artifactSchema,
+  searchPageSchema,
+  type ArtifactInput,
+  type Clock,
+  type Provider,
+  type ProviderContext,
+  type ProviderManifestInput,
+  type ReleaseCandidateInput,
+  type SearchQuery,
+} from '@trickster/sdk';
+import {
+  createApplication,
+  staticProviderLoader,
+  type Application,
+  type ApplicationOptions,
+} from '@trickster/server';
+import { API_KEY, captureLogs, ENV, PASSWORD } from '../../../../tests/support/env.js';
+import { sampleManifest, sampleProvider } from '../../../../tests/support/sample-provider.js';
+import { fakeMagnet } from './resolution.js';
+
+export const PUBLIC_URL = 'https://trickster.example/base';
+export const KEY = { 'x-api-key': API_KEY };
+export const basic = (password = PASSWORD, name = 'admin') => ({
+  authorization: `Basic ${Buffer.from(`${name}:${password}`).toString('base64')}`,
+});
+
+interface SearchPageInput {
+  readonly items: readonly ReleaseCandidateInput[];
+  readonly nextCursor?: string;
+}
+
+export interface FakeSource extends Partial<Omit<ProviderManifestInput, 'id'>> {
+  readonly id: string;
+  readonly enabled?: boolean;
+  readonly find?: (
+    query: SearchQuery,
+    context: ProviderContext,
+  ) => SearchPageInput | Promise<SearchPageInput>;
+  /** For tests to write down what was asked. */
+  readonly queries?: SearchQuery[];
+  readonly get?: (ref: string, context: ProviderContext) => ArtifactInput | Promise<ArtifactInput>;
+}
+
+/** Fields of a fake source that do not belong into its manifest. */
+const OWN: ReadonlySet<string> = new Set(['find', 'get', 'enabled', 'queries']);
+
+function providerOf(source: FakeSource): Provider {
+  const { find, get } = source;
+  const manifest = Object.fromEntries(Object.entries(source).filter(([key]) => !OWN.has(key)));
+  return sampleProvider({
+    manifest: sampleManifest(manifest),
+    search: async (query, context) =>
+      searchPageSchema.parse((await find?.(query, context)) ?? { items: [] }),
+    resolve: async (ref, context) =>
+      artifactSchema.parse((await get?.(ref, context)) ?? fakeMagnet()),
+  });
+}
+
+export interface ApiOptions extends Pick<ApplicationOptions, 'routes' | 'adminRoutes'> {
+  readonly sources?: readonly FakeSource[];
+  readonly env?: NodeJS.ProcessEnv;
+  /** Sections of the configuration file. */
+  readonly settings?: Readonly<Record<string, unknown>>;
+  readonly clock?: Clock;
+}
+
+/** Starts the whole application around fake providers. Call `stop` after each test. */
+export function createApiHarness() {
+  const directory = mkdtempSync(join(tmpdir(), 'trickster-api-'));
+  const open: Application[] = [];
+  let files = 0;
+
+  return {
+    start: async ({ sources = [], env = {}, settings = {}, clock, ...routes }: ApiOptions = {}) => {
+      const file = join(directory, `${String((files += 1))}.yaml`);
+      const providers = Object.fromEntries(
+        sources.map(({ id, enabled = true }) => [id, { enabled }]),
+      );
+      // JSON is valid YAML.
+      writeFileSync(file, JSON.stringify({ version: 1, providers, ...settings }));
+      const logs = captureLogs();
+      const application = await createApplication({
+        env: {
+          ...ENV,
+          TRICKSTER_LOG_LEVEL: 'debug',
+          TRICKSTER_PUBLIC_URL: PUBLIC_URL,
+          TRICKSTER_CONFIG_FILE: file,
+          ...env,
+        },
+        loader: staticProviderLoader(sources.map(providerOf)),
+        scrapers: {
+          create: (manifest, { signal }) => createFixtureScraper({ manifest, signal, routes: [] }),
+        },
+        logDestination: logs.destination,
+        ...(clock === undefined ? {} : { clock }),
+        ...routes,
+      });
+      open.push(application);
+      const { app } = application;
+      return {
+        application,
+        app,
+        logs,
+        get: (url: string, headers: Readonly<Record<string, string>> = KEY) =>
+          app.inject({ url, headers }),
+        post: (
+          url: string,
+          payload?: string | object,
+          headers: Readonly<Record<string, string>> = KEY,
+        ) =>
+          app.inject({
+            method: 'POST',
+            url,
+            headers,
+            ...(payload === undefined ? {} : { payload }),
+          }),
+      };
+    },
+    stop: async () => {
+      await Promise.all(open.splice(0).map((application) => application.stop()));
+    },
+    remove: () => {
+      rmSync(directory, { recursive: true, force: true });
+    },
+  };
+}

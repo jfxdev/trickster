@@ -208,6 +208,7 @@ describe('merging', () => {
     const { items } = await search();
     expect(items).toEqual([
       {
+        guid: expect.stringMatching(/^[\w-]{43}$/) as string,
         release: {
           id: 'a@2.1.0/ref:1',
           providerId: 'a',
@@ -275,7 +276,7 @@ describe('merging', () => {
 
     it('does not take one verified release and one declaration for equal either', async () => {
       const { search, identities } = pair();
-      identities.record(A, releaseRef('a1'), { infoHash: HASH, basis: 'torrent' });
+      identities.record(A, releaseRef('a1'), { v1: HASH, v2: null });
       const { items } = await search();
       expect(items.map(({ identity }) => identity.status)).toEqual(['verified', 'declared']);
     });
@@ -283,20 +284,20 @@ describe('merging', () => {
     it('combines what is verified to be equal, and keeps conflicting descriptions apart', async () => {
       // One source did not state a hash at all, which verification does not need.
       const { search, identities, counts } = pair(HASH.toUpperCase(), null);
-      identities.record(A, releaseRef('a1'), { infoHash: HASH, basis: 'torrent' });
-      identities.record(B, releaseRef('b1'), { infoHash: HASH.toUpperCase(), basis: 'torrent' });
+      identities.record(A, releaseRef('a1'), { v1: HASH, v2: null });
+      identities.record(B, releaseRef('b1'), { v1: HASH, v2: null });
       const { items, providers } = await search();
       expect(items).toHaveLength(1);
       expect(items[0]).toMatchObject({
         provider: A,
         ref: 'a1',
-        identity: { status: 'verified', infoHash: HASH, basis: 'torrent' },
+        identity: { status: 'verified', infoHashes: { v1: HASH, v2: null }, basis: 'torrent' },
         release: { id: 'a@1.0.0/a1', infoHash: HASH, seeders: 10, metadata: { name: 'a1' } },
         alternatives: [
           {
             provider: B,
             ref: 'b1',
-            identity: { status: 'verified', infoHash: HASH, basis: 'torrent' },
+            identity: { status: 'verified', infoHashes: { v1: HASH, v2: null }, basis: 'torrent' },
             release: { id: 'b@1.0.0/b1', infoHash: null, seeders: 20, metadata: { name: 'b1' } },
           },
         ],
@@ -311,7 +312,7 @@ describe('merging', () => {
         [A, 'a1'],
         [B, 'b1'],
       ] as const) {
-        identities.record(one, releaseRef(ref), { infoHash: HASH, basis: 'torrent' });
+        identities.record(one, releaseRef(ref), { v1: HASH, v2: null });
       }
       const { items } = await search();
       expect(items).toHaveLength(2);
@@ -320,10 +321,10 @@ describe('merging', () => {
 
     it('is bound to the version of the provider', async () => {
       const { search, identities } = pair();
-      identities.record(A, releaseRef('a1'), { infoHash: HASH, basis: 'torrent' });
+      identities.record(A, releaseRef('a1'), { v1: HASH, v2: null });
       identities.record({ ...B, version: '0.9.0' }, releaseRef('b1'), {
-        infoHash: HASH,
-        basis: 'torrent',
+        v1: HASH,
+        v2: null,
       });
       expect((await search()).items).toHaveLength(2);
     });

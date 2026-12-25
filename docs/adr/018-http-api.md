@@ -1,0 +1,102 @@
+# ADR 018: HTTP API, authentication and Torznab
+
+Status: accepted (issue #7)
+
+## Context
+
+Search and resolution exist as services (ADR 004, 005, 014, 015). Clients need them over HTTP: applications with an
+API of their own, and applications that only know Torznab. There is one user, and no session, database or front end.
+The server may be reached directly or through a reverse proxy.
+
+## Decision
+
+### The API layer adds no logic
+
+It validates, calls one service and maps the result. Search, ranking, identity and resolution stay where they are.
+
+- **The public contract is written down separately** in [`v1/dto.ts`](../../apps/server/src/api/v1/dto.ts), as Zod
+  schemas. TypeScript types, validation, serialization and OpenAPI come from that one definition. Every field is copied
+  by name, and the serializer drops what the schema does not have. So a new field inside the application, such as a
+  provider's reference, cannot become public by accident.
+- **Requests are taken as they are or refused:** no coercion, no defaults, no silently removed fields.
+- **Errors have one envelope and stable codes.** The status says who is to blame. Failures of a source are 502, 503 or
+  504 and never 401, 403 or 429, which a client would take for its own. A search with failed providers is 200 with
+  `partial`, because it still has an answer. Validation errors name the field and the rule but never the value.
+- **A client that disconnects cancels its work,** through the signal that the services already take.
+
+### Two credentials in two scopes
+
+|                | API key                                | Password                               |
+| -------------- | -------------------------------------- | -------------------------------------- |
+| Protects       | `/api`, `/torznab/api`                 | `/docs`, `/openapi.json`, `/admin`     |
+| Sent as        | `X-API-Key`; `apikey` only for Torznab | HTTP Basic with the fixed name `admin` |
+| Wrong attempts | counted together for REST and Torznab  | counted apart                          |
+
+- They are hooks of Fastify scopes, not comparisons of paths, so another spelling of a path does not get around them.
+  They run before the body is read. Unknown paths in these scopes are 401, too.
+- Comparisons take constant time. Wrong attempts are counted by address. Missing credentials are not counted, because
+  browsers ask first without.
+- Only the operator scope sends `WWW-Authenticate`, so a browser never asks for a password for the API.
+- **`/admin` exists and is empty.** #12 adds its routes through `adminRoutes`. Because browsers repeat Basic
+  credentials on their own, whatever changes state there needs protection against CSRF. That is up to #12.
+
+### Admission
+
+A global rate (300 per minute) and a number of concurrent requests (32) come first, after authentication. They protect
+the process. The limits of the search service, `ProviderCalls` and the network governor stay in charge of what a request
+may cost its sources. There is no quota per client, because there is one user.
+
+### OpenAPI and Swagger UI
+
+`@fastify/swagger` builds the document from the schemas of the routes, and `@fastify/swagger-ui` serves the page from
+files in the image. A content security policy allows only the server itself; styles may be inline because Swagger UI needs
+that. Credentials are not stored in the browser, and the external validator is off. Only one file may import the two
+packages. Routes without a tag stay out of the document, so nothing is published by omission.
+
+### Torznab
+
+An adapter over the same services, with its own error format.
+
+- **It advertises only what works.** Capabilities follow from the enabled providers. Search by identifiers is not
+  advertised, because no contract of a provider offers it.
+- **`offset` and `limit` are a window over the existing cursors.** Each request walks from the start in pages of 100,
+  within bounds for results, searches and time. Pages come from the cache, so later windows usually cost the sources
+  nothing. The adapter keeps no state. The alternative, remembering cursors for offsets, needs a store and breaks on
+  restart.
+- **Missing dates.** RSS clients refuse an item without `pubDate`. It is the release date if known, else the time of the
+  answer. This is the one place where something unknown is not left out, and [Torznab](../torznab.md) says so.
+- **`infohash` only if verified,** because clients act on it without asking.
+
+### Links that carry a signature instead of the key
+
+A Torznab client opens the link of an item without headers. Common indexers put the API key into the link. Here a link
+has the release ID and an HMAC over it, with a key derived from the API key. It allows resolving this one release until
+the ID expires, and nothing else. A wrong signature counts as a wrong API key. The ID alone is not enough, so that an ID
+in a log or in the REST API does not become a permission.
+
+The answer is the torrent metadata or a redirect to the magnet link that the resolution has rewritten. File names keep
+only harmless ASCII characters. Trickster opens no address from an artifact.
+
+### Addresses and proxies
+
+- Links start with the configured public URL. `Host` and forwarded headers never take part. Without a configured URL the
+  address the server listens on is used if it is a fixed one, else Torznab searches fail with an explanation.
+- `X-Forwarded-For` is believed only from configured addresses or networks. Names, numbers of hops and `/0` are refused,
+  because they trust more than one would think.
+
+## Alternatives
+
+- **Schemas written by hand for OpenAPI** drift from what is validated.
+- **A session for the documentation** needs a login page, storage and protection against CSRF for no gain.
+- **The API key in Torznab links** gives everything to whoever sees one link: the download client, its log, a proxy.
+- **No signature, the ID as the permission,** would make each ID in the REST API a secret.
+- **HTTP 200 for Torznab errors,** as some indexers do, hides failures from proxies and monitoring.
+
+## Consequences
+
+- Rotating the API key ends links, IDs and cursors, and gives every release a new GUID (ADR 017).
+- A signed link works for anybody who sees it, until it expires. Proxies log it unless told not to.
+- Torznab clients cannot watch for new releases until a provider can be asked for them. That needs a change of the SDK
+  and an issue of its own.
+- Release IDs are part of a path and up to 4,096 characters long, which some proxies must be configured for.
+- A connection may hold torrent metadata of 5 MiB several times over while it is encoded, at most 32 at once by default.

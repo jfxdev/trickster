@@ -1,5 +1,7 @@
 import type { Release, ReleaseCandidate } from '@trickster/sdk';
+import { includesHash } from '../artifacts/info-hashes.js';
 import type { ProviderIdentity } from '../execution/provider-executor.js';
+import type { ReleaseGuid } from '../identity/release-guid.js';
 import type { VerifiedIdentities, VerifiedIdentity } from '../identity/verified-identities.js';
 import { jsonSize } from './normalize.js';
 import type { ReleaseIdentity, SearchResult, SourceRelease } from './result.js';
@@ -17,6 +19,16 @@ type Outcome = 'added' | 'duplicate' | 'full';
 const ITEM_BYTES = ',"alternatives":[],'.length;
 const ALTERNATIVE_BYTES = ','.length;
 
+/**
+ * Issues the public ID of a release. `refusals` is the count from before the source described it, see
+ * `ProviderCalls.refusals`.
+ */
+export type PublishRelease = (
+  provider: ProviderIdentity,
+  candidate: ReleaseCandidate,
+  refusals: number,
+) => string;
+
 export interface CollectorOptions {
   /** Limit for the items as JSON. The first one is always taken, so that every page moves on. */
   readonly maxBytes: number;
@@ -24,7 +36,8 @@ export interface CollectorOptions {
   readonly seen: readonly string[];
   readonly identities: VerifiedIdentities;
   readonly digest: (text: string) => string;
-  readonly releaseId: (provider: ProviderIdentity, candidate: ReleaseCandidate) => string;
+  readonly guidOf: ReleaseGuid;
+  readonly releaseId: PublishRelease;
 }
 
 /** A verified identity that contradicts what the source says by now is out of date. */
@@ -32,7 +45,10 @@ function identityOf(
   { infoHash }: ReleaseCandidate,
   verified: VerifiedIdentity | undefined,
 ): ReleaseIdentity {
-  if (verified !== undefined && (infoHash === null || infoHash === verified.infoHash)) {
+  if (
+    verified !== undefined &&
+    (infoHash === null || includesHash(verified.infoHashes, infoHash))
+  ) {
     return Object.freeze({ status: 'verified', ...verified });
   }
   return Object.freeze(
@@ -75,15 +91,15 @@ export class Collector {
     return [...this.#before, ...this.#added];
   }
 
-  add({ id, version }: ProviderIdentity, { candidate, stale }: Taken): Outcome {
+  add({ id, version }: ProviderIdentity, { candidate, stale, refusals }: Taken): Outcome {
     const { ref, ...described } = candidate;
-    const { digest, identities, releaseId, maxBytes } = this.#options;
+    const { digest, identities, guidOf, releaseId, maxBytes } = this.#options;
     const provider = Object.freeze({ id, version });
     const identity = identityOf(candidate, identities.find(provider, ref));
     const own = digest(JSON.stringify(['release', id, version, ref]));
     const content =
       identity.status === 'verified'
-        ? digest(JSON.stringify(['content', identity.infoHash]))
+        ? digest(JSON.stringify(['content', identity.infoHashes.v1, identity.infoHashes.v2]))
         : undefined;
     if (
       this.#added.has(own) ||
@@ -94,11 +110,12 @@ export class Collector {
       return 'duplicate';
     }
     const release: Release = Object.freeze({
-      id: releaseId(provider, candidate),
+      id: releaseId(provider, candidate, refusals),
       providerId: id,
       ...described,
     });
-    const found: SourceRelease = Object.freeze({ release, provider, ref, identity, stale });
+    const guid = guidOf(provider, ref);
+    const found: SourceRelease = Object.freeze({ guid, release, provider, ref, identity, stale });
     const same = content === undefined ? undefined : this.#verified.get(content);
     const bytes = jsonSize(found) + (same === undefined ? ITEM_BYTES : ALTERNATIVE_BYTES);
     if (this.size > 0 && this.#bytes + bytes > maxBytes) return 'full';

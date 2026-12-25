@@ -15,7 +15,7 @@ const sized = (pageSize: number) => ({ query: { ...MOVIE, pageSize } });
 const HASH = 'c'.repeat(40);
 /** What resolution does once it has examined an artifact. */
 const verify = (identities: IdentityLedger, id: string, ref: string, infoHash: string) => {
-  identities.record({ id, version: '1.0.0' }, releaseRef(ref), { infoHash, basis: 'torrent' });
+  identities.record({ id, version: '1.0.0' }, releaseRef(ref), { v1: infoHash, v2: null });
 };
 
 describe('following a cursor', () => {

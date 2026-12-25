@@ -1,8 +1,8 @@
 # Searching
 
 How server code searches, and what an operator can tune. The reasons are in
-[ADR 004](adr/004-search-and-cache.md), [ADR 005](adr/005-pagination.md) and [ADR 014](adr/014-ranking.md). There is no HTTP endpoint for it
-yet (#7).
+[ADR 004](adr/004-search-and-cache.md), [ADR 005](adr/005-pagination.md) and [ADR 014](adr/014-ranking.md). Clients
+use the [REST API](api.md) or [Torznab](torznab.md).
 
 ```ts
 const response = await application.search.search(
@@ -53,11 +53,8 @@ seems to contain a credential, is not cached.
 `application.counters.snapshot()` returns totals since startup for searches, ranking, provider calls, the cache
 and truncated pagination.
 
-## For the issues that build on this
+## For the issue that builds on this
 
-- **#7:** do not send `ref` to clients; [`id`](resolution.md) is what they resolve. It differs in every response,
-  so use something else where a stable identifier is needed. A cursor can take tens of kilobytes, so accept it in a body. The
-  time limit of a search is `search.deadlineMs`; abort `signal` when the client disconnects.
 - **#9:** publish the counters. Their names contain provider IDs and fixed words only.
 
 ## Settings

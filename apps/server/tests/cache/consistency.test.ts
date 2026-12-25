@@ -243,23 +243,66 @@ describe.each(['ACCESS_DENIED', 'CHALLENGE_REQUIRED'] as const)('after %s', (cod
 });
 
 describe('a refusal of the same source elsewhere', () => {
-  it('ends the use of values from before it, not of later ones', async () => {
-    const { run, clock } = setup();
-    const { load } = run();
-    await load(found('old'));
-    clock.advance(FRESH_MS);
-    const refusedAt = clock.now();
-    const options = { refusedAt: () => refusedAt };
-    expect(await load(failed('RATE_LIMITED'), options)).toMatchObject({ ok: false });
-    expect(await load(failed('RATE_LIMITED'))).toMatchObject({ value: 'old' });
+  /** What callers of the cache do: the count is part of the key, and compared afterwards. */
+  const refusable = (load: Run['load']) => {
+    let count = 0;
+    return {
+      refuse: () => {
+        count += 1;
+      },
+      load: (fetch: LoadRequest<string>['fetch']) => {
+        const before = count;
+        return load(found('unused'), {
+          key: `k${String(before)}`,
+          withdrawn: () => count !== before,
+          fetch,
+        });
+      },
+    };
+  };
+  const answer = (value: Fetched<string>) => () => Promise.resolve(value);
 
-    clock.advance(1);
-    await load(found('new'), options);
+  it('ends the use of values from before it, fresh or not, but not of later ones', async () => {
+    const { run, clock } = setup();
+    const { refuse, load } = refusable(run().load);
+    await load(answer(found('old')));
+    expect(await load(answer(failed('UNAVAILABLE')))).toMatchObject({ value: 'old' });
+    refuse();
+    expect(await load(answer(failed('UNAVAILABLE')))).toMatchObject({ ok: false });
+    await load(answer(found('new')));
     clock.advance(FRESH_MS);
-    expect(await load(failed('RATE_LIMITED'), options)).toMatchObject({
+    expect(await load(answer(failed('RATE_LIMITED')))).toMatchObject({
       value: 'new',
       stale: { code: 'RATE_LIMITED' },
     });
+  });
+
+  it('keeps a stale value from standing in if it comes while the source is asked', async () => {
+    const { run, clock } = setup();
+    const { refuse, load } = refusable(run().load);
+    await load(answer(found('old')));
+    clock.advance(FRESH_MS);
+    const outcome = await load(() => {
+      refuse();
+      return Promise.resolve(failed('UNAVAILABLE'));
+    });
+    expect(outcome).toMatchObject({ ok: false, error: { code: 'UNAVAILABLE' } });
+  });
+
+  it('keeps an answer that was on its way from being used again', async () => {
+    const { run } = setup();
+    const { load } = run();
+    let refused = false;
+    // Whoever asked gets it. The key stays the same here, so only the check can prevent its return.
+    const outcome = await load(found('unused'), {
+      withdrawn: () => refused,
+      fetch: () => {
+        refused = true;
+        return Promise.resolve(found('late'));
+      },
+    });
+    expect(outcome).toMatchObject({ ok: true, value: 'late' });
+    await expectGone({ load });
   });
 });
 

@@ -1,8 +1,7 @@
 # Run Trickster in a container
 
 One container, no database, cache or other service. No official image is published yet, so you build
-it. There is no search or resolution API yet: today the container loads plugins, answers the health
-routes and rejects unauthorized API calls.
+it. It serves the [REST API](api.md), [Torznab](torznab.md) and their documentation at `/docs`.
 
 ## Start
 
@@ -16,7 +15,8 @@ curl http://127.0.0.1:8080/healthz
 ```
 
 The port is only open on the same machine. Before opening it further, put a reverse proxy with TLS in
-front. All clients behind it share one address for the limit on failed logins (see the README).
+front, and set `TRICKSTER_PUBLIC_URL` and `TRICKSTER_TRUSTED_PROXIES`: see
+[Behind a reverse proxy](reverse-proxy.md).
 
 ## Settings
 

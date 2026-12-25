@@ -55,3 +55,11 @@ export interface TokenSealer {
   /** A stable fingerprint, 43 characters long, that does not reveal the text. */
   digest(text: string): string;
 }
+
+/** A keyed fingerprint. Only this service can compute one, and nobody can turn it back. */
+export interface KeyedDigest {
+  /** 64 lower-case hexadecimal characters. */
+  of(text: string): string;
+  /** Whether `candidate` is the digest of `text`. Takes the same time whatever the answer. */
+  matches(text: string, candidate: string): boolean;
+}

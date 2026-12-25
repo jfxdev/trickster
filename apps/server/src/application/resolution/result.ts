@@ -34,6 +34,8 @@ export interface MetadataConflict {
 }
 
 export interface ResolvedArtifact {
+  /** The same as that of the release in a search, so that a client can put the two together. */
+  readonly guid: string;
   readonly provider: ProviderIdentity;
   /**
    * The canonical artifact. Its magnet link has been written anew and its torrent metadata checked.
@@ -45,6 +47,13 @@ export interface ResolvedArtifact {
   readonly identity: ReleaseIdentity;
   /** Read from the magnet link, or computed from the torrent metadata. */
   readonly infoHashes: InfoHashes;
+  /**
+   * Whether the metadata of the artifact includes what the search had said about the release. With
+   * `unavailable`, it is only what the provider returned with the artifact, and `null` may have been
+   * known before: after a restart, for lack of memory, because the source has refused access since, or
+   * because it seemed to hold a credential.
+   */
+  readonly searchMetadata: 'merged' | 'unavailable';
   readonly conflicts: readonly MetadataConflict[];
   /** Attributes known from the search for which there was no room. Usually empty. */
   readonly omitted: readonly string[];

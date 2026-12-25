@@ -100,6 +100,7 @@ RUN missing="$(find /opt/browsers -name chrome-headless-shell -type f -exec ldd 
 WORKDIR /app
 COPY --from=toolchain /usr/local/LICENSE /licenses/node/LICENSE
 COPY LICENSE docs/licensing.md /licenses/
+COPY docs/licenses/swagger-ui /licenses/swagger-ui
 COPY --from=dependencies /app/node_modules node_modules
 COPY --from=dependencies /app/packages/sdk packages/sdk
 COPY --from=dependencies /app/apps/server apps/server

@@ -12,6 +12,7 @@ import {
   type ResolutionOutcome,
   type SearchSettings,
 } from '@trickster/server';
+import { createReleaseGuid } from '../../src/application/identity/release-guid.js';
 import { createIdentityLedger } from '../../src/application/identity/verified-identities.js';
 import { createCounters } from '../../src/application/instrumentation.js';
 import { createProviderCalls } from '../../src/application/provider-calls.js';
@@ -73,9 +74,9 @@ export function createResolutionHarness(
     JSON.stringify([id, version, ref]);
   const identities = createIdentityLedger({ clock, keyOf });
   const references = createReferenceCodec({ sealer: sealerWith(1), clock, ttlSeconds: 3600 });
+  const guidOf = createReleaseGuid(sealerWith(9));
   const known = createKnownReleases({
     store: createMemoryStore({ clock, maxBytes: 1024 * 1024, maxEntries: 100 }),
-    clock,
     calls,
     keyOf,
     ttlSeconds: 3600,
@@ -85,6 +86,7 @@ export function createResolutionHarness(
     references,
     known,
     identities,
+    guidOf,
     hasher: contentHasher,
     clock,
     logger,
@@ -98,7 +100,7 @@ export function createResolutionHarness(
   ) => {
     const input: ReleaseCandidateInput = fakeRelease(ref, release);
     const candidate = releaseCandidateSchema.parse(input);
-    known.remember(provider, candidate);
+    known.remember(provider, candidate, calls.refusals(provider));
     return references.issue(provider, candidate);
   };
   const resolve = (
@@ -108,9 +110,12 @@ export function createResolutionHarness(
   return {
     calls,
     executor,
+    guidOf,
     identities,
+    known,
     logger,
     publish,
+    references,
     resolve,
     counts: () => instrumentation.snapshot().counts,
   };

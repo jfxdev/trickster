@@ -34,11 +34,14 @@ interface CurrentPage {
   readonly items: readonly ReleaseCandidate[];
   readonly next: string | undefined;
   readonly stale: boolean;
+  readonly refusals: number;
 }
 
 export interface Taken {
   readonly candidate: ReleaseCandidate;
   readonly stale: boolean;
+  /** Count of the source's refusals from before it said this. */
+  readonly refusals: number;
 }
 
 /** The releases of one provider within one search, read page by page. */
@@ -118,6 +121,7 @@ export class Source {
       items: page.items,
       next: page.nextCursor,
       stale: loaded.stale !== undefined,
+      refusals: loaded.refusals,
     };
     this.#turn();
     return bytes;
@@ -128,7 +132,7 @@ export class Source {
     const page = this.#page;
     const candidate = page?.items[this.#at.offset];
     if (page === undefined || candidate === undefined) return undefined;
-    return { candidate, stale: page.stale };
+    return { candidate, stale: page.stale, refusals: page.refusals };
   }
 
   /** Moves past the release that `peek` has shown. */

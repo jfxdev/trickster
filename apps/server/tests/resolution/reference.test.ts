@@ -11,7 +11,15 @@ const RELEASE = {
   ref: releaseRef('item:7?key=hunter2'),
   category: 'movie',
   infoHash: HASH,
+  provenance: { infoHash: 'source', name: 'source' },
 } as const;
+/** What comes back: of the provenance only that of the hash. */
+const OPENED = {
+  ref: RELEASE.ref,
+  category: 'movie',
+  infoHash: HASH,
+  infoHashOrigin: 'source',
+};
 
 const setup = (key = 1) => {
   const clock = createFakeClock();
@@ -22,9 +30,13 @@ const setup = (key = 1) => {
 describe('release references', () => {
   it('returns exactly what was issued', () => {
     const { codec } = setup();
-    expect(codec.open(codec.issue(A, RELEASE))).toEqual({ provider: A, ...RELEASE });
-    const unknown = { ...RELEASE, infoHash: null };
-    expect(codec.open(codec.issue(A, unknown))).toEqual({ provider: A, ...unknown });
+    expect(codec.open(codec.issue(A, RELEASE))).toEqual({ provider: A, ...OPENED });
+    const { ref, category } = RELEASE;
+    const unknown = { ref, category, infoHash: null };
+    expect(codec.open(codec.issue(A, { ...unknown, provenance: {} }))).toEqual({
+      provider: A,
+      ...unknown,
+    });
   });
 
   it('reveals nothing', () => {
@@ -40,9 +52,9 @@ describe('release references', () => {
     const ref = releaseRef('"'.repeat(2048));
     const provider = { id: 'p'.repeat(40), version: `1.0.0-${'x'.repeat(250)}` };
     const release = { ref, category: 'series', infoHash: 'b'.repeat(64) } as const;
-    const id = codec.issue(provider, release);
+    const id = codec.issue(provider, { ...release, provenance: { infoHash: 'inferred' } });
     expect(id.length).toBeLessThanOrEqual(4096);
-    expect(codec.open(id)).toEqual({ provider, ...release });
+    expect(codec.open(id)).toEqual({ provider, ...release, infoHashOrigin: 'inferred' });
   });
 
   it('expires', () => {

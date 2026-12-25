@@ -53,10 +53,12 @@ export function createProviderHealth(options: ProviderHealthOptions): ProviderHe
         .providers()
         .find((status) => status.manifest.id === providerId)?.manifest;
       if (manifest === undefined) throw new AppError('UNKNOWN_PROVIDER', 'Unknown provider');
+      const refusals = calls.refusals(manifest);
       const loaded = await cache.load({
-        key: `health:1:${manifest.id}:${manifest.version}:${scopeOf(providerId)}`,
+        key: `health:1:${manifest.id}:${manifest.version}:${String(refusals)}:${scopeOf(providerId)}`,
         signal,
         lifetime: () => lifetimeOf(manifest),
+        withdrawn: () => calls.refusals(manifest) !== refusals,
         fetch: (shared) => calls.health(manifest, shared),
       });
       instrumentation.record({
