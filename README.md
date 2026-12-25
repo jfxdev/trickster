@@ -5,9 +5,9 @@ distribution sources. It returns normalized release descriptions and validated a
 references; it never transfers payloads.
 
 > **Status:** early development. The provider contract, registry, conformance toolkit, a secured
-> HTTP skeleton, the shared scraper, plugin loading from a local directory and search exist, and a
-> container image can be built locally. Search has no HTTP endpoint yet, and there is no resolution or
-> official release. See epic #1.
+> HTTP skeleton, the shared scraper, plugin loading from a local directory, search and resolution exist,
+> and a container image can be built locally. Search and resolution have no HTTP endpoint yet, and there is
+> no official release. See epic #1.
 
 Trickster ships no real source integrations. Providers are independently maintained plugins, and
 you are responsible for being authorized to use the sources they access. **Plugins run inside the
@@ -51,16 +51,16 @@ for third-party terms.
 
 ## Configuration
 
-| Variable                | Default     | Notes                                                          |
-| ----------------------- | ----------- | -------------------------------------------------------------- |
-| `TRICKSTER_PASSWORD`    | required    | At least 12 characters; reserved for operator access           |
-| `TRICKSTER_API_KEY`     | required    | At least 32 characters, no spaces; different from the password |
-| `TRICKSTER_HOST`        | `127.0.0.1` |                                                                |
-| `TRICKSTER_PORT`        | `8080`      |                                                                |
-| `TRICKSTER_LOG_LEVEL`   | `info`      | `fatal`, `error`, `warn`, `info`, `debug`, `silent`            |
-| `TRICKSTER_CONFIG_FILE` | none        | Optional YAML file                                             |
-| `TRICKSTER_PLUGIN_DIR`  | none        | Absolute path of the plugin directory; may be read-only        |
-| `TRICKSTER_REDIS_URL`   | none        | Optional second cache level, see [Searching](docs/search.md)   |
+| Variable                | Default     | Notes                                                               |
+| ----------------------- | ----------- | ------------------------------------------------------------------- |
+| `TRICKSTER_PASSWORD`    | required    | At least 12 characters; reserved for operator access                |
+| `TRICKSTER_API_KEY`     | required    | At least 32 characters, no spaces; different from the password      |
+| `TRICKSTER_HOST`        | `127.0.0.1` |                                                                     |
+| `TRICKSTER_PORT`        | `8080`      |                                                                     |
+| `TRICKSTER_LOG_LEVEL`   | `info`      | `fatal`, `error`, `warn`, `info`, `debug`, `silent`                 |
+| `TRICKSTER_CONFIG_FILE` | none        | Optional YAML file                                                  |
+| `TRICKSTER_PLUGIN_DIR`  | none        | Absolute path of the plugin directory; may be read-only             |
+| `TRICKSTER_REDIS_URL`   | none        | Optional cache for what exceeds memory: [Searching](docs/search.md) |
 
 Environment variables override the file. Unknown keys are rejected.
 
@@ -89,6 +89,11 @@ A search asks all enabled providers for the category at once and merges what the
 fails or is slow does not fail the search. Each page is ordered by relevance, with weights you can change.
 Results are cached in memory. See [Searching](docs/search.md) for ranking, limits, cache lifetimes and Redis,
 and run a single replica.
+
+## Resolution
+
+The ID of a release leads to a magnet link or to torrent metadata, through the provider that found it and no
+other. Trickster checks both and never downloads content. See [Resolving releases](docs/resolution.md).
 
 ## Scraper
 

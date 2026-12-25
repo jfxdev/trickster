@@ -1,7 +1,21 @@
 import type { Release, ReleaseRef } from '@trickster/sdk';
 import type { ExecutionFailure, ProviderIdentity } from '../execution/provider-executor.js';
+import type { VerifiedIdentity } from '../identity/verified-identities.js';
 import type { Truncation } from '../instrumentation.js';
 import type { Relevance } from '../ranking/ranker.js';
+
+/**
+ * How far it is known what a release is.
+ *
+ * - `verified`: this application has examined the artifact that the release leads to.
+ * - `declared`: the source states an info hash, which nobody has checked. `release.provenance` tells
+ *   whether the provider read or guessed it. It proves nothing, least of all that two releases are equal.
+ * - `unknown`: there is no info hash.
+ */
+export type ReleaseIdentity =
+  | ({ readonly status: 'verified' } & VerifiedIdentity)
+  | { readonly status: 'declared'; readonly infoHash: string }
+  | { readonly status: 'unknown' };
 
 /** A release as one provider described it. */
 export interface SourceRelease {
@@ -12,14 +26,15 @@ export interface SourceRelease {
    * give it to clients.
    */
   readonly ref: ReleaseRef;
+  readonly identity: ReleaseIdentity;
   /** Taken from an expired cache entry because the source failed. */
   readonly stale: boolean;
 }
 
 export interface SearchResult extends SourceRelease {
   /**
-   * The same content, by verified info hash, as other sources describe it. Nothing is mixed into
-   * `release`, so every value keeps its provenance.
+   * The same content under other references, each as its source describes it. Only a verified
+   * identity makes one. Nothing is mixed into `release`, and conflicting values stay side by side.
    */
   readonly alternatives: readonly SourceRelease[];
 }

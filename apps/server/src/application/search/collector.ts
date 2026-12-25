@@ -1,7 +1,8 @@
-import { provenanceOf, type Release, type ReleaseCandidate, type ReleaseRef } from '@trickster/sdk';
+import type { Release, ReleaseCandidate } from '@trickster/sdk';
 import type { ProviderIdentity } from '../execution/provider-executor.js';
+import type { VerifiedIdentities, VerifiedIdentity } from '../identity/verified-identities.js';
 import { jsonSize } from './normalize.js';
-import type { SearchResult, SourceRelease } from './result.js';
+import type { ReleaseIdentity, SearchResult, SourceRelease } from './result.js';
 import type { Taken } from './source.js';
 
 interface Collected {
@@ -19,28 +20,39 @@ const ALTERNATIVE_BYTES = ','.length;
 export interface CollectorOptions {
   /** Limit for the items as JSON. The first one is always taken, so that every page moves on. */
   readonly maxBytes: number;
-  /** Fingerprints of the releases returned on earlier pages. */
+  /** What {@link Collector.seen} was at the end of the page before. */
   readonly seen: readonly string[];
-  digest(text: string): string;
-  releaseId(provider: ProviderIdentity, ref: ReleaseRef): string;
+  readonly identities: VerifiedIdentities;
+  readonly digest: (text: string) => string;
+  readonly releaseId: (provider: ProviderIdentity, candidate: ReleaseCandidate) => string;
+}
+
+/** A verified identity that contradicts what the source says by now is out of date. */
+function identityOf(
+  { infoHash }: ReleaseCandidate,
+  verified: VerifiedIdentity | undefined,
+): ReleaseIdentity {
+  if (verified !== undefined && (infoHash === null || infoHash === verified.infoHash)) {
+    return Object.freeze({ status: 'verified', ...verified });
+  }
+  return Object.freeze(
+    infoHash === null ? { status: 'unknown' } : { status: 'declared', infoHash },
+  );
 }
 
 /**
- * What makes two releases the same. Only an info hash that a source has stated identifies content.
- * Names, sizes and guesses never do.
+ * Gathers the items of one response and keeps out what has been returned before.
+ *
+ * A release is known by its provider, version and reference. Two of them are one item only if their
+ * identities are verified and equal. What sources declare never merges or drops anything.
  */
-function identityOf({ id }: ProviderIdentity, candidate: ReleaseCandidate): string {
-  const { infoHash, ref } = candidate;
-  return infoHash !== null && provenanceOf(candidate, 'infoHash') === 'source'
-    ? `hash:${infoHash}`
-    : `ref:${id}:${ref}`;
-}
-
-/** Gathers the items of one response and keeps out what has been returned before. */
 export class Collector {
   readonly #options: CollectorOptions;
   readonly #before: ReadonlySet<string>;
-  readonly #items = new Map<string, Collected>();
+  /** Fingerprints of what this page returns, alternatives included. */
+  readonly #added = new Set<string>();
+  readonly #items: Collected[] = [];
+  readonly #verified = new Map<string, Collected>();
   #bytes = '[]'.length;
   #duplicates = 0;
 
@@ -49,50 +61,65 @@ export class Collector {
     this.#before = new Set(options.seen);
   }
 
+  /** Items on this page. */
   get size(): number {
-    return this.#items.size;
+    return this.#items.length;
   }
 
   get duplicates(): number {
     return this.#duplicates;
   }
 
-  /** Every release returned so far, on this page and earlier ones. */
+  /** Fingerprints of every release and every verified identity returned, on this page and before. */
   get seen(): readonly string[] {
-    return [...this.#before, ...this.#items.keys()];
+    return [...this.#before, ...this.#added];
   }
 
   add({ id, version }: ProviderIdentity, { candidate, stale }: Taken): Outcome {
-    const identity = this.#options.digest(identityOf({ id, version }, candidate));
-    if (this.#before.has(identity)) {
-      this.#duplicates += 1;
-      return 'duplicate';
-    }
     const { ref, ...described } = candidate;
-    const same = this.#items.get(identity);
-    const known = same === undefined ? [] : [same.first, ...same.alternatives];
-    if (known.some((other) => other.provider.id === id && other.ref === ref)) {
+    const { digest, identities, releaseId, maxBytes } = this.#options;
+    const provider = Object.freeze({ id, version });
+    const identity = identityOf(candidate, identities.find(provider, ref));
+    const own = digest(JSON.stringify(['release', id, version, ref]));
+    const content =
+      identity.status === 'verified'
+        ? digest(JSON.stringify(['content', identity.infoHash]))
+        : undefined;
+    if (
+      this.#added.has(own) ||
+      this.#before.has(own) ||
+      (content !== undefined && this.#before.has(content))
+    ) {
       this.#duplicates += 1;
       return 'duplicate';
     }
-    const provider = Object.freeze({ id, version });
     const release: Release = Object.freeze({
-      id: this.#options.releaseId(provider, ref),
+      id: releaseId(provider, candidate),
       providerId: id,
       ...described,
     });
-    const found: SourceRelease = Object.freeze({ release, provider, ref, stale });
+    const found: SourceRelease = Object.freeze({ release, provider, ref, identity, stale });
+    const same = content === undefined ? undefined : this.#verified.get(content);
     const bytes = jsonSize(found) + (same === undefined ? ITEM_BYTES : ALTERNATIVE_BYTES);
-    if (this.size > 0 && this.#bytes + bytes > this.#options.maxBytes) return 'full';
+    if (this.size > 0 && this.#bytes + bytes > maxBytes) return 'full';
     this.#bytes += bytes;
-    if (same === undefined) this.#items.set(identity, { first: found, alternatives: [] });
-    else same.alternatives.push(found);
+    this.#added.add(own);
+    if (same !== undefined) {
+      same.alternatives.push(found);
+      return 'added';
+    }
+    const item: Collected = { first: found, alternatives: [] };
+    this.#items.push(item);
+    if (content !== undefined) {
+      this.#added.add(content);
+      this.#verified.set(content, item);
+    }
     return 'added';
   }
 
   results(): readonly SearchResult[] {
     return Object.freeze(
-      [...this.#items.values()].map(({ first, alternatives }) =>
+      this.#items.map(({ first, alternatives }) =>
         Object.freeze({ ...first, alternatives: Object.freeze([...alternatives]) }),
       ),
     );

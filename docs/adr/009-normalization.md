@@ -17,6 +17,8 @@ Status: accepted (issue #2)
 - Provenance is recorded per field as `source`, `inferred` or `unknown`, with attribute fields
   written `attributes.<key>`. A missing entry reads as `unknown`. A `null` or absent value cannot
   be marked `source` or `inferred`.
+- Provenance says where a value comes from, not that it is true. An `infoHash` marked `source` is still only
+  declared. What the application has verified is kept apart from the release (ADR 004).
 - Text is normalized (NFC), stripped of control and bidirectional characters, and rejected if it
   contains HTML markup. Prototype keys and keys that name credentials are rejected.
 

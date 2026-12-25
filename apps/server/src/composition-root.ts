@@ -5,17 +5,14 @@ import { buildApp } from './api/app.js';
 import { createFailureThrottle } from './api/failure-throttle.js';
 import { createProviderCaches } from './application/cache/provider-caches.js';
 import { PROVIDER_CACHE_SHARE } from './application/cache/settings.js';
-import type { ProviderExecutor } from './application/execution/provider-executor.js';
-import type { Counters } from './application/instrumentation.js';
+import { createCounters, type Counters } from './application/instrumentation.js';
 import type { SourceStatus } from './application/network/governor.js';
 import type { ProviderLoader, ScraperFactory } from './application/ports.js';
-import {
-  createContextFactory,
-  type ContextDependencies,
-  type ContextFactory,
-} from './application/provider-context.js';
+import { createProviderCalls, type ProviderCalls } from './application/provider-calls.js';
+import type { ContextDependencies } from './application/provider-context.js';
 import type { ProviderHealthService } from './application/provider-health.js';
-import { createProviderRegistry, type ProviderRegistry } from './application/provider-registry.js';
+import { registerProviders, type ProviderRegistry } from './application/provider-registry.js';
+import type { ArtifactResolutionService } from './application/resolution/resolution-service.js';
 import type { SearchService } from './application/search/search-service.js';
 import { createMemoryStore } from './infrastructure/cache/memory-store.js';
 import { ajvConfigValidator } from './infrastructure/config-validator.js';
@@ -50,14 +47,16 @@ export interface ApplicationOptions {
 export interface Application {
   readonly app: ReturnType<typeof buildApp>;
   readonly settings: Settings;
+  /** Describes the providers. Their code cannot be reached through it. */
   readonly registry: ProviderRegistry;
-  /** Runs provider code. Nothing else should: see ADR 013. */
-  readonly executor: ProviderExecutor;
+  /** The way to call a provider, for every operation: see ADR 013. */
+  readonly calls: ProviderCalls;
   readonly search: SearchService;
+  /** Turns the ID of a release that a search returned into a checked artifact. */
+  readonly resolution: ArtifactResolutionService;
   readonly health: ProviderHealthService;
   /** Counts of what search and caches did. Publishing them is up to #9. */
   readonly counters: Pick<Counters, 'snapshot'>;
-  readonly createContext: ContextFactory;
   /** Operational state of every source. Not the same as liveness or readiness. */
   sources(): readonly SourceStatus[];
   /** Listens and returns the address. */
@@ -72,12 +71,13 @@ export async function createApplication(options: ApplicationOptions): Promise<Ap
   const settings = loadSettings(env);
   const root = createRootLogger(settings.logging.level, options.logDestination);
 
-  const registry = await createProviderRegistry({
+  const registration = await registerProviders({
     loader: options.loader ?? directoryProviderLoader(settings.plugins),
     settings: settings.providers,
     validator: ajvConfigValidator,
     logger: createScopedLogger(root),
   });
+  const { registry } = registration;
   const network =
     options.scrapers === undefined
       ? createNetworkRuntime({
@@ -100,10 +100,18 @@ export async function createApplication(options: ApplicationOptions): Promise<Ap
     scrapers: options.scrapers ?? (network as NonNullable<typeof network>).scrapers,
     caches: createProviderCaches(providerStore, providerLogger),
   };
-  const executor = createInProcessExecutor({ registry, contexts });
+  const executor = createInProcessExecutor({ registration, contexts });
+  const counters = createCounters();
+  const calls = createProviderCalls({
+    executor,
+    clock,
+    instrumentation: counters,
+    limits: settings.search,
+  });
 
   const searching = createSearchRuntime({
-    executor,
+    calls,
+    instrumentation: counters,
     registry,
     settings,
     secrets,
@@ -138,6 +146,7 @@ export async function createApplication(options: ApplicationOptions): Promise<Ap
   } catch (error) {
     // Nobody gets an application to stop, so what has been started must end here.
     searching.refuse();
+    calls.close();
     searching.dispose();
     throw error;
   }
@@ -146,16 +155,17 @@ export async function createApplication(options: ApplicationOptions): Promise<Ap
     app,
     settings,
     registry,
-    executor,
+    calls,
     search: searching.search,
+    resolution: searching.resolution,
     health: searching.health,
-    counters: searching.counters,
-    createContext: createContextFactory(contexts),
+    counters,
     sources,
     start: () => app.listen(settings.server),
     stop: async () => {
       ready = false;
       searching.refuse();
+      calls.close();
       // Both drain at once, so that a long request cannot use up the whole shutdown limit.
       // Providers go first, because the calls they finish may still need the network, which gets
       // what is left of the same grace period.

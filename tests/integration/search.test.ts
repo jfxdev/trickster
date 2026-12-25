@@ -75,7 +75,7 @@ describe('a search through the whole service', () => {
     expect(first.items[0]?.relevance.signals.title).toBeGreaterThan(0.6);
     for (const { release } of first.items) {
       expect(releaseSchema.parse(release)).toEqual(release);
-      expect(release.id).toMatch(/^[\w-]{43}$/);
+      expect(release.id).toMatch(/^[\w-]+$/);
     }
     const second = await search(first.nextCursor);
     expect(names(second)[0]).toBe('Harbor of Clocks');
@@ -144,7 +144,7 @@ describe('with Redis', () => {
     });
   };
 
-  it('finds pages again after a restart, and stores neither queries nor names of keys', async () => {
+  it('uses no page of an earlier run, and shows Redis neither queries nor results', async () => {
     const redis = await startFakeRedis();
     const env = { TRICKSTER_REDIS_URL: redis.url };
     const before = await start({ env });
@@ -152,17 +152,33 @@ describe('with Redis', () => {
     const expected = names(await before.search());
     expect(before.requests.sort()).toEqual(['mock', 'sample']);
 
+    // Another run may have been refused access while Redis was out of reach, and nobody could tell.
     const after = await start({ env });
     await connected(after.logs);
     expect(names(await after.search())).toEqual(expected);
-    expect(after.requests).toEqual([]);
+    expect(after.requests.sort()).toEqual(['mock', 'sample']);
 
-    const keys = [...redis.values.keys()];
-    expect(keys).toHaveLength(2);
-    for (const key of keys) {
-      expect(key).toMatch(/^trickster:search:1:(?:mock:0\.2\.0|sample:1\.0\.0):[\w-]{43}$/);
+    // Only what is known to be harmless leaves the process, and none of it can be read.
+    const entries = [...redis.values];
+    expect(entries.length).toBeGreaterThan(0);
+    for (const [key, value] of entries) {
+      expect(key).toMatch(
+        /^trickster:[\w-]{12}\.1\.0:search:1:(?:mock:0\.2\.0|sample:1\.0\.0):[\w-]{43}$/,
+      );
+      expect(value).toMatch(/^[\w-]+$/);
+      expect(Buffer.from(value, 'base64url').toString('latin1')).not.toMatch(/Reel|Lighthouse/);
     }
+    expect(new Set(entries.map(([key]) => key.split(':')[1])).size).toBe(2);
     expect(before.logs.text() + after.logs.text()).not.toContain('hunter2');
+    await redis.stop();
+  });
+
+  it('keeps probes to itself', async () => {
+    const redis = await startFakeRedis();
+    const { application, logs } = await start({ env: { TRICKSTER_REDIS_URL: redis.url } });
+    await connected(logs);
+    await application.health.check('sample', new AbortController().signal);
+    expect(redis.values.size).toBe(0);
     await redis.stop();
   });
 

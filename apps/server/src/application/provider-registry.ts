@@ -9,6 +9,7 @@ import {
   type ProviderManifest,
 } from '@trickster/sdk';
 import { AppError } from '../domain/errors.js';
+import type { ExecutableProvider, ExecutableProviders } from './execution/executable-providers.js';
 import type { ConfigValidator, ProviderCandidate, ProviderLoader } from './ports.js';
 
 export interface ProviderSettings {
@@ -21,7 +22,7 @@ export interface ProviderSettings {
 export interface EnabledProvider {
   readonly enabled: true;
   readonly manifest: ProviderManifest;
-  readonly provider: Provider;
+  /** May hold a credential of the operator. Do not publish or log it. */
   readonly config: JsonObject;
 }
 
@@ -30,12 +31,19 @@ export interface DisabledProvider {
   readonly manifest: ProviderManifest;
 }
 
+/** Describes a provider. Plain, frozen data: nothing in it can be called. */
 export type RegisteredProvider = EnabledProvider | DisabledProvider;
 
 export interface ProviderRegistry {
+  /** In registration order. */
   list(): readonly RegisteredProvider[];
-  /** Returns an enabled provider or throws `UNKNOWN_PROVIDER` or `PROVIDER_DISABLED`. */
-  require(id: string): EnabledProvider;
+}
+
+export interface ProviderRegistration {
+  /** For everyone. */
+  readonly registry: ProviderRegistry;
+  /** For the executor only. */
+  readonly executables: ExecutableProviders;
 }
 
 export interface RegistryOptions {
@@ -110,9 +118,10 @@ function isProvider(value: unknown): value is Provider {
   );
 }
 
-async function instantiate({ candidate, manifest, config }: Admitted): Promise<RegisteredProvider> {
-  if (config === undefined) return Object.freeze({ enabled: false, manifest });
-
+async function instantiate(
+  { candidate, manifest }: Admitted,
+  config: JsonObject,
+): Promise<ExecutableProvider> {
   let loaded: unknown;
   try {
     loaded = await candidate.load();
@@ -126,33 +135,34 @@ async function instantiate({ candidate, manifest, config }: Admitted): Promise<R
   if (!actual.success || !isDeepStrictEqual(actual.data, manifest)) {
     return reject([`${manifest.id}: loaded manifest differs from the declared manifest`]);
   }
-  return Object.freeze({ enabled: true, manifest, provider: loaded, config });
+  return Object.freeze({ manifest, provider: loaded, config });
 }
 
-export async function createProviderRegistry(options: RegistryOptions): Promise<ProviderRegistry> {
+/** Checks every provider, loads the enabled ones, and keeps their code apart from their description. */
+export async function registerProviders(options: RegistryOptions): Promise<ProviderRegistration> {
   const admitted = admit(await options.loader.discover(), options);
-  const entries = new Map<string, RegisteredProvider>();
+  const descriptions: RegisteredProvider[] = [];
+  const executables = new Map<string, ExecutableProvider>();
   for (const item of admitted) {
-    const entry = await instantiate(item);
-    const { id, deprecation } = entry.manifest;
-    if (entry.enabled && deprecation !== undefined) {
+    const { manifest, config } = item;
+    const { id, deprecation } = manifest;
+    if (config === undefined) {
+      descriptions.push(Object.freeze({ enabled: false, manifest }));
+      continue;
+    }
+    executables.set(id, await instantiate(item, config));
+    descriptions.push(Object.freeze({ enabled: true, manifest, config }));
+    if (deprecation !== undefined) {
       options.logger.warn('provider is deprecated', {
         providerId: id,
         since: deprecation.since,
         replacementId: deprecation.replacementId ?? null,
       });
     }
-    entries.set(id, entry);
   }
-  const all = Object.freeze([...entries.values()]);
-
+  const all = Object.freeze(descriptions);
   return Object.freeze({
-    list: () => all,
-    require: (id: string) => {
-      const entry = entries.get(id);
-      if (entry === undefined) throw new AppError('UNKNOWN_PROVIDER', 'Unknown provider');
-      if (!entry.enabled) throw new AppError('PROVIDER_DISABLED', 'The provider is disabled');
-      return entry;
-    },
+    registry: Object.freeze({ list: () => all }),
+    executables: Object.freeze({ get: (id: string) => executables.get(id) }),
   });
 }

@@ -3,7 +3,7 @@ import { AppError } from '../../domain/errors.js';
 import type { TokenSealer } from '../ports.js';
 
 /** Raised when the state below changes, so that cursors of an older server are refused. */
-const FORMAT = 1;
+const FORMAT = 2;
 /** Far above what a hundred providers with cursors of the greatest length need. */
 const MAX_CURSOR_LENGTH = 1024 * 1024;
 
@@ -25,7 +25,9 @@ export interface SourcePosition {
 /** Everything needed to continue. The server itself remembers nothing. */
 export interface Continuation {
   readonly sources: readonly SourcePosition[];
-  /** Fingerprints of the releases returned so far. */
+  /** Items returned so far. */
+  readonly returned: number;
+  /** Fingerprints of the releases returned so far, and of what they were verified to be. */
   readonly seen: readonly string[];
 }
 
@@ -60,13 +62,14 @@ export function createCursorCodec(options: {
   }
 
   return {
-    encode: (binding, { sources, seen }) =>
+    encode: (binding, { sources, returned, seen }) =>
       sealer.seal(
         JSON.stringify({
           format: FORMAT,
           binding: sealer.digest(binding),
           expiresAt: clock.now() + ttlSeconds * 1000,
           sources,
+          returned,
           seen,
         } satisfies Sealed),
       ),

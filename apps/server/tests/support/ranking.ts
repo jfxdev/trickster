@@ -13,7 +13,7 @@ import {
   type RankingWeights,
   type Relevance,
 } from '@trickster/server';
-import { normalizeCandidate } from '../../src/application/search/normalize.js';
+import { normalizeDescribed } from '../../src/application/search/normalize.js';
 import { fakeRelease } from '../../../../tests/support/fake-executor.js';
 
 export interface ReleaseOptions extends Partial<
@@ -30,7 +30,7 @@ export function released(
   attributes: JsonObject = {},
   { releaseDate, description, providerId = 'a', ...options }: ReleaseOptions = {},
 ): Release {
-  const { ref, ...candidate } = normalizeCandidate(
+  const { ref, ...candidate } = normalizeDescribed(
     releaseCandidateSchema.parse(
       fakeRelease('r', {
         ...options,

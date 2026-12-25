@@ -1,4 +1,4 @@
-import type { JsonObject, SearchField } from '@trickster/sdk';
+import { releaseRef, type JsonObject, type SearchField } from '@trickster/sdk';
 import type { SearchRequest, SearchResponse } from '@trickster/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { after, fakeRelease, type FakeProvider } from '../../../../tests/support/fake-executor.js';
@@ -202,29 +202,41 @@ describe('a cursor', () => {
   });
 });
 
-describe('alternatives', () => {
-  // What makes releases alternatives of each other is up to the collector. Ranking must not care.
+describe('identities', () => {
   const stated = (ref: string, name: string, more: object = {}) =>
     named(ref, name, {}, { infoHash: HASH, provenance: { infoHash: 'source' }, ...more });
+  const clock = provider('a', [stated('1', 'Clock')]);
+  const paper = provider('b', [stated('2', 'Paper', { seeders: 50_000 })]);
 
-  it('keep their provenance and do not change the score', async () => {
-    const lone = createHarness({ providers: [provider('a', [stated('1', 'Clock')])] });
-    const both = createHarness({
-      providers: [
-        provider('a', [stated('1', 'Clock')]),
-        provider('b', [stated('2', 'Paper', { seeders: 50_000 })]),
-      ],
-    });
-    const [alone] = (await lone.search()).items;
-    const { items } = await both.search();
-    const found = items.find(({ provider: { id } }) => id === 'a');
-    expect(found?.relevance).toEqual(alone?.relevance);
-    const sources = items.flatMap(({ alternatives, ...first }) => [first, ...alternatives]);
-    expect(sources.map(({ provider: { id }, ref }) => [id, ref]).sort()).toEqual([
+  it('that sources only declare are ranked as separate releases', async () => {
+    const { items } = await createHarness({ providers: [clock, paper] }).search();
+    expect(items.map(({ ref, identity }) => [ref, identity.status])).toEqual([
+      ['2', 'declared'],
+      ['1', 'declared'],
+    ]);
+    expect(items.flatMap(({ alternatives }) => alternatives)).toEqual([]);
+  });
+
+  it('that are verified and equal make one item, judged by its own description', async () => {
+    const [alone] = (await createHarness({ providers: [clock] }).search()).items;
+    const { search, identities } = createHarness({ providers: [clock, paper] });
+    for (const [id, ref] of [
       ['a', '1'],
       ['b', '2'],
-    ]);
-    for (const { release } of sources) expect(release.provenance).toEqual({ infoHash: 'source' });
+    ] as const) {
+      const verified = { infoHash: HASH, basis: 'torrent' } as const;
+      identities.record({ id, version: '1.0.0' }, releaseRef(ref), verified);
+    }
+    const { items } = await search();
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      ref: '1',
+      identity: { status: 'verified' },
+      release: { metadata: { name: 'Clock' }, provenance: { infoHash: 'source' } },
+      alternatives: [{ ref: '2', release: { metadata: { name: 'Paper' }, seeders: 50_000 } }],
+    });
+    // Neither the better title nor the seeders of the alternative count.
+    expect(items[0]?.relevance).toEqual(alone?.relevance);
   });
 });
 

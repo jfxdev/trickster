@@ -1,5 +1,5 @@
 import { createFakeClock } from '@trickster/provider-testing';
-import { ProviderError } from '@trickster/sdk';
+import { ProviderError, releaseRef } from '@trickster/sdk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryStore } from '../../src/infrastructure/cache/memory-store.js';
 import { fakeRelease, type FakeProvider } from '../../../../tests/support/fake-executor.js';
@@ -111,6 +111,42 @@ describe('caching search pages', () => {
     await expect(search()).resolves.toMatchObject({ items: [], stale: false });
   });
 
+  it.each(['search', 'resolve', 'health'] as const)(
+    'serves no page from before a refusal of the source to a %s, even for another query',
+    async (operation) => {
+      let code: 'ACCESS_DENIED' | 'RATE_LIMITED' | undefined;
+      const answer = <T>(value: T) => {
+        if (code !== undefined) throw new ProviderError(code, 'no');
+        return value;
+      };
+      const { search, calls, counts } = createHarness({
+        providers: [
+          {
+            ...one({}, () => answer(page(['x']))),
+            resolve: () => answer(null),
+            health: () => answer(null),
+          },
+        ],
+      });
+      await search();
+      await wait(300);
+      code = 'ACCESS_DENIED';
+      const { signal } = new AbortController();
+      const provider = { id: 'a', version: '1.0.0' };
+      if (operation === 'search') await search({ query: { ...MOVIE, title: 'other' } });
+      if (operation === 'resolve') await calls.resolve(provider, releaseRef('x'), signal);
+      if (operation === 'health') await calls.health(provider, signal);
+
+      // A source in cooldown may answer with another code.
+      code = 'RATE_LIMITED';
+      expect(await search()).toMatchObject({
+        items: [],
+        providers: [{ status: 'failed', error: { code: 'RATE_LIMITED' } }],
+      });
+      expect(counts()['cache/search/a/stale'] ?? 0).toBe(0);
+    },
+  );
+
   it('does not keep pages with signed URLs or credentials', async () => {
     const release = fakeRelease('x', {
       attributes: { artworkUrl: 'https://cdn.example/a.jpg?X-Amz-Signature=abc' },
@@ -143,6 +179,7 @@ describe('caching search pages', () => {
     const none = {
       get: () => Promise.resolve(undefined),
       set: () => Promise.resolve(),
+      delete: () => Promise.resolve(),
     };
     const damaged = {
       ...none,
