@@ -14,11 +14,11 @@ import type { ContentHasher } from '../ports.js';
 import type { ProviderCalls } from '../provider-calls.js';
 import { inspectPackage } from './inspect-package.js';
 import type {
-  InstallRequest,
   ManagedPluginStatus,
   PluginManagementStatus,
   PluginManager,
   RemovedPluginStatus,
+  TrustApproval,
 } from './plugin-manager.js';
 import type { PluginStore } from './plugin-store.js';
 import type { PluginStoreLimits } from './settings.js';
@@ -47,7 +47,7 @@ export interface PluginManagerOptions {
   readonly sdkVersion?: string;
 }
 
-function checkApproval({ approval }: InstallRequest, actual: PluginDigests, id: string): void {
+function checkApproval(approval: TrustApproval, actual: PluginDigests, id: string): void {
   // Adapters pass on what they were sent, so the type alone is no proof.
   if ((approval as { readonly trusted?: unknown } | undefined)?.trusted !== true) {
     throw new PluginManagementError('NOT_APPROVED', 'the operator has not approved it', id);
@@ -185,7 +185,7 @@ export function createPluginManager(options: PluginManagerOptions): PluginManage
       const { files, source } = request;
       const { manifest, ...content } = inspectPackage(files, hasher, sdkVersion);
       const { id, version, sdk } = manifest;
-      checkApproval(request, content, id);
+      checkApproval(request.approval, content, id);
       if (!isPluginProvenance(source)) {
         throw new PluginManagementError(
           'SOURCE_INVALID',
@@ -244,9 +244,11 @@ export function createPluginManager(options: PluginManagerOptions): PluginManage
         plugin.enabled ? { ...plugin, enabled: false } : undefined,
       ),
 
-    selectVersion: (id, version) =>
+    selectVersion: (id, version, approval) =>
       change(id, 'plugin version selected', async (plugin) => {
-        await assertUsable(id, findVersion(plugin, version));
+        const installed = findVersion(plugin, version);
+        if (approval !== undefined) checkApproval(approval, installed, id);
+        await assertUsable(id, installed);
         return plugin.desiredVersion === version
           ? undefined
           : selectVersion(plugin, version, runningVersion(plugin));

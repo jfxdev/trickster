@@ -66,15 +66,15 @@ works in every state. Whatever is loaded is listed under `removed` until the nex
 Each is one change of the store: complete or not made, one after the other, and safe to repeat. Each resolves to the
 new `PluginManagementStatus` and rejects with `PluginManagementError`.
 
-| Command                      | Checked first                          | Desired state                                                     | At once | Repeated             |
-| ---------------------------- | -------------------------------------- | ----------------------------------------------------------------- | ------- | -------------------- |
-| `install(request)`           | Approval, manifest, SDK, quota         | Adds a version. A new plugin is off                               | –       | No change, or repair |
-| `enable(id)`                 | Files and SDK of the desired version   | On                                                                | –       | No change            |
-| `disable(id)`                | –                                      | Off                                                               | Drains  | No change            |
-| `selectVersion(id, version)` | Files and SDK of that version          | That version; `previousVersion` is the running one, or the former | –       | No change            |
-| `rollback(id, version)`      | Same, and that it is `previousVersion` | That version; `previousVersion` is `null`                         | –       | No change            |
-| `removeVersion(id, version)` | Neither desired, previous nor running  | Without that version                                              | –       | `UNKNOWN_VERSION`    |
-| `remove(id)`                 | –                                      | Without the plugin                                                | Drains  | `UNKNOWN_PLUGIN`     |
+| Command                                 | Checked first                          | Desired state                                                     | At once | Repeated             |
+| --------------------------------------- | -------------------------------------- | ----------------------------------------------------------------- | ------- | -------------------- |
+| `install(request)`                      | Approval, manifest, SDK, quota         | Adds a version. A new plugin is off                               | –       | No change, or repair |
+| `enable(id)`                            | Files and SDK of the desired version   | On                                                                | –       | No change            |
+| `disable(id)`                           | –                                      | Off                                                               | Drains  | No change            |
+| `selectVersion(id, version, approval?)` | Files and SDK of that version          | That version; `previousVersion` is the running one, or the former | –       | No change            |
+| `rollback(id, version)`                 | Same, and that it is `previousVersion` | That version; `previousVersion` is `null`                         | –       | No change            |
+| `removeVersion(id, version)`            | Neither desired, previous nor running  | Without that version                                              | –       | `UNKNOWN_VERSION`    |
+| `remove(id)`                            | –                                      | Without the plugin                                                | Drains  | `UNKNOWN_PLUGIN`     |
 
 An **update** is two commands, `install` and `selectVersion`. If it is interrupted between them, the new version is in the
 store and nothing else has changed.

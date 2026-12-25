@@ -86,9 +86,14 @@ export interface PluginManager {
   disable(id: string): Promise<PluginManagementStatus>;
   /**
    * Verifies an installed version and makes it the desired one: an update, or a step back to any
-   * version. Remembers the one before. What runs goes on serving until the next start.
+   * version. Remembers the one before. What runs goes on serving until the next start. With an
+   * `approval` that names digests, only the version with that content is accepted.
    */
-  selectVersion(id: string, version: string): Promise<PluginManagementStatus>;
+  selectVersion(
+    id: string,
+    version: string,
+    approval?: TrustApproval,
+  ): Promise<PluginManagementStatus>;
   /**
    * Verifies `previousVersion` and makes it the desired one, and remembers none to go back to.
    * `version` has to name it, so that a repeated request does not go back and forth.
