@@ -1,0 +1,89 @@
+import { readFileSync, statSync } from 'node:fs';
+import { providerIdSchema } from '@trickster/sdk';
+import { parse } from 'yaml';
+import { z } from 'zod';
+import type { ProviderSettings } from '../application/provider-registry.js';
+import { AppError } from '../domain/errors.js';
+
+const MAX_CONFIG_BYTES = 256 * 1024;
+
+export const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'silent'] as const;
+export type LogLevel = (typeof LOG_LEVELS)[number];
+
+const hostSchema = z.string().min(1).max(253);
+const portSchema = z.int().min(0).max(65_535);
+const levelSchema = z.enum(LOG_LEVELS);
+
+const fileSchema = z.strictObject({
+  version: z.literal(1),
+  server: z.strictObject({ host: hostSchema.optional(), port: portSchema.optional() }).default({}),
+  logging: z.strictObject({ level: levelSchema.optional() }).default({}),
+  providers: z
+    .record(
+      providerIdSchema,
+      z.strictObject({ enabled: z.boolean().default(false), config: z.unknown().optional() }),
+    )
+    .default({}),
+});
+
+export interface Settings {
+  readonly server: { readonly host: string; readonly port: number };
+  readonly logging: { readonly level: LogLevel };
+  readonly providers: Readonly<Record<string, ProviderSettings>>;
+}
+
+function invalid(issues: readonly string[]): never {
+  throw new AppError('CONFIG_INVALID', 'Invalid configuration', issues);
+}
+
+function readConfigFile(path: string): unknown {
+  let text: string;
+  try {
+    if (statSync(path).size > MAX_CONFIG_BYTES) return invalid(['configuration file is too large']);
+    text = readFileSync(path, 'utf8');
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    return invalid(['configuration file cannot be read']);
+  }
+  try {
+    return parse(text);
+  } catch {
+    // Parser messages quote the file, which may hold values that must not reach logs.
+    return invalid(['configuration file is not valid YAML']);
+  }
+}
+
+function fromEnvironment<T>(
+  env: NodeJS.ProcessEnv,
+  name: string,
+  schema: z.ZodType<T>,
+  convert: (value: string) => unknown = (value) => value,
+): T | undefined {
+  const value = env[name];
+  if (value === undefined || value === '') return undefined;
+  const parsed = schema.safeParse(convert(value));
+  return parsed.success ? parsed.data : invalid([`${name} has an invalid value`]);
+}
+
+/** Precedence: defaults, then the YAML file, then environment variables. */
+export function loadSettings(env: NodeJS.ProcessEnv): Settings {
+  const path = env['TRICKSTER_CONFIG_FILE'];
+  const source = path === undefined || path === '' ? { version: 1 } : readConfigFile(path);
+  const parsed = fileSchema.safeParse(source);
+  if (!parsed.success) {
+    return invalid(parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`));
+  }
+  const file = parsed.data;
+  const digits = (value: string) => (/^\d+$/.test(value) ? Number(value) : value);
+  return {
+    server: {
+      host: fromEnvironment(env, 'TRICKSTER_HOST', hostSchema) ?? file.server.host ?? '127.0.0.1',
+      port: fromEnvironment(env, 'TRICKSTER_PORT', portSchema, digits) ?? file.server.port ?? 8080,
+    },
+    logging: {
+      level:
+        fromEnvironment(env, 'TRICKSTER_LOG_LEVEL', levelSchema) ?? file.logging.level ?? 'info',
+    },
+    providers: file.providers,
+  };
+}
