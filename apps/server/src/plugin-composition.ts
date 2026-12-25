@@ -1,7 +1,7 @@
 import type { Clock, Logger } from '@trickster/sdk';
 import { createPluginManager } from './application/plugins/create-plugin-manager.js';
 import type { PluginManager } from './application/plugins/plugin-manager.js';
-import { activationOf } from './application/plugins/state.js';
+import { activationOf, sameState } from './application/plugins/state.js';
 import type { ProviderSettings } from './application/provider-registry.js';
 import { PluginManagementError } from './domain/managed-plugin.js';
 import type { PluginSource } from './domain/plugin.js';
@@ -18,6 +18,8 @@ export interface PluginStartup {
    * succeeded. Yields nothing in manual mode, in which the operator edits the configuration.
    */
   manage(): PluginManager | undefined;
+  /** Whether the store has changed since, so that `source` may refer to files that are gone. */
+  isOutdated(): Promise<boolean>;
 }
 
 export interface PluginStartupOptions {
@@ -30,13 +32,18 @@ export interface PluginStartupOptions {
 export async function preparePlugins(options: PluginStartupOptions): Promise<PluginStartup> {
   const { settings, clock, logger } = options;
   if (settings.pluginStore.mode === 'manual') {
-    return { source: settings.plugins, providers: settings.providers, manage: () => undefined };
+    return {
+      source: settings.plugins,
+      providers: settings.providers,
+      manage: () => undefined,
+      isOutdated: () => Promise.resolve(false),
+    };
   }
 
   const { dataDirectory: directory, limits } = settings.pluginStore;
   const store = await openFilesystemPluginStore({ directory, clock, logger });
   // First, because an unusable lockfile has to stop the server.
-  const state = await store.read();
+  await store.read();
   // Leftovers do no harm, and every change removes them too. So neither a change that is being made
   // right now nor a read-only file system is a reason not to start.
   await store.recover().catch((error: unknown) => {
@@ -44,6 +51,8 @@ export async function preparePlugins(options: PluginStartupOptions): Promise<Plu
     logger.warn('the plugin store could not be cleaned up', { reason: error.message });
   });
 
+  // After the cleanup, which removes what the state before a concurrent change refers to.
+  const state = await store.read();
   const active = activationOf(state);
   for (const id of Object.keys(settings.providers)) {
     if (!state.plugins.some((plugin) => plugin.id === id)) {
@@ -52,11 +61,12 @@ export async function preparePlugins(options: PluginStartupOptions): Promise<Plu
     }
   }
   return {
-    source: store.source(active),
+    source: store.source(state),
     // Disabled plugins are not handed to the loader at all, so a broken one can be disabled.
     providers: Object.fromEntries(
       active.map(({ id }) => [id, { ...settings.providers[id], enabled: true }]),
     ),
+    isOutdated: async () => !sameState(await store.read(), state),
     manage: () =>
       createPluginManager({
         store,

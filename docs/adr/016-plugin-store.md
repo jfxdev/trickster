@@ -37,21 +37,23 @@ full disks and two processes at once. There is no database.
 ```text
 <data directory>/                         /data by default
   plugins.lock.json                       the committed state, mode 0600
+  .plugins.lock.json.<number>.tmp         the next one, while it is being written
   plugins/                                directories 0700
-    artifacts/<id>/<version>/<artifact digest>/{manifest.json,plugin.mjs}   files 0400
-    staging/<random>/                     one package, while it is being checked
+    artifacts/<id>/<version>/<number>-<artifact digest>/{manifest.json,plugin.mjs}   files 0400
+    staging/<number>/                     one package, while it is being checked
     recovery/plugins.lock.json            the lockfile before the last change
     lock/<number>                         see below
 ```
 
-ID, version and digest are validated before they become part of a path, and the lockfile contains no
+`<number>` is that of the change that created the entry (see [Lock](#lock)). ID, version and digest are
+validated before they become part of a path, and the lockfile contains no
 paths at all. Links below the data directory are refused.
 
 ### Lockfile
 
 JSON with `schemaVersion: 1`, validated strictly. Plugins and versions are lists, because an object would
 silently drop a duplicate key. Equal states give equal bytes. It records both digests, sizes, the SDK
-range, the time of installation and the source. A source is described by names, never by a URL, so a
+range, the number of the change, the time of installation and the source. A source is described by names, never by a URL, so a
 credential or signed link has no place in it.
 
 Anything unexpected stops the server and every operation, and the file is left as it is:
@@ -65,7 +67,8 @@ Anything unexpected stops the server and every operation, and the file is left a
 Every change goes through one function:
 
 1. Refuse an unusable lockfile. Take the lock. On first use write an empty lockfile.
-2. Remove everything that the lockfile does not refer to: leftovers of interrupted changes.
+2. Remove everything that the lockfile does not refer to and no later change created: leftovers of
+   interrupted changes.
 3. Compute the new state from the committed one. Rules and quotas are applied here.
 4. For a new version: write it to `staging`, `fsync`, **read it back and compare the digests**, rename it to
    its place, `fsync` the directory.
@@ -76,11 +79,11 @@ Every change goes through one function:
 
 So an artifact is always complete before the lockfile mentions it, and is deleted only after the lockfile
 has stopped mentioning it. No separate journal is needed. A failure before the commit leaves the old
-state and at most one unused package. An error reported after the rename (`fsync` failed) means that the
-outcome is not known; reading the state tells.
+state and at most one unused package. An error after the rename is always
+`STORE_UNAVAILABLE`, even for a full disk, and means that the outcome is not known; reading the state tells.
 
-The one exception is a repair. When a version is installed again and its stored files are damaged, they
-are replaced in place. A crash in between leaves a version that is still unusable.
+A repair is no exception. When a version is installed again and its stored files are damaged, the new ones get
+a place of their own, and the commit points the version to them.
 
 ### Lock
 
@@ -94,9 +97,21 @@ a lease:
 - A holder trusts its own lease for only 10 seconds since the last touch, and checks it right before each
   commit. One that was suspended gets `LOCK_LOST` and commits nothing.
 
+No check can stop a system call that a suspended process has already begun, so the checks are not what the
+files depend on. **Every holder works under names that carry its own number, and never deletes anything with
+a higher one.** What it does after it has been replaced therefore cannot touch the files of its successors:
+its package and temporary files are leftovers that the next change removes.
+
+What remains is the commit itself, because all holders replace the same lockfile. The check and the rename are
+one synchronous step, so this takes a process that the system suspends exactly between two system calls, for
+more than five seconds, while another one makes a change. That change can then be lost. The process checks
+again afterwards and reports `STORE_UNAVAILABLE`; startup verifies all files as always. Closing this gap needs
+a lock that the kernel enforces, which Node.js does not offer.
+
 The lock is held for **one change**, not for the life of the server, so that a command-line tool can work
 next to a running server. A second process is refused at once (`STORE_BUSY`). Within a process up to
-16 changes wait for each other. Reading and starting need no lock.
+16 changes wait for each other. Reading and starting need no lock. If a change
+removes files while the server verifies them, startup reads the state again, up to three times in all.
 
 ### Startup
 

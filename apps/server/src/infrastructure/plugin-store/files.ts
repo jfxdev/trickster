@@ -1,6 +1,6 @@
 import { renameSync } from 'node:fs';
-import { lstat, mkdir, open, rm } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { lstat, mkdir, open } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import { PluginManagementError } from '../../domain/managed-plugin.js';
 
 /** The code of a system error, such as `ENOENT`. */
@@ -61,21 +61,18 @@ export async function writeNewFile(path: string, bytes: Uint8Array, mode: number
 }
 
 /**
- * Replaces a file atomically and durably: readers, and a restart after a crash, see either the old
- * or the new content. `confirm` runs right before the replacement and prevents it by throwing.
+ * Replaces a file atomically: readers see either the old or the new content. It is durable once the
+ * directory has been synchronized. `confirm` runs right before the replacement and prevents it by
+ * throwing. `temporary` must not be used by anyone else, or its content could be exchanged.
  */
 export async function replaceFile(
-  directory: string,
-  name: string,
+  path: string,
+  temporary: string,
   bytes: Uint8Array,
   confirm: () => void,
 ): Promise<void> {
-  // A fixed name, so that interrupted attempts cannot pile up.
-  const temporary = join(directory, `.${name}.tmp`);
-  await rm(temporary, { recursive: true, force: true });
   await writeNewFile(temporary, bytes, 0o600);
   // Synchronous, so that nothing else in this process can happen in between.
   confirm();
-  renameSync(temporary, join(directory, name));
-  await syncDirectory(directory);
+  renameSync(temporary, path);
 }

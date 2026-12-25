@@ -12,11 +12,16 @@ import type { PluginManager } from './application/plugins/plugin-manager.js';
 import { createProviderCalls, type ProviderCalls } from './application/provider-calls.js';
 import type { ContextDependencies } from './application/provider-context.js';
 import type { ProviderHealthService } from './application/provider-health.js';
-import { registerProviders, type ProviderRegistry } from './application/provider-registry.js';
+import {
+  registerProviders,
+  type ProviderRegistration,
+  type ProviderRegistry,
+} from './application/provider-registry.js';
 import type { ArtifactResolutionService } from './application/resolution/resolution-service.js';
 import type { SearchService } from './application/search/search-service.js';
 import { createMemoryStore } from './infrastructure/cache/memory-store.js';
 import { AppError } from './domain/errors.js';
+import { PluginError } from './domain/plugin.js';
 import { ajvConfigValidator } from './infrastructure/config-validator.js';
 import { loadSettings, type Settings } from './infrastructure/config.js';
 import { createInProcessExecutor } from './infrastructure/execution/in-process-executor.js';
@@ -28,7 +33,7 @@ import {
   type NetworkOverrides,
 } from './infrastructure/scraper/network-runtime.js';
 import { systemClock } from './infrastructure/system-clock.js';
-import { preparePlugins } from './plugin-composition.js';
+import { preparePlugins, type PluginStartup } from './plugin-composition.js';
 import { createSearchRuntime } from './search-composition.js';
 
 // Leaves room for the browser to close within the process's shutdown limit.
@@ -73,6 +78,32 @@ export interface Application {
   stop(): Promise<void>;
 }
 
+/** Loads the plugins, again if another process has changed them before they were verified. */
+async function loadPlugins(
+  settings: Settings,
+  options: ApplicationOptions,
+  clock: Clock,
+  root: ReturnType<typeof createRootLogger>,
+  attempts = 3,
+): Promise<{ startup: PluginStartup; registration: ProviderRegistration }> {
+  const logger = createScopedLogger(root);
+  const startup = await preparePlugins({ settings, clock, logger });
+  try {
+    const registration = await registerProviders({
+      loader: options.loader ?? directoryProviderLoader(startup.source),
+      settings: startup.providers,
+      validator: ajvConfigValidator,
+      logger,
+    });
+    return { startup, registration };
+  } catch (error) {
+    // A `PluginError` means that no plugin has run yet.
+    const again = error instanceof PluginError && attempts > 1 && (await startup.isOutdated());
+    if (!again) throw error;
+    return loadPlugins(settings, options, clock, root, attempts - 1);
+  }
+}
+
 export async function createApplication(options: ApplicationOptions): Promise<Application> {
   const { env, clock = systemClock } = options;
   const secrets = loadSecrets(env);
@@ -82,18 +113,8 @@ export async function createApplication(options: ApplicationOptions): Promise<Ap
   if (options.loader !== undefined && configured.pluginStore.mode === 'managed') {
     throw new AppError('CONFIG_INVALID', 'The plugin store cannot be combined with a loader');
   }
-  const startup = await preparePlugins({
-    settings: configured,
-    clock,
-    logger: createScopedLogger(root),
-  });
+  const { startup, registration } = await loadPlugins(configured, options, clock, root);
   const settings: Settings = { ...configured, providers: startup.providers };
-  const registration = await registerProviders({
-    loader: options.loader ?? directoryProviderLoader(startup.source),
-    settings: settings.providers,
-    validator: ajvConfigValidator,
-    logger: createScopedLogger(root),
-  });
   const { registry } = registration;
   const plugins = startup.manage();
   const network =

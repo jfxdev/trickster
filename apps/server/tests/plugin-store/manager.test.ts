@@ -1,4 +1,4 @@
-import { rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ProviderManifestInput } from '@trickster/sdk';
 import type { InstallRequest, PluginPackage, PluginProvenance } from '@trickster/server';
@@ -24,8 +24,11 @@ afterEach(() => {
 });
 
 const v = (version: string) => installRequest({ version });
-const artifactOf = (id: string, version: string, sha256: string): string =>
-  join(data.root, 'plugins/artifacts', id, version, sha256, 'plugin.mjs');
+const artifactOf = (id: string, version: string): string => {
+  const directory = join(data.root, 'plugins/artifacts', id, version);
+  const [stored = ''] = readdirSync(directory);
+  return join(directory, stored, 'plugin.mjs');
+};
 
 describe('inspecting', () => {
   it('describes a package without storing it', async () => {
@@ -91,6 +94,7 @@ describe('installing', () => {
           previousVersion: null,
           versions: [
             {
+              generation: 1,
               version: '1.0.0',
               sdk: '^0.2.0',
               ...digests,
@@ -145,6 +149,14 @@ describe('installing', () => {
     ['an unknown type', { type: 'url', url: 'https://user:secret-value@host.example' }],
     ['an inherited name', { type: 'constructor' }],
     ['a surplus field', { type: 'local', path: '/secret-value' }],
+    [
+      'an accessor, which would not be written',
+      new (class {
+        get type() {
+          return 'local';
+        }
+      })(),
+    ],
     ['a missing field', { type: 'github', repository: 'owner/name', tag: 'v1' }],
     [
       'a URL instead of a host',
@@ -180,20 +192,25 @@ describe('installing', () => {
 
   it('does nothing when repeated, except for repairing damaged files', async () => {
     const { manager, logger, store } = await data.open();
-    const { digests } = pluginPackage();
     const first = await manager.install(v('1.0.0'));
     data.clock.advance(60_000);
     await expect(manager.install(v('1.0.0'))).resolves.toEqual(first);
     expect(logger.entries).toHaveLength(1);
 
-    const file = artifactOf('sample', '1.0.0', digests.artifactSha256);
+    const file = artifactOf('sample', '1.0.0');
     rmSync(file);
     writeFileSync(file, 'something else');
     const [installed] = first.plugins[0]?.versions ?? [];
     if (installed === undefined) throw new Error('not installed');
     await expect(reasonOf(store.verify('sample', installed))).resolves.toBe('ARTIFACT_INVALID');
-    await expect(manager.install(v('1.0.0'))).resolves.toEqual(first);
-    await expect(store.verify('sample', installed)).resolves.toBeUndefined();
+    // The repaired files get a place of their own, and only that changes.
+    const repaired = await manager.install(v('1.0.0'));
+    const [version] = repaired.plugins[0]?.versions ?? [];
+    if (version === undefined) throw new Error('not installed');
+    expect(version.generation).toBeGreaterThan(installed.generation);
+    expect(version).toEqual({ ...installed, generation: version.generation });
+    await expect(store.verify('sample', version)).resolves.toBeUndefined();
+    expect(existsSync(file)).toBe(false);
   });
 
   it('enforces the quotas and never removes a version to make room', async () => {
@@ -281,11 +298,7 @@ describe('the desired state', () => {
     const { manager } = await data.open();
     await manager.install(v('1.0.0'));
     await manager.install(v('1.1.0'));
-    const file = artifactOf(
-      'sample',
-      '1.1.0',
-      pluginPackage({ version: '1.1.0' }).digests.artifactSha256,
-    );
+    const file = artifactOf('sample', '1.1.0');
     rmSync(file);
     const before = data.state();
     await expect(reasonOf(manager.selectVersion('sample', '1.1.0'))).resolves.toBe(

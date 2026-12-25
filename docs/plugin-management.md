@@ -77,7 +77,8 @@ At startup the loader checks enabled plugins again and reports `PLUGINS_INVALID`
 ## Recover
 
 **After a crash** there is nothing to do. The state is the one before or after the interrupted change, and
-leftovers are removed at the next start or change.
+leftovers are removed at the next start or change. If the interrupted change was a repair, the version is still
+damaged, and a restart does not help: install it again.
 
 **When the server does not start** because of the lockfile or an enabled plugin, stop it and go back to the
 state before the last change:
@@ -88,7 +89,12 @@ cp plugins.lock.json plugins.lock.json.broken   # keep it, to find out what happ
 cp plugins/recovery/plugins.lock.json plugins.lock.json
 ```
 
-This holds one step only. It does not bring back the files of a plugin that was removed. After
+Compare the two files first. The copy holds one step only, and after an interrupted change it can be the same as
+the current state. Then it undoes nothing, and you need a backup.
+
+The copy does not bring back files either. Those of a removed plugin or version are deleted at once. If the copy
+mentions them, take them from a backup of `plugins/artifacts`, or install the version again; until then it fails
+with `ARTIFACT_INVALID`, and stops startup if it is the desired version of an enabled plugin. After
 `LOCKFILE_UNSUPPORTED` go back to the version of Trickster that wrote the file instead. Never delete the
 lockfile to get rid of an error: without it the server cannot tell which files it may keep, and refuses to
 start.
@@ -97,6 +103,9 @@ start.
 
 Copy `plugins.lock.json` and `plugins/artifacts` **together, while the server is stopped** or nothing is being
 changed. The other directories are not needed. Restore both together as well: files that the lockfile does
-not mention are deleted. The backup contains no secrets; they are in your configuration and environment.
+not mention are deleted.
+
+The lockfile contains no credentials, and Trickster adds none to the artifacts. But they are other people's
+code, and may contain something confidential. Protect a backup as you protect the data directory.
 
 To start over, stop the server and delete `plugins.lock.json` and `plugins`.

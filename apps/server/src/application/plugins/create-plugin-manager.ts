@@ -24,6 +24,7 @@ import {
   findPlugin,
   findVersion,
   replacePlugin,
+  replaceVersion,
   sameContent,
   selectVersion,
 } from './state.js';
@@ -127,17 +128,18 @@ export function createPluginManager(options: PluginManagerOptions): PluginManage
         );
       }
 
-      const { manifestSha256, artifactSha256 } = content;
-      const add = { id, version, manifestSha256, artifactSha256, files };
       let changed = true as boolean;
-      const state = await store.update(async (current) => {
+      const state = await store.update(async (current, generation) => {
         const installed = current.plugins
           .find((plugin) => plugin.id === id)
           ?.versions.find((entry) => entry.version === version);
         if (installed === undefined) {
           const installedAt = new Date(clock.now()).toISOString();
-          const added = { version, sdk, ...content, source, installedAt };
-          return { state: addVersion(current, id, added, limits), add };
+          const added = { version, generation, sdk, ...content, source, installedAt };
+          return {
+            state: addVersion(current, id, added, limits),
+            add: { id, version: added, files },
+          };
         }
         if (!sameContent(installed, content)) {
           throw new PluginManagementError(
@@ -151,9 +153,15 @@ export function createPluginManager(options: PluginManagerOptions): PluginManage
           () => false,
         );
         changed = !intact;
-        return intact ? undefined : { state: current, add };
+        if (intact) return undefined;
+        const repaired = { ...installed, generation };
+        return {
+          state: replaceVersion(current, id, repaired),
+          add: { id, version: repaired, files },
+        };
       });
       if (changed) {
+        const { artifactSha256 } = content;
         logger.info('plugin installed', { pluginId: id, version, artifactSha256 });
       }
       return describe(state);

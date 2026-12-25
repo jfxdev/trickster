@@ -1,14 +1,13 @@
-import { randomUUID } from 'node:crypto';
-import { mkdir, readdir, rename, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, readdir, rename, rm, rmdir } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import type { Clock, Logger } from '@trickster/sdk';
-import type {
-  PluginChange,
-  PluginStore,
-  StoredPlugin,
-} from '../../application/plugins/plugin-store.js';
-import { NO_PLUGINS } from '../../application/plugins/state.js';
-import { PluginManagementError, type PluginState } from '../../domain/managed-plugin.js';
+import type { PluginChange, PluginStore } from '../../application/plugins/plugin-store.js';
+import { findVersion, NO_PLUGINS } from '../../application/plugins/state.js';
+import {
+  PluginManagementError,
+  type InstalledVersion,
+  type PluginState,
+} from '../../domain/managed-plugin.js';
 import type { PluginPin } from '../../domain/plugin.js';
 import { FileProblem, readCanonicalFile, resolveRoot } from '../plugins/confined-file.js';
 import { ARTIFACT_FILE, MANIFEST_FILE, verifyPlugin } from '../plugins/verify-plugin.js';
@@ -26,6 +25,7 @@ import { MAX_LOCKFILE_BYTES, parseLockfile, serializeLockfile } from './lockfile
 export const LOCKFILE = 'plugins.lock.json';
 const ARTIFACTS = 'plugins/artifacts';
 const STAGING = 'plugins/staging';
+const RECOVERY = 'plugins/recovery';
 const READ_ATTEMPTS = 10;
 /** Changes of this process that may wait for each other. */
 const MAX_PENDING = 16;
@@ -43,16 +43,29 @@ interface Committed {
   readonly bytes?: Buffer;
 }
 
-/** ID, version and digest have been validated, and contain nothing that is special in a path. */
-const versionPath = ({ id, version, artifactSha256 }: StoredPlugin): string =>
-  `${ARTIFACTS}/${id}/${version}/${artifactSha256}`;
+/**
+ * ID, version and digest have been validated, and contain nothing that is special in a path. No two
+ * changes ever use the same path, not even for the same content.
+ */
+const versionPath = (id: string, version: InstalledVersion): string =>
+  `${ARTIFACTS}/${id}/${version.version}/${String(version.generation)}-${version.artifactSha256}`;
 
-const pinOf = (plugin: StoredPlugin): PluginPin => ({
-  id: plugin.id,
-  path: versionPath(plugin),
-  manifestSha256: plugin.manifestSha256,
-  artifactSha256: plugin.artifactSha256,
+const pinOf = (id: string, version: InstalledVersion): PluginPin => ({
+  id,
+  path: versionPath(id, version),
+  manifestSha256: version.manifestSha256,
+  artifactSha256: version.artifactSha256,
 });
+
+/** Unique to one change, and recognizable when it is left behind. */
+const temporaryName = (generation: number): string => `.${LOCKFILE}.${String(generation)}.tmp`;
+const TEMPORARY = /^\.plugins\.lock\.json\.(\d+)\.tmp$/;
+
+/** The change that created an entry. 0 for anything that does not belong here. */
+const generationOf = (name: string): number => Number(/^(\d+)(?:-|$)/.exec(name)?.[1] ?? 0);
+
+const versionsOf = ({ plugins }: PluginState) =>
+  plugins.flatMap(({ id, versions }) => versions.map((version) => ({ id, version })));
 
 async function list(directory: string) {
   try {
@@ -60,6 +73,15 @@ async function list(directory: string) {
   } catch (error) {
     if (errno(error) === 'ENOENT') return [];
     throw error;
+  }
+}
+
+async function removeIfEmpty(directory: string): Promise<void> {
+  try {
+    await rmdir(directory);
+  } catch (error) {
+    // Someone has put something into it, or removed it.
+    if (!['ENOTEMPTY', 'EEXIST', 'ENOENT'].includes(errno(error) ?? '')) throw error;
   }
 }
 
@@ -101,7 +123,7 @@ export async function openFilesystemPluginStore({
         throw new PluginManagementError('LOCKFILE_INVALID', error.message);
       }
       // The first change writes a lockfile before anything else, so these cannot be there first.
-      const traces = [...(await list(at(ARTIFACTS))), ...(await list(at('plugins/recovery')))];
+      const traces = [...(await list(at(ARTIFACTS))), ...(await list(at(RECOVERY)))];
       if (traces.length === 0) return { state: NO_PLUGINS };
       throw new PluginManagementError(
         'LOCKFILE_MISSING',
@@ -111,69 +133,87 @@ export async function openFilesystemPluginStore({
     return { state: parseLockfile(bytes), bytes };
   }
 
-  /** Removes everything that no installed version refers to. Links are removed, not followed. */
-  async function sweep({ plugins }: PluginState): Promise<void> {
-    const discard = (...path: string[]) => rm(join(...path), { recursive: true, force: true });
-    for (const { name } of await list(at(STAGING))) await discard(at(STAGING), name);
-
-    const wanted = new Set<string>();
-    for (const plugin of plugins) {
-      for (const version of plugin.versions) {
-        const path = versionPath({ id: plugin.id, ...version });
-        // The version and its parents.
-        for (let end = path.length; end > ARTIFACTS.length; end = path.lastIndexOf('/', end - 1)) {
-          wanted.add(path.slice(0, end));
-        }
-      }
-    }
+  /**
+   * Removes everything that no installed version refers to, except what a later change has created.
+   * Links are removed, not followed.
+   */
+  async function sweep(state: PluginState, { generation }: Lease): Promise<void> {
+    const wanted = versionsOf(state).map(({ id, version }) => versionPath(id, version));
     const visit = async (parent: string, depth: number): Promise<void> => {
       for (const entry of await list(at(parent))) {
         const path = `${parent}/${entry.name}`;
-        if (!wanted.has(path)) await discard(at(path));
-        else if (depth > 1 && entry.isDirectory()) await visit(path, depth - 1);
+        if (depth === 0) {
+          const keep = wanted.includes(path) || generationOf(entry.name) > generation;
+          if (!keep) await rm(at(path), { recursive: true, force: true });
+          continue;
+        }
+        if (entry.isDirectory()) await visit(path, depth - 1);
+        if (wanted.some((used) => used.startsWith(`${path}/`))) continue;
+        if (entry.isDirectory()) await removeIfEmpty(at(path));
+        else await rm(at(path), { force: true });
       }
     };
-    await visit(ARTIFACTS, 3);
+    await visit(STAGING, 0);
+    await visit(ARTIFACTS, 2);
+    for (const directory of [root, at(RECOVERY)]) {
+      for (const { name } of await list(directory)) {
+        const creator = TEMPORARY.exec(name)?.[1];
+        if (creator !== undefined && Number(creator) <= generation) {
+          await rm(join(directory, name), { recursive: true, force: true });
+        }
+      }
+    }
   }
 
   async function commit(next: Buffer, { bytes }: Committed, lease: Lease): Promise<void> {
-    if (bytes !== undefined) {
-      await replaceFile(at('plugins/recovery'), LOCKFILE, bytes, () => {
-        lease.assertHeld();
-      });
-    }
-    await replaceFile(root, LOCKFILE, next, () => {
+    const temporary = temporaryName(lease.generation);
+    const confirm = (): void => {
       lease.assertHeld();
-    });
+    };
+    if (bytes !== undefined) {
+      const recovery = at(RECOVERY);
+      await replaceFile(join(recovery, LOCKFILE), join(recovery, temporary), bytes, confirm);
+      await syncDirectory(recovery);
+    }
+    await replaceFile(at(LOCKFILE), at(temporary), next, confirm);
+    try {
+      await syncDirectory(root);
+      // The system can suspend a process even between the check and the rename.
+      lease.assertHeld();
+    } catch {
+      // Whatever the cause is, this is not one of the failures that change nothing.
+      throw new PluginManagementError(
+        'STORE_UNAVAILABLE',
+        'the change was written, but may not last; check the status',
+      );
+    }
   }
 
   /** Stages, verifies and promotes one version. Nothing refers to it until the commit. */
   async function add(
-    { files, ...plugin }: NonNullable<PluginChange['add']>,
+    { id, version, files }: NonNullable<PluginChange['add']>,
     lease: Lease,
   ): Promise<void> {
-    const name = randomUUID();
-    const staged = join(at(STAGING), name);
+    const staging = `${STAGING}/${String(lease.generation)}`;
+    const staged = at(staging);
     try {
       await mkdir(staged, { mode: 0o700 });
       await writeNewFile(join(staged, MANIFEST_FILE), files.manifest, 0o400);
       await writeNewFile(join(staged, ARTIFACT_FILE), files.artifact, 0o400);
       await syncDirectory(staged);
       // Reads the files back, so that what is promoted is known to be what was approved.
-      await check({ ...pinOf(plugin), path: `${STAGING}/${name}` });
+      await check({ ...pinOf(id, version), path: staging });
     } catch (error) {
       // The next change would do it too, but a full disk should not have to wait for one.
       await rm(staged, { recursive: true, force: true }).catch(() => undefined);
       throw error;
     }
 
-    const target = at(versionPath(plugin));
-    const parent = join(target, '..');
-    await ensureDirectory(join(parent, '..'));
+    const target = at(versionPath(id, version));
+    const parent = dirname(target);
+    await ensureDirectory(dirname(parent));
     await ensureDirectory(parent);
     lease.assertHeld();
-    // Only there if it is damaged: the sweep removed it otherwise.
-    await rm(target, { recursive: true, force: true });
     await rename(staged, target);
     await syncDirectory(parent);
   }
@@ -189,9 +229,10 @@ export async function openFilesystemPluginStore({
 
   async function transact(change: Parameters<PluginStore['update']>[0]): Promise<PluginState> {
     // Refuses an unusable lockfile before anything is written.
-    await load();
+    const { state: found } = await load();
+    const used = versionsOf(found).map(({ version }) => version.generation);
     for (const path of ['plugins', 'plugins/lock']) await ensureDirectory(at(path));
-    const lease = await acquireLease(at('plugins/lock'), clock);
+    const lease = await acquireLease(at('plugins/lock'), clock, Math.max(0, ...used));
     try {
       let committed = await load();
       if (committed.bytes === undefined) {
@@ -199,20 +240,21 @@ export async function openFilesystemPluginStore({
         await commit(bytes, committed, lease);
         committed = { ...committed, bytes };
       }
-      for (const path of [ARTIFACTS, STAGING, 'plugins/recovery']) await ensureDirectory(at(path));
+      for (const path of [ARTIFACTS, STAGING, RECOVERY]) await ensureDirectory(at(path));
       lease.assertHeld();
-      await sweep(committed.state);
+      await sweep(committed.state, lease);
 
-      const next = await change(committed.state);
+      const next = await change(committed.state, lease.generation);
       if (next === undefined) return committed.state;
       const bytes = serializeLockfile(next.state);
+      // Before anything is stored: what cannot be read back must not be committed.
+      const state = parseLockfile(bytes);
       if (next.add !== undefined) await add(next.add, lease);
       await commit(bytes, committed, lease);
 
-      const state = parseLockfile(bytes);
       try {
         lease.assertHeld();
-        await sweep(state);
+        await sweep(state, lease);
       } catch (error) {
         // The change has been made. The next one tries again.
         logger.warn('unused plugin files could not be removed yet', {
@@ -256,11 +298,16 @@ export async function openFilesystemPluginStore({
   return Object.freeze<PluginStore>({
     read: () => guarded(async () => (await load()).state),
     update,
-    verify: (id, version) => guarded(() => check(pinOf({ id, ...version }))),
+    verify: (id, version) => guarded(() => check(pinOf(id, version))),
     recover: async () => {
       await update(() => undefined);
     },
-    source: (plugins) => ({ directory: root, allow: plugins.map(pinOf) }),
+    source: ({ plugins }) => ({
+      directory: root,
+      allow: plugins
+        .filter(({ enabled }) => enabled)
+        .map((plugin) => pinOf(plugin.id, findVersion(plugin, plugin.desiredVersion))),
+    }),
     async close() {
       closed = true;
       await last;

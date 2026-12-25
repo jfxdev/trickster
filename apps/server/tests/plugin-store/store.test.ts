@@ -31,7 +31,7 @@ afterEach(() => {
 
 const at = (...path: string[]) => join(data.root, ...path);
 const { digests } = pluginPackage();
-const VERSION = `plugins/artifacts/sample/1.0.0/${digests.artifactSha256}`;
+const VERSION = `plugins/artifacts/sample/1.0.0/1-${digests.artifactSha256}`;
 const install = async () => {
   const opened = await data.open();
   await opened.manager.install(installRequest());
@@ -233,9 +233,40 @@ describe('leftovers', () => {
     cpSync(at('plugins/artifacts/sample'), at('plugins/artifacts/other'), { recursive: true });
     cpSync(at(VERSION), at('plugins/artifacts/sample/1.0.0/older'), { recursive: true });
     writeFileSync(at('plugins/artifacts/sample/file'), 'x');
-    mkdirSync(at('.plugins.lock.json.tmp'));
+    mkdirSync(at('.plugins.lock.json.1.tmp'));
+    writeFileSync(at('plugins/recovery/.plugins.lock.json.1.tmp'), 'half');
     await manager.enable('sample');
     expect(data.files()).toEqual(expected);
+  });
+});
+
+describe('what a later change has created', () => {
+  it('is not removed by an earlier one', async () => {
+    const { store } = await install();
+    const later = [
+      '.plugins.lock.json.9.tmp',
+      'plugins/recovery/.plugins.lock.json.9.tmp',
+      'plugins/staging/9/plugin.mjs',
+      `plugins/artifacts/other/1.0.0/9-${digests.artifactSha256}/plugin.mjs`,
+    ];
+    for (const path of later) {
+      mkdirSync(at(path, '..'), { recursive: true });
+      writeFileSync(at(path), 'x');
+    }
+    await store.recover();
+    expect(data.files()).toEqual(expect.arrayContaining(later));
+  });
+});
+
+describe('a store that was restored without its lock', () => {
+  it('goes on with numbers that no installed version has', async () => {
+    const { manager } = await install();
+    await manager.install(installRequest({ version: '1.1.0' }));
+    rmSync(at('plugins/lock'), { recursive: true });
+    const { plugins } = await manager.install(installRequest({ version: '1.2.0' }));
+    const numbers = plugins[0]?.versions.map(({ generation }) => generation) ?? [];
+    expect(new Set(numbers).size).toBe(3);
+    expect(Math.max(...numbers)).toBe(numbers.at(-1));
   });
 });
 

@@ -12,11 +12,18 @@ const RENEW_MS = 3000;
 const TRUST_MS = 10_000;
 
 export interface Lease {
+  /**
+   * Higher than that of every earlier holder. Whatever a holder creates carries this number, and it
+   * deletes nothing with a higher one. So one that was suspended and goes on too late cannot harm
+   * its successors, even in the middle of an operation that no check can stop.
+   */
+  readonly generation: number;
   /** Throws `LOCK_LOST` unless this process may still change the store. */
   assertHeld(): void;
   release(): Promise<void>;
 }
 
+export const MAX_GENERATION = 999_999_999_999_999;
 const GENERATION = /^[1-9]\d{0,14}$/;
 const generations = (names: readonly string[]): number[] =>
   names.filter((name) => GENERATION.test(name)).map(Number);
@@ -32,8 +39,11 @@ const busy = (): PluginManagementError =>
  * file that its holder keeps touching. Each holder creates the file with the next number, which
  * only one process can, and the file with the highest number counts. A released lease is one whose
  * time is up: the file stays, because a number must never be used twice.
+ *
+ * `used` is the highest number in the committed state. It only matters if the state was restored
+ * from a backup, which does not contain the lock.
  */
-export async function acquireLease(directory: string, clock: Clock): Promise<Lease> {
+export async function acquireLease(directory: string, clock: Clock, used = 0): Promise<Lease> {
   const current = latest(await readdir(directory));
   if (current > 0) {
     const { mtimeMs } = await stat(join(directory, String(current))).catch((error: unknown) => {
@@ -45,7 +55,7 @@ export async function acquireLease(directory: string, clock: Clock): Promise<Lea
     if (Math.abs(clock.now() - mtimeMs) < LEASE_MS) throw busy();
   }
 
-  const own = current + 1;
+  const own = Math.max(current, used) + 1;
   const file = join(directory, String(own));
   let renewedAt = clock.now();
   const renew = async (at: number): Promise<void> => {
@@ -80,6 +90,7 @@ export async function acquireLease(directory: string, clock: Clock): Promise<Lea
   }, RENEW_MS).unref();
 
   return Object.freeze({
+    generation: own,
     assertHeld() {
       const fresh = Math.abs(clock.now() - renewedAt) < TRUST_MS;
       if (!fresh || latest(readdirSync(directory)) !== own) {

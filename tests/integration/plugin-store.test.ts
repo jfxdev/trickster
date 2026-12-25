@@ -110,9 +110,16 @@ describe('managed plugins', () => {
     await managerOf(first).install(request('1.0.0', {}, 'disabled'));
     const damaged = await managerOf(first).install(request('1.0.0', { id: 'damaged' }));
     const [version] = damaged.plugins[0]?.versions ?? [];
-    rmSync(join(data.root, 'plugins/artifacts/damaged/1.0.0', String(version?.artifactSha256)), {
-      recursive: true,
-    });
+    rmSync(
+      join(
+        data.root,
+        'plugins/artifacts/damaged/1.0.0',
+        `${String(version?.generation)}-${String(version?.artifactSha256)}`,
+      ),
+      {
+        recursive: true,
+      },
+    );
     const second = await restart();
     expect(versions(second)).toEqual([]);
     expect(executed()).toEqual([]);
@@ -130,8 +137,9 @@ describe('managed plugins', () => {
         await managerOf(first).install(request('1.0.0', { id }, name));
         await managerOf(first).enable(id);
       }
-      const { digests } = pluginPackage({ version: '1.0.0', id: 'sample' }, name);
-      const file = join('plugins/artifacts/sample/1.0.0', digests.artifactSha256, name);
+      const parent = 'plugins/artifacts/sample/1.0.0';
+      const [stored = ''] = readdirSync(join(data.root, parent));
+      const file = join(parent, stored, name);
       rmSync(join(data.root, file));
       writeFileSync(join(data.root, file), '{"id":"sample"}');
       await expect(restart()).rejects.toMatchObject({
@@ -265,8 +273,8 @@ describe('processes that share a store', () => {
     script = outputFiles[0]?.text ?? '';
   });
 
-  const launch = (id: string) => {
-    const child = spawn(process.execPath, ['--input-type=module', '-', data.root, id], {
+  const launch = (id: string, ...stopAt: string[]) => {
+    const child = spawn(process.execPath, ['--input-type=module', '-', data.root, id, ...stopAt], {
       stdio: ['pipe', 'pipe', 'inherit'],
     });
     child.stdin.end(script);
@@ -274,7 +282,7 @@ describe('processes that share a store', () => {
   };
 
   it('lose no change', async () => {
-    const all = ['one', 'two', 'three'].map(launch);
+    const all = ['one', 'two', 'three'].map((id) => launch(id));
     for (const { exit } of all) await expect(exit).resolves.toEqual([0, null]);
     const { manager } = await data.open();
     const { plugins } = await manager.status();
@@ -287,23 +295,22 @@ describe('processes that share a store', () => {
 
   it('recover from one that was killed', async () => {
     for (let round = 0; round < 3; round += 1) {
-      const { child, lines, exit } = launch(`p${String(round)}`);
+      const { child, lines, exit } = launch(`p${String(round)}`, `1.0.${String(round + 1)}`);
       const reported: string[] = [];
       for await (const line of lines) {
-        reported.push(line);
-        // In the middle of the next installation.
-        if (reported.length === round + 1) child.kill('SIGKILL');
+        // It waits there, with half a package written.
+        if (line === 'ready') child.kill('SIGKILL');
+        else reported.push(line);
       }
       await expect(exit).resolves.toEqual([null, 'SIGKILL']);
+      expect(reported).toHaveLength(round + 1);
+      expect(readdirSync(join(data.root, 'plugins/staging'))).toHaveLength(1);
 
       const { store } = await data.open({ clock: createFakeClock(Date.now() + 15_000) });
       await store.recover();
       const { plugins } = await store.read();
       const plugin = plugins.find(({ id }) => id === `p${String(round)}`);
-      // Everything that was reported is there. One more may be, whose report was cut off.
-      expect(plugin?.versions.map(({ version }) => version)).toEqual(
-        expect.arrayContaining(reported),
-      );
+      expect(plugin?.versions.map(({ version }) => version).sort()).toEqual(reported);
       for (const version of plugin?.versions ?? []) await store.verify(plugin?.id ?? '', version);
       expect(readdirSync(join(data.root, 'plugins/staging'))).toEqual([]);
     }

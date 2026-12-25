@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import {
   PluginManagementError,
   type ActivePlugin,
@@ -9,6 +10,9 @@ import {
 import type { PluginStoreLimits } from './settings.js';
 
 export const NO_PLUGINS: PluginState = Object.freeze({ plugins: Object.freeze([]) });
+
+export const sameState = (one: PluginState, other: PluginState): boolean =>
+  isDeepStrictEqual(one, other);
 
 export function findPlugin(state: PluginState, id: string): ManagedPlugin {
   const plugin = state.plugins.find((entry) => entry.id === id);
@@ -32,6 +36,17 @@ export const sameContent = (a: PluginDigests, b: PluginDigests): boolean =>
 
 export function replacePlugin(state: PluginState, plugin: ManagedPlugin): PluginState {
   return { plugins: state.plugins.map((entry) => (entry.id === plugin.id ? plugin : entry)) };
+}
+
+/** Points an installed version to other files. */
+export function replaceVersion(
+  state: PluginState,
+  id: string,
+  version: InstalledVersion,
+): PluginState {
+  const plugin = findPlugin(state, id);
+  const versions = plugin.versions.map((v) => (v.version === version.version ? version : v));
+  return replacePlugin(state, { ...plugin, versions });
 }
 
 /** Adds a version that is not installed yet. Never removes an older one to make room. */

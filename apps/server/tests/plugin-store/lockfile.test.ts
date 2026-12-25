@@ -8,6 +8,7 @@ import {
 
 const version = (name: string, overrides: object = {}) => ({
   version: name,
+  generation: 1,
   sdk: '^0.2.0',
   manifestSha256: 'a'.repeat(64),
   artifactSha256: 'b'.repeat(64),
@@ -130,6 +131,9 @@ describe('reading', () => {
     ['a desired version that is missing', { desiredVersion: '2.0.0' }],
     ['a previous version that is missing', { previousVersion: '2.0.0' }],
     ['a previous version that is the desired one', { previousVersion: '1.0.0' }],
+    ['no generation', { versions: [version('1.0.0', { generation: undefined })] }],
+    ['a generation that is a path', { versions: [version('1.0.0', { generation: '../x' })] }],
+    ['a generation of zero', { versions: [version('1.0.0', { generation: 0 })] }],
     ['a digest that is a path', { versions: [version('1.0.0', { artifactSha256: '../x' })] }],
     ['a digest in capitals', { versions: [version('1.0.0', { manifestSha256: 'A'.repeat(64) })] }],
     ['an oversized artifact', { versions: [version('1.0.0', { artifactBytes: 2 ** 30 })] }],

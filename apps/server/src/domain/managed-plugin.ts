@@ -50,7 +50,8 @@ const PROVENANCE_FIELDS: Readonly<Record<string, Readonly<Record<string, RegExp>
 /** Accepts exactly the documented fields. Anything else might carry something sensitive. */
 export function isPluginProvenance(value: unknown): value is PluginProvenance {
   if (typeof value !== 'object' || value === null) return false;
-  const { type, ...rest } = value as Record<string, unknown>;
+  // A copy has only what will be written: own fields, not inherited ones or accessors of a class.
+  const { type, ...rest } = { ...value } as Record<string, unknown>;
   if (typeof type !== 'string' || !Object.hasOwn(PROVENANCE_FIELDS, type)) return false;
   const fields = Object.entries(PROVENANCE_FIELDS[type] ?? {});
   return (
@@ -65,6 +66,8 @@ export function isPluginProvenance(value: unknown): value is PluginProvenance {
 /** One immutable version in the artifact store. */
 export interface InstalledVersion extends PluginDigests {
   readonly version: string;
+  /** Number of the change that stored the files. Part of the place where they are. */
+  readonly generation: number;
   /** SDK range the manifest declares. */
   readonly sdk: string;
   readonly manifestBytes: number;

@@ -18,6 +18,8 @@ import {
   type PluginState,
 } from '../../domain/managed-plugin.js';
 
+import { MAX_GENERATION } from './lease.js';
+
 export const LOCKFILE_SCHEMA_VERSION = 1;
 /** Who decides about the desired state. Other ways of managing plugins must not take over silently. */
 const MODE = 'managed';
@@ -28,6 +30,7 @@ const versionSchema = z.string().max(MAX_VERSION_LENGTH).refine(isExactVersion);
 
 const installedVersionSchema = z.strictObject({
   version: versionSchema,
+  generation: z.int().min(1).max(MAX_GENERATION),
   sdk: z.string().min(1).max(MAX_SDK_RANGE_LENGTH),
   manifestSha256: digestSchema,
   artifactSha256: digestSchema,
@@ -132,6 +135,7 @@ export function serializeLockfile(state: PluginState): Buffer {
   // Written out, so that the order does not depend on how an object was built.
   const version = (entry: InstalledVersion): object => ({
     version: entry.version,
+    generation: entry.generation,
     sdk: entry.sdk,
     manifestSha256: entry.manifestSha256,
     artifactSha256: entry.artifactSha256,

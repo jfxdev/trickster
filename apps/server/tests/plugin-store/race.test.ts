@@ -1,8 +1,10 @@
 import type * as fsPromises from 'node:fs/promises';
-import { cpSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { createApplication } from '@trickster/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { acquireLease } from '../../src/infrastructure/plugin-store/lease.js';
+import { captureLogs, ENV } from '../../../../tests/support/env.js';
 import { dataDirectory, installRequest, reasonOf } from '../support/plugin-store.js';
 
 // What another process does right after a file was opened, or right before its times are set.
@@ -84,5 +86,67 @@ describe('a lock that someone else gets first', () => {
       act();
     };
     await expect(reasonOf(acquireLease(data.root, data.clock))).resolves.toBe('STORE_BUSY');
+  });
+});
+
+describe('a store that another process changes while the server starts', () => {
+  it.each<[string, (act: () => void) => void]>([
+    [
+      'before the plugins are chosen',
+      (act) => {
+        other.beforeUtimes = act;
+      },
+    ],
+    [
+      'while they are verified',
+      (act) => {
+        other.afterOpen = (path) => {
+          if (path.endsWith('manifest.json')) act();
+        };
+      },
+    ],
+  ])('%s: the new state is loaded', async (_name, when) => {
+    const { manager } = await data.open();
+    await manager.install(installRequest({ version: '1.0.0' }, 'start'));
+    await manager.enable('sample');
+    const copy = (from: string, to: string) => {
+      for (const name of ['plugins.lock.json', 'plugins/artifacts']) {
+        rmSync(join(to, name), { recursive: true, force: true });
+        cpSync(join(from, name), join(to, name), { recursive: true });
+      }
+    };
+    const [older, newer] = [join(data.base, 'older'), join(data.base, 'newer')];
+    for (const directory of [older, newer])
+      mkdirSync(join(directory, 'plugins'), { recursive: true });
+    copy(data.root, older);
+    // Replaces the version that runs: only 1.1.0 is left.
+    await manager.remove('sample');
+    await manager.install(installRequest({ version: '1.1.0' }, 'start'));
+    await manager.enable('sample');
+    copy(data.root, newer);
+    copy(older, data.root);
+
+    let changes = 0;
+    when(() => {
+      other.beforeUtimes = undefined;
+      other.afterOpen = undefined;
+      changes += 1;
+      copy(newer, data.root);
+    });
+    const application = await createApplication({
+      env: { ...ENV, TRICKSTER_PLUGIN_MODE: 'managed', TRICKSTER_DATA_DIR: data.root },
+      scrapers: {
+        create: () => {
+          throw new Error('not used');
+        },
+      },
+      logDestination: captureLogs().destination,
+    });
+    try {
+      expect(changes).toBe(1);
+      expect(application.registry.list()).toMatchObject([{ manifest: { version: '1.1.0' } }]);
+    } finally {
+      await application.stop();
+    }
   });
 });
