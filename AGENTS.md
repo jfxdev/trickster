@@ -87,3 +87,32 @@ ProviderContext exposes only scoped scraper, logger, clock and optional namespac
 
 ### Compatibility and testing
 Use SemVer and explicit SDK compatibility validation at registration; reject incompatible modules before execution. Document public exports, migration/deprecation policy and examples. No deep imports; enforce package dependency graph and restricted imports in CI. Test SDK schemas, error codes, compatibility, manifest validation, fake scoped capabilities, cancellation and conformance negative paths. Minimum 80% lines/branches/functions/statements globally and per provider, and independently for SDK and testing package production code. Offline fixtures; live checks opt-in. New module requires only its workspace package and composition registration. Publish-ready declarations but private package until explicit release decision.
+
+
+## Runtime policies
+Centralize throttling, caching, pagination, backpressure, source health and bot-challenge handling in application-owned policies. Providers declare capabilities and source limits; they cannot override safety ceilings. Respect source terms, robots policies where applicable, Retry-After and access restrictions. Challenges trigger cooldown/manual review, never evasion. Default single replica; distributed coordination required before horizontal scaling.
+
+## SDK policy contracts
+Define typed RatePolicy, CachePolicy, PaginationCapabilities, opaque Cursor, SearchPage, SourceHealth, RetryHint and errors RATE_LIMITED, CHALLENGE_REQUIRED, ACCESS_DENIED, TIMEOUT, UNAVAILABLE, INVALID_CURSOR. SearchPage contains items, optional nextCursor and optional total (unknown remains unknown). Context exposes cancellation/deadline and scoped cache only. Providers declare limits/capabilities; runtime owns enforcement. No raw browser or transport escape hatches. Version contracts and add conformance tests for pagination, rate hints and challenge reporting.
+
+## Network scheduling and challenge handling
+Central scheduler enforces global and per-provider/host token buckets, concurrency semaphores and bounded queues; count HTTP/browser requests including subresources as appropriate, with explicit policy and safe defaults. Honor Retry-After, use capped exponential backoff with jitter for transient idempotent failures only; no retry on access denied or challenge. Detect challenge/429/403 and report typed outcomes, suspend source with cooldown, expose operator status. No CAPTCHA solving, fingerprint spoofing, proxy rotation or bypass. Apply circuit breaker closed/open/half-open, single probe, cancellation and graceful drain. Suggested initial defaults: global 2 browser contexts, per-source 1 active operation, 30s deadline, 1 request/s burst 2 for HTTP subject to stricter source policy; validate via fixtures and tune. Test fake clock, queue saturation, fairness, retry budgets and challenge handling.
+
+## Cache, pagination and orchestration
+Use bounded TTL/LRU memory cache; optional Redis with namespaced keys including provider ID/version, normalized query, locale, configuration scope and cursor; never cache credentials or signed URLs. Suggested defaults search 5min, empty result 30s, health 30s; configurable, no caching access-denied/challenge errors as results. Single-flight identical searches, TTL jitter, explicit invalidation on provider config/version change, bounded stale-if-error only for non-sensitive search metadata and label stale results. Redis outage degrades to local cache in single replica; multi-replica coordination must fail closed or use explicitly safe limits.
+Pagination: opaque provider cursor, bounded page size (default 25 max 100), per-query page/request/time budget, detect repeated cursor and duplicate results. API aggregate cursor is signed, expiring, bound to normalized query and provider set; maintain per-provider continuation state and stable merge order, document best-effort consistency and partial failures. No unbounded crawling. Test cache key isolation, expiry, stampede, invalid cursors, duplicate pages, partial results and fairness.
+
+## Resolution lifecycle
+Do not cache credentials or signed artifact URLs; cache only safe validated metadata with bounded TTL where permitted. Resolve under same source throttling, deadline and challenge policy. Coalesce identical in-flight resolutions only within same authorization scope. Expired references return typed error; no automatic unbounded refresh. Test cancellation, cooldown, expired references and cache isolation.
+
+## Provider authoring policy
+Declare supported pagination mode (none/cursor/page), source rate limits and cache hints through SDK; implement one bounded page per call, return opaque continuation or exhaustion. Report rate-limit and bot-challenge outcomes without attempting bypass. No private retry loops, cache implementations or schedulers. Conformance tests cover repeated cursor, empty pages, cancellation and typed rate/challenge outcomes.
+
+## API admission and pagination
+Add configurable per-client/API-key admission limits and global bounded queue, 429 with Retry-After for quota, 503 for overload, request deadlines and cancellation on disconnect. REST returns items, nextCursor, partial provider errors and stale indicator. Validate cursor/query binding, cap page size, document Torznab offset/limit translation and bounded unsupported deep pagination. Never leak provider secrets or raw upstream challenge pages. Test overload, auth isolation, malformed/expired cursors and partial responses.
+
+## Deployment coordination
+Default one replica with in-memory scheduler/cache. Optional Redis for shared cache and, only when implemented/tested, atomic distributed rate limits, leases and single-flight coordination. Do not advertise multi-replica safety until distributed tests pass. Configure queue, TTL, limits, cooldown and deadlines via validated settings; document resource limits and shutdown drain.
+
+## Operational acceptance
+Measure queue depth/wait, rate-limit rejects, cache hit/miss/stale/eviction, upstream 429/challenges, breaker state, page counts and cancellation; bounded labels, no raw queries or secrets. Test fake-clock throttling, burst fairness, cache stampede, Redis failure, cursor loops, overload, challenge cooldown and recovery, shutdown and resource bounds. Document tuning and incident runbook; retain 80% coverage gates.
