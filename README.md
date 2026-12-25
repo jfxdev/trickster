@@ -63,7 +63,8 @@ providers:
 ## Scraper
 
 Providers reach their sources through one shared scraper: HTTPS only, declared public hosts only,
-with rate limits, cooldowns and a sandboxed Chromium with ad blocking. See
+with rate limits, cooldowns and a sandboxed Chromium with ad blocking. A rendered page can only read,
+and each of its requests is rate limited like any other, so pages with many of them are slow. See
 [ADR 003](docs/adr/003-scraper-lifecycle.md) and [ADR 006](docs/adr/006-network-security.md).
 
 - **Run as a non-root user.** Chromium does not start its sandbox as root, and the sandbox cannot be

@@ -9,6 +9,8 @@ import {
 export interface BrowserPoolOptions {
   /** The server's environment. Only what a browser needs is passed on, never secrets. */
   readonly env: NodeJS.ProcessEnv;
+  /** Pin of the key that every egress proxy presents. The browser trusts it whatever its name. */
+  readonly trustedKey: string;
   /** Extra switches. For tests only. */
   readonly args?: readonly string[];
   readonly onLaunchFailure?: (error: Error) => void;
@@ -77,7 +79,11 @@ export function createBrowserPool(options: BrowserPoolOptions): BrowserPool {
         handleSIGHUP: false,
         env: environment,
         proxy: { server: NO_ROUTE },
-        args: [...ARGS, ...(options.args ?? [])],
+        args: [
+          ...ARGS,
+          `--ignore-certificate-errors-spki-list=${options.trustedKey}`,
+          ...(options.args ?? []),
+        ],
       });
       browser.once('disconnected', () => {
         current = undefined;

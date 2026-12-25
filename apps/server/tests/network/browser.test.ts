@@ -2,7 +2,8 @@ import { createSocket } from 'node:dgram';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { gzipSync } from 'node:zlib';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { chromium, type Browser, type BrowserContextOptions } from 'playwright-core';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CDN,
   OTHER,
@@ -426,5 +427,306 @@ describe('isolation and limits', () => {
     network.routes.set(`${SITE}/`, (_request, response) => response.destroy());
     await expect(render()).rejects.toMatchObject({ code: 'UNAVAILABLE' });
     expect(under.runtime.status('sample')).toMatchObject({ health: 'degraded' });
+  });
+});
+
+describe('network governance of a page', () => {
+  const scripts = (count: number) =>
+    Array.from({ length: count }, (_, n) => `<script src="/s${String(n)}.js"></script>`).join('');
+  /** The shortest time between two connections, less what the clock and event loop may add. */
+  const gaps = () =>
+    network.connectedAt.slice(1).map((at, i) => at - (network.connectedAt[i] ?? 0));
+
+  it('spaces the navigation, subresources and redirect hops alike', async () => {
+    await withLimits({ requestsPerSecond: 5, burst: 1 });
+    network.routes.set(`${SITE}/`, reply(302, '', { location: '/home' }));
+    network.routes.set(
+      `${SITE}/home`,
+      reply(200, `<script src="https://${CDN}/a.js"></script>${scripts(2)}`),
+    );
+    network.routes.set(`${CDN}/a.js`, reply(302, '', { location: `https://${SITE}/b.js` }));
+    await render();
+    expect(network.paths(SITE).sort()).toEqual(['/', '/b.js', '/home', '/s0.js', '/s1.js']);
+    expect(network.connectedAt).toHaveLength(6);
+    expect(Math.min(...gaps())).toBeGreaterThan(180);
+  });
+
+  it('holds two sources to the global rate together, and serves both', async () => {
+    await withLimits({ globalRequestsPerSecond: 10, globalBurst: 1 });
+    home(scripts(6));
+    const start = Date.now();
+    const ends = await Promise.all(
+      ['one', 'two'].map(async (id) => {
+        await under.scraper(id).render({ host: SITE, path: '/' });
+        return Date.now() - start;
+      }),
+    );
+    expect(network.connectedAt).toHaveLength(14);
+    expect(Math.min(...gaps())).toBeGreaterThan(80);
+    // Had one waited for the other, it would have taken half as long.
+    expect(Math.min(...ends) / Math.max(...ends)).toBeGreaterThan(0.6);
+  });
+
+  it('ends a page that asks for more than its time allows', async () => {
+    await withLimits({ requestsPerSecond: 1, burst: 2 });
+    home(scripts(20));
+    const slow = under
+      .scraper('sample', {}, new AbortController().signal, 3000)
+      .render({ host: SITE, path: '/' });
+    await expect(slow).rejects.toMatchObject({ code: 'TIMEOUT' });
+    expect(network.received.length).toBeLessThanOrEqual(5);
+    expect(under.runtime.status('sample')).toMatchObject({ health: 'healthy', active: 0 });
+  });
+
+  it('sends nothing more once another call has the source suspended', async () => {
+    await withLimits({ requestsPerSecond: 4, burst: 1, sourceConcurrency: 2 });
+    network.routes.set(`${SITE}/denied`, reply(403));
+    home(scripts(20));
+    const policy = { ratePolicy: { requestsPerSecond: 100, burst: 100, maxConcurrency: 2 } };
+    const page = under.scraper('sample', policy).render({ host: SITE, path: '/' });
+    const ended = expect(page).rejects.toMatchObject({ code: 'ACCESS_DENIED' });
+    await expect.poll(() => network.received.length, { timeout: 10_000 }).toBeGreaterThan(0);
+    await expect(
+      under.scraper('sample', policy).fetch({ host: SITE, path: '/denied' }),
+    ).rejects.toMatchObject({ code: 'ACCESS_DENIED' });
+    await ended;
+    const sent = network.received.length;
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(network.received).toHaveLength(sent);
+  });
+
+  it('gives up what a cancelled page was waiting for', async () => {
+    await withLimits({ requestsPerSecond: 1, burst: 2 });
+    home(scripts(20));
+    const controller = new AbortController();
+    const page = under.scraper('sample', {}, controller.signal).render({ host: SITE, path: '/' });
+    await expect.poll(() => network.received.length, { timeout: 10_000 }).toBe(2);
+    controller.abort();
+    await expect(page).rejects.toMatchObject({ code: 'CANCELLED' });
+
+    const start = Date.now();
+    await under.scraper().fetch({ host: SITE, path: '/' });
+    expect(Date.now() - start).toBeLessThan(2500);
+  });
+
+  it('counts what interception never sees, and holds it to the same limit', async () => {
+    await withLimits({ renderMaxRequests: 5 });
+    // Prefetched by the browser itself, which reports nothing to the page's routes.
+    const urls = Array.from({ length: 12 }, (_, n) => `/ahead/${String(n)}`);
+    const rules = JSON.stringify({
+      prefetch: [{ source: 'list', urls, eagerness: 'immediate' }],
+    });
+    home(
+      `<script type="speculationrules">${rules}</script>` +
+        probe(`await new Promise((resolve) => setTimeout(resolve, 5000)); return 'done';`),
+    );
+    await expect(render({ waitForSelector: '#out' })).rejects.toMatchObject({
+      message: 'The page made too many requests',
+    });
+    expect(network.paths(SITE).filter((path) => path.startsWith('/ahead/'))).not.toEqual([]);
+    expect(network.received.length).toBeLessThanOrEqual(5);
+  });
+
+  it('connects to nothing for a preconnect', async () => {
+    home(`<link rel="preconnect" href="https://${CDN}"><p>x</p>`);
+    await render();
+    expect(network.connections).toHaveLength(1);
+  });
+});
+
+describe('a page may only read', () => {
+  it('sends no write, whatever sends it', async () => {
+    const log = `${SITE}/shared.js`;
+    network.routes.set(
+      log,
+      script(`onconnect = async ({ ports: [port] }) => {
+        // Without a body, only the method gives it away. No route ever sees this one.
+        const post = await fetch('/w/shared', { method: 'DELETE' })
+          .then(() => 'reached', () => 'blocked');
+        const socket = await new Promise((resolve) => {
+          const ws = new WebSocket('wss://' + location.host + '/w/socket');
+          ws.onopen = () => resolve('open'); ws.onclose = () => resolve('closed');
+        });
+        port.postMessage(post + ' ' + socket);
+      };`),
+    );
+    network.routes.set(
+      `${SITE}/worker.js`,
+      script(`(async () => {
+        const post = await fetch('/w/worker', { method: 'DELETE' })
+          .then(() => 'reached', () => 'blocked');
+        postMessage(post);
+      })();`),
+    );
+    home(
+      `<a id="link" href="#here" ping="/w/ping">x</a>` +
+        `<iframe name="target"></iframe>` +
+        `<form id="form" method="post" action="/w/form" target="target"></form>` +
+        probe(`
+          const send = (method, extra = {}) => fetch('/w/' + method, { method, ...extra })
+            .then(() => 'reached', () => 'blocked');
+          const results = [];
+          for (const method of ['POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']) {
+            results.push(await send(method));
+          }
+          results.push(await send('POST', { keepalive: true, body: 'x' }));
+          navigator.sendBeacon('/w/beacon', 'x');
+          if (window.fetchLater) fetchLater('/w/later', { method: 'POST', body: 'x', activateAfter: 0 });
+          document.getElementById('link').click();
+          document.getElementById('form').submit();
+          const worker = new Worker('/worker.js');
+          results.push(await new Promise((resolve) => (worker.onmessage = (e) => resolve(e.data))));
+          const shared = new SharedWorker('/shared.js');
+          results.push(await new Promise((resolve) => (shared.port.onmessage = (e) => resolve(e.data))));
+          await new Promise((resolve) => setTimeout(resolve, 300));
+          return results.join(' ');`),
+    );
+    const page = await render({ waitForSelector: '#out' });
+    expect(output(page.html)).toBe(`${'blocked '.repeat(8)}closed`);
+    expect(network.paths(SITE)).toContain('/shared.js');
+    expect(network.paths(SITE).filter((path) => path.startsWith('/w/'))).toEqual([]);
+    expect(network.received.every(({ method }) => method === 'GET')).toBe(true);
+  });
+
+  it('may still use GET and HEAD, across declared hosts too', async () => {
+    const cors = { 'access-control-allow-origin': '*' };
+    network.routes.set(`${CDN}/data`, reply(200, 'data', cors));
+    network.routes.set(`${SITE}/size`, reply(200, 'x', { 'x-size': '7' }));
+    home(
+      probe(`
+        const head = await fetch('/size', { method: 'HEAD' });
+        // The extra header makes the browser ask for permission first.
+        const data = await fetch('https://${CDN}/data', { headers: { 'x-extra': '1' } });
+        return head.headers.get('x-size') + (await data.text());`),
+    );
+    const page = await render({ waitForSelector: '#out' });
+    expect(output(page.html)).toBe('7data');
+    expect(network.received.map(({ method }) => method).sort()).toEqual(['GET', 'GET', 'HEAD']);
+  });
+
+  it.each([301, 302, 303, 307, 308])('follows a %i with GET', async (status) => {
+    network.routes.set(`${SITE}/`, reply(status, '', { location: '/next' }));
+    network.routes.set(`${SITE}/next`, reply(200, 'arrived'));
+    const page = await render();
+    expect(page.html).toContain('arrived');
+    expect(network.received.map(({ method, url }) => `${method} ${url}`)).toEqual([
+      'GET /',
+      'GET /next',
+    ]);
+  });
+
+  it('does not submit a form in place of the page', async () => {
+    home('<form method="post" action="/submit"></form><script>document.forms[0].submit()</script>');
+    await render().catch(() => undefined);
+    expect(network.paths(SITE)).toEqual(['/']);
+  });
+
+  it.each([
+    ['answers 503', reply(503, 'busy'), 'UNAVAILABLE'],
+    ['drops the connection', (_request, response) => response.destroy(), 'UNAVAILABLE'],
+  ])('is not loaded again after the source %s', async (_name, handler, code) => {
+    await withLimits({ maxRetries: 3 });
+    network.routes.set(`${SITE}/`, handler);
+    await expect(render()).rejects.toMatchObject({ code });
+    expect(network.paths(SITE)).toEqual(['/']);
+  });
+});
+
+describe('the credentials of the proxy', () => {
+  /** What Playwright was given for each context. */
+  function spy() {
+    const given: NonNullable<BrowserContextOptions['proxy']>[] = [];
+    const browsers: Browser[] = [];
+    const launch = chromium.launch.bind(chromium);
+    vi.spyOn(chromium, 'launch').mockImplementation(async (options) => {
+      const browser = await launch(options);
+      browsers.push(browser);
+      const newContext = browser.newContext.bind(browser);
+      vi.spyOn(browser, 'newContext').mockImplementation((context) => {
+        if (context?.proxy !== undefined) given.push(context.proxy);
+        return newContext(context);
+      });
+      return browser;
+    });
+    return { given, browsers };
+  }
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('differ between renders, and reach neither the source nor the log', async () => {
+    const { given } = spy();
+    const challenge = { 'www-authenticate': 'Basic realm="source"' };
+    network.routes.set(`${SITE}/private`, reply(401, 'no', challenge));
+    network.routes.set(
+      `${SITE}/proxied`,
+      reply(407, 'no', { 'proxy-authenticate': 'Basic realm="source"' }),
+    );
+    home(
+      probe(`
+        for (const path of ['/private', '/proxied', 'https://${CDN}/private']) {
+          await fetch(path).catch(() => {});
+        }
+        return 'done';`),
+    );
+    network.routes.set(`${CDN}/private`, reply(401, 'no', challenge));
+    await render({ waitForSelector: '#out' });
+    await expect(
+      under.scraper('second').render({ host: SITE, path: '/private' }),
+    ).rejects.toMatchObject({ code: 'ACCESS_DENIED' });
+
+    expect(network.paths(SITE)).toEqual(['/', '/private', '/proxied', '/private']);
+    for (const { headers } of network.received) {
+      expect(headers).not.toHaveProperty('authorization');
+      expect(headers).not.toHaveProperty('proxy-authorization');
+    }
+    expect(given).toHaveLength(2);
+    expect(given[0]?.password).not.toBe(given[1]?.password);
+    const written = JSON.stringify(under.logger.entries);
+    expect(under.logger.entries).not.toEqual([]);
+    for (const { username, password } of given) {
+      const token = Buffer.from(`${username ?? ''}:${password ?? ''}`).toString('base64');
+      expect(written).not.toContain(password);
+      expect(written).not.toContain(token);
+    }
+  });
+
+  it('are gone with everything else when the browser crashes', async () => {
+    const { given, browsers } = spy();
+    let dropped: () => void = () => undefined;
+    const cut = new Promise<void>((resolve) => (dropped = resolve));
+    network.routes.set(`${SITE}/`, (_request, response) => {
+      response.once('close', dropped);
+    });
+    const pending = render();
+    const failed = expect(pending).rejects.toMatchObject({ code: 'UNAVAILABLE' });
+    await expect.poll(() => network.received.length, { timeout: 10_000 }).toBe(1);
+
+    const session = await browsers[0]?.newBrowserCDPSession();
+    void session?.send('Browser.crash').catch(() => undefined);
+
+    await Promise.all([failed, cut]);
+    expect(under.runtime.status('sample').active).toBe(0);
+    await expect(fetch(given[0]?.server ?? '')).rejects.toMatchObject({
+      cause: { code: 'ECONNREFUSED' },
+    });
+
+    home('<p>back</p>');
+    await expect(under.scraper('second').render({ host: SITE, path: '/' })).resolves.toMatchObject({
+      status: 200,
+    });
+  });
+
+  it('are gone when the time runs out on a page that never yields', async () => {
+    const { given } = spy();
+    home('<body><script>setTimeout(() => { for (;;); }, 200)</script>');
+    const busy = under
+      .scraper('sample', {}, new AbortController().signal, 4000)
+      .render({ host: SITE, path: '/', waitForSelector: '.never' });
+    await expect(busy).rejects.toMatchObject({ code: 'TIMEOUT' });
+    expect(under.runtime.status('sample').active).toBe(0);
+    await expect(fetch(given[0]?.server ?? '')).rejects.toMatchObject({
+      cause: { code: 'ECONNREFUSED' },
+    });
   });
 });
