@@ -59,9 +59,10 @@ As of 2026-12-25 `playwright-core` 1.63.0 pins Chromium 153.0.8010.12, while Chr
 image must not be exposed to untrusted pages in production before the upgrade.** There is no advisory
 for `playwright-core` itself.
 
-1.66.1, with Chromium 161.0.8219.4, was tried in a separate copy: the 325 server tests, the type check
-and the container smoke test pass without any other change. The upgrade is **not** part of this change,
-because it touches the lockfile and the scraper that issue #24 is working on.
+1.66.1, with Chromium 161.0.8219.4, was tried in a separate copy that includes the egress proxy of
+issue #24: the 393 server tests, the type check and the container smoke test pass without any other
+change. The upgrade is left to a pull request of its own, because it changes a shared dependency and the
+lockfile.
 
 ## Build and test an image
 
@@ -102,7 +103,7 @@ counts as a blocker:
 
 ### Before the first release
 
-1. Finish issues #7, #24 and #9, and upgrade the browser.
+1. Finish issues #7 and #9, and upgrade the browser.
 2. Settle the [Chrome Headless Shell terms](licensing.md#chrome-headless-shell-confirmation-needed).
 3. **Choose an npm scope.** The `trickster` organization on npm exists and belongs to someone else, so
    `@trickster/*` cannot be published. Either obtain it or rename the packages. A rename changes the

@@ -25,6 +25,8 @@ const own = filters(read('/proc/self/status'));
 const failure = [];
 const pool = createBrowserPool({
   env: process.env,
+  // Nothing is loaded over the network here, so no egress proxy has to be trusted.
+  trustedKey: Buffer.alloc(32).toString('base64'),
   onLaunchFailure: (error) => failure.push(error.message),
 });
 const signal = AbortSignal.timeout(30_000);
