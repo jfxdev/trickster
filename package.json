@@ -23,6 +23,7 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "filters:fetch": "node scripts/fetch-filters.mjs",
+    "bench:artifacts": "node scripts/bench-artifacts.mjs",
     "bench:search": "node scripts/bench-search.mjs",
     "bench:ranking": "node scripts/bench-ranking.mjs",
     "test:pack": "node scripts/pack-smoke.mjs",

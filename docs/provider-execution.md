@@ -48,7 +48,7 @@ follows cursors, caches and merges. Do not repeat any of that around the executo
 [Resolving releases](resolution.md) is built on this port too. It opens public IDs, shares equal calls, and checks
 magnet links and torrent metadata, of which the executor only checks the SDK schema. Use `Application.resolution`.
 
-`ACCESS_DENIED` and `CHALLENGE_REQUIRED` of a resolution also end the use of stale search results of that provider.
+`ACCESS_DENIED` and `CHALLENGE_REQUIRED` of a resolution also end the use of what the provider had answered to earlier searches.
 
 ## For diagnostics (#17)
 

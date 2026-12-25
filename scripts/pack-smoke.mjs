@@ -1,6 +1,6 @@
 // Proves that the packed SDK and toolkit work outside the workspace, and that the built server
-// loads the resulting plugin, with its own SDK copy, from a read-only plugin directory. Run
-// `pnpm build` first.
+// loads the resulting plugin, with its own SDK copy, from a read-only plugin directory and takes it
+// from a search to a verified artifact. Run `pnpm build` first.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -19,6 +19,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { createWorld, STEPS } from '../tests/support/external-acceptance.mjs';
 
 const repository = fileURLToPath(new URL('..', import.meta.url));
 const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'));
@@ -73,21 +74,23 @@ try {
   );
   run('pnpm', ['install', '--prefer-offline', '--no-frozen-lockfile'], consumer);
   run('pnpm', ['exec', 'tsc', '-p', 'tsconfig.json'], consumer);
-  run(
-    'pnpm',
-    [
-      'exec',
-      'esbuild',
-      'plugin.ts',
-      '--bundle',
-      '--platform=node',
-      '--format=esm',
-      '--outfile=plugin.mjs',
-      '--metafile=meta.json',
-      '--log-level=warning',
-    ],
-    consumer,
-  );
+  const bundle = () =>
+    run(
+      'pnpm',
+      [
+        'exec',
+        'esbuild',
+        'plugin.ts',
+        '--bundle',
+        '--platform=node',
+        '--format=esm',
+        '--outfile=plugin.mjs',
+        '--metafile=meta.json',
+        '--log-level=warning',
+      ],
+      consumer,
+    );
+  bundle();
 
   const output = readJson(join(consumer, 'meta.json')).outputs['plugin.mjs'];
   assert.deepEqual(
@@ -175,6 +178,32 @@ try {
       error: 'UNSUPPORTED_CAPABILITY',
     },
   );
+  // And the whole way: search, ranking, pages, resolution, identity, restart, update, refusal.
+  const { createFixtureScraper } = await import(
+    pathToFileURL(join(repository, 'packages/provider-testing/dist/index.js')).href
+  );
+  const manifestFile = join(consumer, 'manifest.json');
+  const original = readJson(manifestFile);
+  const directory = join(work, 'acceptance');
+  mkdirSync(directory);
+  const world = createWorld({
+    server,
+    createFixtureScraper,
+    directory,
+    // Another version is another build, as it would be for its author.
+    build: async (changes) => {
+      writeFileSync(manifestFile, JSON.stringify({ ...original, ...changes }));
+      bundle();
+      return {
+        manifest: readFileSync(manifestFile),
+        artifact: readFileSync(join(consumer, 'plugin.mjs')),
+      };
+    },
+  });
+  for (const [name, step] of STEPS) {
+    await step(world);
+    console.log(`Acceptance: ${name}`);
+  }
   console.log('Pack smoke test: ok');
 } finally {
   // Read-only directories cannot be emptied.

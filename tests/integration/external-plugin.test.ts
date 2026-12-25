@@ -6,13 +6,16 @@ import { releaseRef, searchQuerySchema, type SearchQueryInput } from '@trickster
 import { createApplication, type PluginPin } from '@trickster/server';
 import { build } from 'esbuild';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { hashOf, INFO, torrentOf } from '../../apps/server/tests/support/torrent.js';
 import { captureLogs, ENV } from '../support/env.js';
 import { pluginDirectory } from '../support/plugin-directory.js';
 
 // The same external plugin that `pnpm test:pack` builds outside the workspace, bundled here
-// against the SDK sources so that the whole startup path is covered offline.
+// against the SDK sources so that the whole startup path is covered offline. What happens to its
+// releases afterwards is in `external-acceptance.test.ts`.
 const fixture = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const plugins = pluginDirectory();
+const REEL = { slug: 'reel', title: 'External Reel', hash: hashOf('sha1', INFO.v1) };
 let pin: PluginPin;
 
 beforeAll(async () => {
@@ -49,7 +52,11 @@ function start({ allow = [pin], enabled = true } = {}) {
         createFixtureScraper({
           manifest,
           signal,
-          routes: [{ path: '/search', body: '["External Reel"]' }, { path: '/item' }],
+          routes: [
+            { path: '/search', body: JSON.stringify({ items: [REEL] }) },
+            { path: '/items/reel.json', body: JSON.stringify(REEL) },
+            { path: '/items/reel.torrent', body: torrentOf(INFO.v1) },
+          ],
         }),
     },
     logDestination: captureLogs().destination,
@@ -68,7 +75,7 @@ describe('an external plugin', () => {
     expect(await search({ category: 'movie', title: 'reel' })).toMatchObject({
       ok: true,
       provider: external,
-      value: { items: [{ ref: 'external:0', metadata: { name: 'External Reel' } }] },
+      value: { items: [{ ref: 'external:reel', metadata: { name: 'External Reel' } }] },
     });
     expect(await search({ category: 'game', title: 'reel' })).toMatchObject({
       error: { code: 'UNSUPPORTED_CAPABILITY' },
@@ -95,7 +102,7 @@ describe('an external plugin', () => {
       items: [
         {
           provider: { id: 'external', version: '1.0.0' },
-          ref: 'external:0',
+          ref: 'external:reel',
           release: { providerId: 'external', metadata: { name: 'External Reel' } },
         },
       ],
@@ -110,15 +117,14 @@ describe('an external plugin', () => {
       { query: { category: 'movie', title: 'reel' } },
       { signal },
     );
-    const infoHash = 'b'.repeat(40);
     expect(
       await application.resolution.resolve(items[0]?.release.id ?? '', { signal }),
     ).toMatchObject({
       ok: true,
       value: {
         provider: { id: 'external', version: '1.0.0' },
-        artifact: { type: 'magnet', uri: `magnet:?xt=urn:btih:${infoHash}`, infoHash },
-        identity: { status: 'declared', infoHash },
+        artifact: { type: 'torrent', infoHash: REEL.hash, metadata: { name: 'External Reel' } },
+        identity: { status: 'verified', infoHash: REEL.hash },
       },
     });
     await application.stop();

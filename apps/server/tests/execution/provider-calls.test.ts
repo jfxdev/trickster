@@ -260,6 +260,69 @@ describe('providers that do not return', () => {
   });
 });
 
+describe('providers that are out of service', () => {
+  it.each(OPERATIONS)('refuse a %s at once, without a place in the queue', async (name) => {
+    const { run, reached, counts } = start(
+      { concurrency: 1, queueSize: 0 },
+      everywhere(untilEnded),
+      { ...everywhere(hang, 'other'), enabled: false },
+    );
+    void run('search');
+    await settle();
+    expect(codes([await run(name, OTHER)])).toEqual(['PROVIDER_DISABLED']);
+    expect(reached()).toEqual(['sample search']);
+    expect(counts()).toMatchObject({ [`provider-call/${name}/other/PROVIDER_DISABLED`]: 1 });
+  });
+
+  it('let what runs finish, and refuse what waits, once they are drained', async () => {
+    const { calls, executor, run, reached } = start(
+      { providerConcurrency: 1 },
+      everywhere(() => after(100, () => ({ items: [] }))),
+      everywhere(() => ({ items: [] }), 'other'),
+    );
+    const running = run('search');
+    const waiting = OPERATIONS.map((name) => run(name));
+    await settle();
+    const drained = executor.drain('sample', 1000);
+    expect(codes(await Promise.all(OPERATIONS.map((name) => run(name))))).toEqual(
+      Array(3).fill('PROVIDER_STOPPED'),
+    );
+    await vi.advanceTimersByTimeAsync(100);
+    await drained;
+    expect(codes([await running])).toEqual(['ok']);
+    expect(codes(await Promise.all(waiting))).toEqual(Array(3).fill('PROVIDER_STOPPED'));
+    expect(reached()).toEqual(['sample search']);
+    // Nobody else is affected.
+    expect(codes([await run('search', OTHER)])).toEqual(['ok']);
+    // Once the service itself is stopping, that is what everybody hears.
+    calls.close();
+    expect(codes([await run('search'), await run('search', OTHER)])).toEqual([
+      'UNAVAILABLE',
+      'UNAVAILABLE',
+    ]);
+  });
+});
+
+describe('providers that block the process', () => {
+  it.each(OPERATIONS)('cannot be interrupted, but a late %s is a TIMEOUT', async (name) => {
+    let took = 150;
+    const { run, status } = start(
+      { providerTimeoutMs: 100, providerConcurrency: 1 },
+      // As if a loop had kept every timer from firing.
+      everywhere(() => {
+        vi.setSystemTime(Date.now() + took);
+        if (name === 'search') return { items: [] };
+        return { status: 'healthy', checkedAt: Date.now() };
+      }),
+    );
+    expect(codes([await run(name)])).toEqual(['TIMEOUT']);
+    // It has returned, so nothing stays counted and the slot is free.
+    expect(status()).toMatchObject({ active: 0, abandoned: 0 });
+    took = 0;
+    if (name !== 'resolve') expect(codes([await run(name)])).toEqual(['ok']);
+  });
+});
+
 describe('refusals of a source', () => {
   it.each(
     OPERATIONS.flatMap((name) =>

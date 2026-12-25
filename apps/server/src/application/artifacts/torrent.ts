@@ -1,11 +1,11 @@
 import type { ContentHasher } from '../ports.js';
 import { byteText, readBencode, type BencodeDictionary, type BencodeValue } from './bencode.js';
 import { infoHashesOf, type InfoHashes } from './info-hashes.js';
+import { BLOCK_BYTES, checkPieceLayers, type HashedFile } from './piece-layers.js';
 import { invalid, unsupported } from './problem.js';
 
 const SHA1_BYTES = 20;
 const SHA256_BYTES = 32;
-const MIN_V2_PIECE_BYTES = 16 * 1024;
 const MAX_NAME_BYTES = 1024;
 
 /** Path components that would leave the directory of the torrent, or that no file can have. */
@@ -82,12 +82,18 @@ function readV1(info: BencodeDictionary, name: string, pieceBytes: number): File
   return files;
 }
 
-function readV2(info: BencodeDictionary, name: string, pieceBytes: number): Files {
-  if (pieceBytes < MIN_V2_PIECE_BYTES || !Number.isInteger(Math.log2(pieceBytes))) {
+function readV2(
+  info: BencodeDictionary,
+  name: string,
+  pieceBytes: number,
+): { readonly files: Files; readonly hashed: readonly HashedFile[] } {
+  // Rounded, because the logarithm of a large number next to a power of two is an integer as well.
+  if (pieceBytes < BLOCK_BYTES || 2 ** Math.round(Math.log2(pieceBytes)) !== pieceBytes) {
     invalid('"piece length" is not valid for version 2');
   }
   const tree = field(info, 'file tree', 'dictionary') ?? invalid('"file tree" is missing');
   const files = new Map<string, number>();
+  const hashed: HashedFile[] = [];
   // The reader has bounded the depth of the tree.
   const walk = (directory: BencodeDictionary, path: readonly string[]): void => {
     if (directory.entries.size === 0) invalid('a directory is empty');
@@ -101,15 +107,18 @@ function readV2(info: BencodeDictionary, name: string, pieceBytes: number): File
       // An entry without a name describes the file itself, which cannot be a directory too.
       if (path.length === 0 || directory.entries.size > 1) invalid('"file tree" is malformed');
       const size = sizeOf(node);
-      const root = field(node, 'pieces root', 'string')?.bytes.length;
-      if (root !== (size === 0 ? undefined : SHA256_BYTES)) invalid('"pieces root" is malformed');
+      const root = field(node, 'pieces root', 'string')?.bytes;
+      if (root?.length !== (size === 0 ? undefined : SHA256_BYTES)) {
+        return invalid('"pieces root" is malformed');
+      }
+      if (root !== undefined) hashed.push({ size, root });
       addFile(files, path, size);
     }
   };
   walk(tree, []);
   // Version 1 has no directory only if there is a single file with the name of the torrent.
-  if (files.size === 1 && files.has(name)) return files;
-  return new Map([...files].map(([path, size]) => [`${name}/${path}`, size]));
+  if (files.size === 1 && files.has(name)) return { files, hashed };
+  return { files: new Map([...files].map(([path, size]) => [`${name}/${path}`, size])), hashed };
 }
 
 function sameFiles(one: Files, other: Files): boolean {
@@ -118,8 +127,9 @@ function sameFiles(one: Files, other: Files): boolean {
 
 /**
  * Checks torrent metadata and computes its info hashes from the original bytes of `info`. Supports
- * version 1, version 2 and hybrids of both. Reads no payload, follows no URL and writes no file.
- * Throws `ArtifactProblem`.
+ * version 1, version 2 and hybrids of both. Reads no payload, follows no URL and writes no file, so
+ * it cannot tell whether the hashes in `info` are those of any file, nor whether the two versions of a
+ * hybrid mean the same content. Throws `ArtifactProblem`.
  */
 export function inspectTorrent(bytes: Uint8Array, hasher: ContentHasher): InfoHashes {
   const root = readBencode(bytes);
@@ -138,8 +148,12 @@ export function inspectTorrent(bytes: Uint8Array, hasher: ContentHasher): InfoHa
   const first =
     version === undefined || info.entries.has('pieces') ? readV1(info, name, pieceBytes) : null;
   const second = version === 2 ? readV2(info, name, pieceBytes) : null;
-  if (first !== null && second !== null && !sameFiles(first, second)) {
+  if (first !== null && second !== null && !sameFiles(first, second.files)) {
     invalid('versions 1 and 2 describe different files');
+  }
+  if (second !== null) {
+    const layers = field(root, 'piece layers', 'dictionary');
+    checkPieceLayers(layers, second.hashed, pieceBytes, hasher.sha256Bytes);
   }
   const v1 = first === null ? null : hasher.sha1(info.source);
   const v2 = second === null ? null : hasher.sha256(info.source);
