@@ -4,6 +4,17 @@
   "description": "Fakes and conformance checks for Trickster providers",
   "private": true,
   "license": "MIT",
+  "homepage": "https://github.com/jfxdev/trickster/tree/main/packages/provider-testing#readme",
+  "bugs": "https://github.com/jfxdev/trickster/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jfxdev/trickster.git",
+    "directory": "packages/provider-testing"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
   "type": "module",
   "sideEffects": false,
   "engines": {

@@ -16,10 +16,16 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "check:deps": "node scripts/check-dependencies.mjs",
+    "check:licenses": "node scripts/check-licenses.mjs",
+    "check:browser": "node scripts/check-browser.mjs",
+    "check:packages": "node scripts/check-packages.mjs",
+    "check:release": "node scripts/release-gate.mjs",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "filters:fetch": "node scripts/fetch-filters.mjs",
     "test:pack": "node scripts/pack-smoke.mjs",
+    "container:build": "scripts/container-build.sh",
+    "container:smoke": "node scripts/container-smoke.mjs",
     "start": "node apps/server/dist/main.js"
   },
   "devDependencies": {
