@@ -153,3 +153,33 @@ MVP must ship embedded Swagger UI at /docs and OpenAPI JSON at /docs/openapi.jso
 
 ## Embedded OpenAPI and Swagger UI
 MVP must embed Swagger UI at /docs and serve OpenAPI JSON at /openapi.json from the same Fastify process and Docker image, using compatible @fastify/swagger and @fastify/swagger-ui versions. Bundle assets locally; no CDN or external runtime dependency. Generate OpenAPI from canonical route schemas, including request/response models, pagination, partial errors, status codes and API-key security scheme (X-API-Key). Document Torznab separately or as explicitly modeled routes. Protect documentation and schema with the configured TRICKSTER_PASSWORD using HTTP Basic (fixed username admin, no user database); API calls from Try it out require TRICKSTER_API_KEY independently. Disable persistent authorization, redact secrets, never embed credentials in schema/examples, require TLS at external ingress. No separate frontend or session subsystem. CI validates OpenAPI schema and route coverage; integration tests verify docs assets, auth, JSON schema and API key enforcement. Document reverse proxy paths and usage.
+
+## External provider architecture — superseding decision
+This decision supersedes all earlier references to real providers in the monorepo, static compiled registration, private SDK and deferred external plugins. Official repository/image contains only generic runtime, SDK, testing toolkit and synthetic mock fixtures. No real source integrations, source catalogs or infringing content. External providers are independently maintained and licensed; authorized use only. Publish versioned SDK and provider-testing packages in MVP (registry selection and namespace availability verified before release). Load trusted precompiled local plugins explicitly at startup from TRICKSTER_PLUGIN_DIR (read-only mount), no remote installation, discovery of remote code or hot reload. Same-process plugins are trusted code, not sandboxed; document this limitation and defer process isolation.
+
+### Issue #1
+Update MVP scope and dependency graph: external plugin loading and SDK distribution are required.
+
+### Issue #2
+Implement public package exports, independent SemVer, external consumer build/pack test, manifest compatibility and loader port; ADR covers ESM format, dependency bundling and SDK runtime identity.
+
+### Issue #3
+Scoped scraper remains mandatory contract for trusted plugins; network restrictions do not sandbox arbitrary plugin code. Test policy through SDK.
+
+### Issue #4
+Register validated external plugins via composition root and preserve scheduler/cache isolation by plugin identity/version.
+
+### Issue #5
+Bind release references to plugin identity/version; reject removed or incompatible plugins.
+
+### Issue #6
+Replace real reference provider with synthetic mock and external authoring guide. Implement explicit startup loader: operator allowlist with pinned SHA-256 artifact digest, canonical paths confined to plugin directory, reject symlinks/path traversal, duplicate IDs, malformed manifests and incompatible SDK before importing code. Verify exact artifact bytes before execution; define single self-contained ESM bundle format and no remote dependencies at runtime. Fail startup on invalid explicitly enabled plugin; test tampering and external package consumption. No real provider repository is created.
+
+### Issue #7
+Expose loaded provider metadata and operational status; no plugin upload/install endpoints or filesystem paths in API.
+
+### Issue #8
+Publish generic GHCR image without real providers and versioned SDK/testing packages with provenance, package smoke tests and release compatibility matrix. Document read-only plugin mount and explicit allowlist/digests; no registry access needed at runtime.
+
+### Issue #9
+Acceptance includes external mock built outside workspace against packed SDK, valid loading, missing/incompatible/tampered plugin rejection, path confinement, no real providers in image, offline startup, and 80% coverage. Document trust boundary, independent licensing and authorized-use policy; separation is not legal immunity.
