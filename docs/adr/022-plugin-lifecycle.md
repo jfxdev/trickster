@@ -142,8 +142,8 @@ back what stops the start. That is what safe mode (#19) needs. Until it exists, 
 ## Contracts for later issues
 
 - **#12, administrative API.** One route per command. Suggested status codes: 404 for `UNKNOWN_PLUGIN` and `UNKNOWN_VERSION`; 409 for
-  `VERSION_CONFLICT`, `VERSION_IN_USE` and `ROLLBACK_UNAVAILABLE`; 422 for `ARTIFACT_INVALID`, `SDK_INCOMPATIBLE`,
-  `MANIFEST_INVALID`, `TOO_LARGE`, `SOURCE_INVALID`, `NOT_APPROVED` and `DIGEST_MISMATCH`; 507 for `QUOTA_EXCEEDED` and
+  `VERSION_CONFLICT`, `VERSION_IN_USE` and `ROLLBACK_UNAVAILABLE`; 413 for `TOO_LARGE`; 422 for `ARTIFACT_INVALID`,
+  `SDK_INCOMPATIBLE`, `MANIFEST_INVALID`, `NOT_APPROVED` and `DIGEST_MISMATCH`; 502 for `SOURCE_INVALID`; 507 for `QUOTA_EXCEEDED` and
   `DISK_FULL`; 503 for the rest. `STORE_UNAVAILABLE` may mean that the change was made, so the client has to read the
   status. A successful command answers 200 with the status, also when a restart is required: the change is complete.
 - **#39, web UI.** Show `state`, and offer a rollback if `previousVersion` is not `null`. Send that version. Ask for the status

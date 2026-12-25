@@ -129,7 +129,7 @@ of everything but the loader. Starting the server contacts no source, so install
   installation.
 - **#13, declarative mode.** An entry is a selection, the digest of the archive, and `expected` for the digests of the
   two files.
-- **#14, lifecycle.** Installing never changes the desired version.
+- **#14, lifecycle** ([ADR 022](022-plugin-lifecycle.md)). Installing never changes the desired version.
 - **#18, template.** The layout above is what a package has to have.
 
 A new source is a new kind of selection and of `PluginProvenance`, hence a new version of the lockfile's schema.
