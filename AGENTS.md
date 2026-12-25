@@ -10,15 +10,7 @@ Read epic [#1](https://github.com/jfxdev/trickster/issues/1) and the assigned is
 Node.js LTS, strict TypeScript, Fastify/OpenAPI, Zod, Playwright Chromium, Ghostery Adblocker subject to compatibility validation, Vitest with V8 coverage. HTTP-first, browser only when necessary. Single Docker image bundles browser and filter assets; non-root, sandboxed, no privileged mode or Docker socket. Bounded in-memory TTL cache by default, optional Redis adapter; configuration via env and mounted YAML, secrets via env/files. Pin dependencies and lockfile. GHCR tagged releases, SBOM, scanning and least-privilege CI. Test architectures before advertising support.
 
 ## Architecture and dependency rules
-Target layout:
-- src/domain: normalized entities, value objects, errors; no infrastructure imports.
-- src/sdk: versioned provider contracts, scoped ports and conformance harness.
-- src/application: registry, search orchestration, normalization, resolution.
-- src/infrastructure: HTTP/browser, ad blocking, cache, logging, metrics.
-- src/providers: independent source modules.
-- src/api: REST and Torznab transport adapters.
-- composition root: explicit registration and dependency wiring.
-- tests: shared fixtures, integration and E2E tests.
+Target layout: pnpm workspaces; apps/server/src/{domain,application,infrastructure,api}, packages/sdk, packages/provider-testing, providers/<id>, and server composition root. Shared integration/E2E tests live under tests/.
 
 API depends on application; application depends on domain/SDK ports; infrastructure implements ports; providers depend on SDK and scoped scraper only. No provider-to-provider imports, no provider-specific conditionals in core, no direct network clients in providers. Enforce import boundaries via lint. Prefer dependency injection, small cohesive functions, explicit types, typed errors, immutable data where practical. Avoid speculative abstractions and global mutable state.
 
@@ -36,7 +28,7 @@ REST target: GET /healthz, /readyz, /metrics, /api/v1/providers; POST /api/v1/se
 A provider is a trusted compiled module in MVP, not a dynamically loaded remote plugin. A new provider must require only its own directory and composition registration, without modifying core search or resolution logic.
 
 Suggested layout (adapt to actual SDK conventions):
-    src/providers/<stable-id>/
+    providers/<stable-id>/
       index.ts
       manifest.ts
       provider.ts
@@ -85,3 +77,13 @@ Use pnpm workspaces with apps/server, packages/sdk, packages/provider-testing an
 - SemVer policy: breaking changes require major version and migration ADR; additive compatible changes minor; fixes patch. Document compatibility matrix and deprecation policy. No external publishing until contracts stabilize.
 - CI: frozen lockfile, workspace typecheck/build/lint, 80% statements/branches/functions/lines globally and per provider; SDK and testing package also individually gated at 80%. Verify package exports and declaration consumption with a sample provider. Test that adding a provider requires no changes to server internals except registration.
 - Deliver README with API reference, minimal example using an authorized fixture, provider template, ADR and package scripts. Do not implement browser or actual source modules in SDK issue.
+
+## SDK package design (implementation plan)
+Use pnpm workspaces with apps/server, packages/sdk, packages/provider-testing and providers/<id>. SDK is a private, independently versioned workspace package @trickster/sdk; expose only its public entry point via package exports, emit declarations, no server/browser/cache implementation dependencies. @trickster/provider-testing depends on SDK and supplies reusable fakes and conformance suite; providers depend on SDK and testing package only (plus approved pure parsing dependencies). Server composition root registers providers. One Docker image; no external SDK publication or dynamic plugins in MVP.
+
+### Public contract
+Define ProviderManifest (stable id, provider version, SDK compatibility range, categories, capabilities, allowed hosts, rate limits, config schema); Provider interface with manifest, search(query, context), resolve(opaqueReleaseRef, context), health(context). Define immutable SearchQuery, ReleaseCandidate, Artifact, ProviderHealth, typed ProviderError codes, cancellation/deadline semantics. Application owns public release IDs, normalization, orchestration, deduplication and final artifact validation; provider returns source-local opaque references and canonical candidate types. Unknown metadata remains unknown. Use runtime schemas at trust boundaries, no transport DTOs or provider-specific extensions in public types.
+ProviderContext exposes only scoped scraper, logger, clock and optional namespaced cache capabilities, validated configuration and AbortSignal/deadline. No raw browser/network clients, secrets or global mutable state. Define bounded HTTP/browser operations and lifecycle owned by server; no arbitrary URL API. Only authorized sources/artifacts.
+
+### Compatibility and testing
+Use SemVer and explicit SDK compatibility validation at registration; reject incompatible modules before execution. Document public exports, migration/deprecation policy and examples. No deep imports; enforce package dependency graph and restricted imports in CI. Test SDK schemas, error codes, compatibility, manifest validation, fake scoped capabilities, cancellation and conformance negative paths. Minimum 80% lines/branches/functions/statements globally and per provider, and independently for SDK and testing package production code. Offline fixtures; live checks opt-in. New module requires only its workspace package and composition registration. Publish-ready declarations but private package until explicit release decision.
