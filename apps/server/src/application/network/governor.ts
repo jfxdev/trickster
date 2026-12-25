@@ -14,16 +14,22 @@ export interface GovernedCall {
   readonly signal: AbortSignal;
   /** Epoch milliseconds. */
   readonly deadline: number;
-  /** Only an idempotent request may be tried again. */
+  /** Only an idempotent request may be tried again. A render never is: see ADR 003. */
   readonly idempotent: boolean;
 }
 
 export interface Attempt {
   readonly signal: AbortSignal;
   readonly deadline: number;
-  /** Waits until a request to `host` is allowed. Call it before every request. */
-  pace(host: string): Promise<void>;
+  /**
+   * Waits until a request to `host` is allowed. Call it before every request. Requests of one call
+   * take turns, so a page with many of them never holds more than one place at a time.
+   * @param signal ends the wait of this request alone.
+   */
+  pace(host: string, signal?: AbortSignal): Promise<void>;
 }
+
+type Wait = Omit<Attempt, 'pace'>;
 
 export interface SourceStatus extends SourceSnapshot {
   readonly providerId: string;
@@ -82,7 +88,7 @@ export function createGovernor(options: GovernorOptions): Governor {
       retry: retryHint(retryAfterMs),
     });
 
-  async function takeTurn(buckets: readonly Bucket[], attempt: Omit<Attempt, 'pace'>) {
+  async function takeTurn(buckets: readonly Bucket[], attempt: Wait) {
     const reservation = turns.reserve(buckets, attempt.deadline);
     if (!reservation.granted) throw noTime(reservation.retryAfterMs);
     if (reservation.delayMs === 0) return;
@@ -98,7 +104,7 @@ export function createGovernor(options: GovernorOptions): Governor {
    * Waits until a request may leave now. Nothing is taken until then, so a source that is held
    * back reserves nothing that others are waiting for.
    */
-  async function leave(buckets: readonly Bucket[], attempt: Omit<Attempt, 'pace'>) {
+  async function leave(buckets: readonly Bucket[], attempt: Wait) {
     for (;;) {
       const now = sent.reserve(buckets, clock.now());
       if (now.granted) return;
@@ -124,26 +130,42 @@ export function createGovernor(options: GovernorOptions): Governor {
       requestsPerSecond: limits.globalRequestsPerSecond,
       burst: limits.globalBurst,
     };
+    const admit = async (host: string, wait: Wait) => {
+      // It may have been given up while it stood in line.
+      if (wait.signal.aborted) throw abortError(wait.signal);
+      // The source's own buckets first: a slow source must not hold up the global one.
+      const source = [
+        { key: `provider:${providerId}`, rate },
+        { key: `host:${host}`, rate },
+      ];
+      const shared = { key: 'global', rate: global };
+      await takeTurn(source, wait);
+      await takeTurn([shared], wait);
+      // A wait on the global bucket may have brought this request close to the source's next.
+      await leave([...source, shared], wait);
+      // Another call may have had the source suspended since this one was admitted.
+      state.assertCurrent(ticket);
+    };
     // Time spent waiting for our own limits says nothing about the source.
-    const own = { pacing: false };
+    let waiting = 0;
+    let line: Promise<void> = Promise.resolve();
     const attempt: Attempt = {
       signal,
       deadline,
-      pace: async (host) => {
-        own.pacing = true;
-        // The source's own buckets first: a slow source must not hold up the global one.
-        const source = [
-          { key: `provider:${providerId}`, rate },
-          { key: `host:${host}`, rate },
-        ];
-        const shared = { key: 'global', rate: global };
-        await takeTurn(source, attempt);
-        await takeTurn([shared], attempt);
-        // A wait on the global bucket may have brought this request close to the source's next.
-        await leave([...source, shared], attempt);
-        own.pacing = false;
-        // Another call may have had the source suspended since this one was admitted.
-        state.assertCurrent(ticket);
+      pace: async (host, own) => {
+        const wait = {
+          signal: own === undefined ? signal : AbortSignal.any([signal, own]),
+          deadline,
+        };
+        waiting += 1;
+        const turn = line.then(() => admit(host, wait));
+        line = turn.catch(() => undefined);
+        try {
+          await turn;
+        } finally {
+          // A deadline that ended the wait is judged below, where it must still count as ours.
+          if (!signal.aborted) waiting -= 1;
+        }
       },
     };
 
@@ -158,7 +180,7 @@ export function createGovernor(options: GovernorOptions): Governor {
         } catch (error) {
           if (signal.aborted) {
             if (shutdown.signal.aborted) throw shutdownError();
-            if (isTimeout(signal) && !own.pacing) impact = 'failure';
+            if (isTimeout(signal) && waiting === 0) impact = 'failure';
             throw abortError(signal);
           }
           if (error instanceof SourceFailure) {

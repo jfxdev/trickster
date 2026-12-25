@@ -5,8 +5,9 @@ distribution sources. It returns normalized release descriptions and validated a
 references; it never transfers payloads.
 
 > **Status:** early development. The provider contract, registry, conformance toolkit, a secured
-> HTTP skeleton, the shared scraper and plugin loading from a local directory exist. There is no
-> search or resolution API or Docker image yet. See epic #1.
+> HTTP skeleton, the shared scraper and plugin loading from a local directory exist, and a container
+> image can be built locally. There is no search or resolution API or official release yet. See
+> epic #1.
 
 Trickster ships no real source integrations. Providers are independently maintained plugins, and
 you are responsible for being authorized to use the sources they access. **Plugins run inside the
@@ -36,6 +37,17 @@ curl http://127.0.0.1:8080/healthz
 | `/api/*`                      | `X-API-Key` header. No routes yet (issue #7) |
 
 Put TLS in front of the service. Rotate a secret by changing it and restarting.
+
+### In a container
+
+```sh
+cp docker/env.example docker/.env   # then fill in both secrets
+docker compose -f docker/compose.yaml up -d --build --wait
+```
+
+See [docs/container.md](docs/container.md) for the sandbox, volumes and resources,
+[docs/supply-chain.md](docs/supply-chain.md) for releases and [docs/licensing.md](docs/licensing.md)
+for third-party terms.
 
 ## Configuration
 
@@ -72,7 +84,8 @@ See [External providers](docs/external-providers.md#install-a-plugin) for instal
 ## Scraper
 
 Providers reach their sources through one shared scraper: HTTPS only, declared public hosts only,
-with rate limits, cooldowns and a sandboxed Chromium with ad blocking. See
+with rate limits, cooldowns and a sandboxed Chromium with ad blocking. A rendered page can only read,
+and each of its requests is rate limited like any other, so pages with many of them are slow. See
 [ADR 003](docs/adr/003-scraper-lifecycle.md) and [ADR 006](docs/adr/006-network-security.md).
 
 - **Run as a non-root user.** Chromium does not start its sandbox as root, and the sandbox cannot be
@@ -125,15 +138,17 @@ manifest and publish a new version; remove it after the announced date.
 
 ## Develop
 
-| Script               | Purpose                                                         |
-| -------------------- | --------------------------------------------------------------- |
-| `pnpm build`         | Compile JavaScript and declarations                             |
-| `pnpm typecheck`     | Type-check sources and tests                                    |
-| `pnpm lint`          | Lint, including import boundaries                               |
-| `pnpm format:check`  | Formatting                                                      |
-| `pnpm check:deps`    | Dependency graph, exact versions, no install scripts            |
-| `pnpm test:coverage` | Tests with 80% gates, globally and per package                  |
-| `pnpm test:pack`     | External plugin against the packed SDK (run `pnpm build` first) |
+| Script                         | Purpose                                                                                        |
+| ------------------------------ | ---------------------------------------------------------------------------------------------- |
+| `pnpm build`                   | Compile JavaScript and declarations                                                            |
+| `pnpm typecheck`               | Type-check sources and tests                                                                   |
+| `pnpm lint`                    | Lint, including import boundaries                                                              |
+| `pnpm format:check`            | Formatting                                                                                     |
+| `pnpm check:deps`              | Dependency graph, exact versions, no install scripts                                           |
+| `pnpm test:coverage`           | Tests with 80% gates, globally and per package                                                 |
+| `pnpm test:pack`               | External plugin against the packed SDK (run `pnpm build` first)                                |
+| `pnpm check:*`                 | Also `licenses`, `packages`, `browser` and `release`, see [supply chain](docs/supply-chain.md) |
+| `pnpm container:smoke <image>` | Run and inspect a built container image                                                        |
 
 Tests run offline, but need the Chromium build above, `openssl` and a non-root user. `test:pack` installs packages, so it needs the registry or a warm pnpm store.
 

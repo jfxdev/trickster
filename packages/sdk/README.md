@@ -35,6 +35,10 @@ must be declared in `capabilities.httpMethods`. The only headers are `accept`, `
 as `404`, are returned. Do not catch those errors to retry. A render never loads images, media or
 fonts and keeps nothing between calls.
 
+A rendered page may only send `GET` and `HEAD`, and everything it loads counts against the rate
+limits, one request at a time. A page that needs more requests than fit in the deadline fails with
+`TIMEOUT`, and a failed render is not retried. Prefer `fetch` where it is enough.
+
 ## Manifest
 
 | Field                       | Meaning                                                                                           |

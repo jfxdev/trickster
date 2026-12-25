@@ -502,6 +502,130 @@ describe('governor', () => {
     expect(times).toEqual([125, 1125]);
   });
 
+  describe('with many requests at once in one call, as a page makes', () => {
+    const quick = { requestsPerSecond: 1, burst: 1, maxConcurrency: 1 };
+
+    it('spaces them all, in the order they were asked for', async () => {
+      const governor = build();
+      const sent: [number, number][] = [];
+      const start = Date.now();
+      const page = governor.run(call({ kind: 'browser', policy: quick }), (attempt) =>
+        Promise.all(
+          [1, 2, 3, 4].map(async (n) => {
+            await attempt.pace(n % 2 === 0 ? 'a.example' : 'b.example');
+            sent.push([n, Date.now() - start]);
+          }),
+        ),
+      );
+      await vi.advanceTimersByTimeAsync(3000);
+      await page;
+      expect(sent).toEqual([
+        [1, 0],
+        [2, 1000],
+        [3, 2000],
+        [4, 3000],
+      ]);
+    });
+
+    it('lets another source take its turn at the global rate', async () => {
+      const governor = build({
+        requestsPerSecond: 10,
+        burst: 20,
+        globalRequestsPerSecond: 1,
+        globalBurst: 1,
+      });
+      const roomyPolicy = { requestsPerSecond: 10, burst: 20, maxConcurrency: 1 };
+      const order: string[] = [];
+      const page = governor.run(call({ kind: 'browser', policy: roomyPolicy }), (attempt) =>
+        Promise.all(
+          Array.from({ length: 10 }, async () => {
+            await attempt.pace('a.example');
+            order.push('page');
+          }),
+        ),
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      const other = governor.run(call({ providerId: 'b' }), async (attempt) => {
+        await attempt.pace('b.example');
+        order.push('other');
+      });
+      await vi.advanceTimersByTimeAsync(10_000);
+      await Promise.all([page, other]);
+      expect(order.slice(0, 3)).toEqual(['page', 'page', 'other']);
+      expect(order).toHaveLength(11);
+    });
+
+    it('drops only the request that was given up', async () => {
+      const governor = build();
+      const given = new AbortController();
+      const start = Date.now();
+      const page = governor.run(call({ kind: 'browser', policy: quick }), async (attempt) => {
+        const outcomes = [
+          attempt.pace('a.example'),
+          attempt.pace('a.example', given.signal),
+          attempt.pace('a.example', AbortSignal.abort()),
+          attempt.pace('a.example'),
+        ].map((pace) =>
+          pace.then(
+            () => Date.now() - start,
+            (error: unknown) => (error as ProviderError).code,
+          ),
+        );
+        return Promise.all(outcomes);
+      });
+      await vi.advanceTimersByTimeAsync(500);
+      given.abort();
+      await vi.advanceTimersByTimeAsync(3000);
+      await expect(page).resolves.toEqual([0, 'CANCELLED', 'CANCELLED', 1000]);
+    });
+
+    it('leaves no debt behind when the page is cancelled', async () => {
+      const governor = build();
+      const controller = new AbortController();
+      const page = governor.run(
+        call({ kind: 'browser', policy: quick, signal: controller.signal }),
+        (attempt) => Promise.all(Array.from({ length: 20 }, () => attempt.pace('a.example'))),
+      );
+      const cancelled = expect(page).rejects.toMatchObject({ code: 'CANCELLED' });
+      await vi.advanceTimersByTimeAsync(100);
+      controller.abort();
+      await cancelled;
+
+      const next = vi.fn();
+      void governor.run(call(), (attempt) => attempt.pace('a.example')).then(next);
+      await vi.advanceTimersByTimeAsync(900);
+      expect(next).toHaveBeenCalled();
+    });
+
+    it('does not blame the source for a deadline that our own rate used up', async () => {
+      const governor = build({ deadlineMs: 2500 });
+      const page = governor.run(call({ kind: 'browser', policy: quick }), (attempt) =>
+        Promise.all([
+          sleep(60_000, attempt.signal),
+          attempt.pace('a.example'),
+          attempt.pace('a.example'),
+          attempt.pace('a.example'),
+          attempt.pace('a.example').catch(() => sleep(60_000, attempt.signal)),
+        ]),
+      );
+      const refused = expect(page).rejects.toMatchObject({ code: 'TIMEOUT' });
+      await vi.advanceTimersByTimeAsync(2500);
+      await refused;
+    });
+
+    it('blames the source for one spent waiting for its answers', async () => {
+      const governor = build({ deadlineMs: 2500 });
+      const page = governor.run(call({ kind: 'browser', policy: quick }), async (attempt) => {
+        await Promise.all([attempt.pace('a.example'), attempt.pace('a.example')]);
+        await sleep(60_000, attempt.signal);
+      });
+      const late = expect(page).rejects.toMatchObject({ code: 'TIMEOUT' });
+      await vi.advanceTimersByTimeAsync(2500);
+      await late;
+      expect(governor.status('a').health).toBe('degraded');
+    });
+  });
+
   const roomy = { sourceConcurrency: 2, requestsPerSecond: 100, burst: 100 };
   const concurrent = () =>
     call({ policy: { requestsPerSecond: 100, burst: 100, maxConcurrency: 2 } });

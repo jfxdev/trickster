@@ -1,0 +1,7 @@
+# What decides what is built, shipped and published.
+/.github/            @jfxdev
+/Dockerfile          @jfxdev
+/docker/             @jfxdev
+/release/            @jfxdev
+/scripts/            @jfxdev
+/pnpm-lock.yaml      @jfxdev

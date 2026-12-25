@@ -24,3 +24,10 @@ export function isAllowedUrl(url: URL, allowedHosts: readonly string[]): boolean
     allowedHosts.includes(url.hostname)
   );
 }
+
+const READ_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD']);
+
+/** Whether a page may send a request with this method. A render only ever reads. */
+export function isReadMethod(method: string): boolean {
+  return READ_METHODS.has(method);
+}

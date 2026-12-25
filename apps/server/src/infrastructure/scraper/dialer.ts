@@ -24,7 +24,7 @@ export interface Dialer {
 }
 
 /** Rejects as soon as the signal aborts, for work that cannot itself be cancelled. */
-function abortable<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+export function abortable<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
   return new Promise((resolve, reject) => {
     const onAbort = () => {
       reject(signal.reason as Error);

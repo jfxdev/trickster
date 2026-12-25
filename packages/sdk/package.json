@@ -4,6 +4,17 @@
   "description": "Provider contract for Trickster",
   "private": true,
   "license": "MIT",
+  "homepage": "https://github.com/jfxdev/trickster/tree/main/packages/sdk#readme",
+  "bugs": "https://github.com/jfxdev/trickster/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jfxdev/trickster.git",
+    "directory": "packages/sdk"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
   "type": "module",
   "sideEffects": false,
   "engines": {

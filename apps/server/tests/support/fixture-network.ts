@@ -1,7 +1,6 @@
 // An offline internet: fixture hosts "resolve" to public addresses, and connections to those
 // addresses reach a local TLS server. The production address policy runs unchanged.
 import { execFileSync } from 'node:child_process';
-import { createHash, X509Certificate } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import type { IncomingHttpHeaders, IncomingMessage, ServerResponse } from 'node:http';
 import { createServer } from 'node:https';
@@ -64,12 +63,14 @@ export function reply(
 }
 
 export interface FixtureNetwork {
-  readonly overrides: Required<Pick<NetworkOverrides, 'io' | 'ca' | 'browserArgs'>>;
+  readonly overrides: Required<Pick<NetworkOverrides, 'io' | 'ca'>>;
   /** Handlers by `host/path`, without the query. Unknown paths answer 404. */
   readonly routes: Map<string, Handler>;
   readonly received: Received[];
   /** Addresses the dialer asked to connect to. */
   readonly connections: { address: string; port: number }[];
+  /** When it asked, in epoch milliseconds. */
+  readonly connectedAt: number[];
   /** What each name resolves to. Unlisted names resolve to a public address. */
   readonly dns: Map<string, readonly string[] | (() => readonly string[])>;
   /** Addresses where nothing answers. */
@@ -85,6 +86,7 @@ export async function startFixtureNetwork(): Promise<FixtureNetwork> {
   const routes = new Map<string, Handler>();
   const received: Received[] = [];
   const connections: FixtureNetwork['connections'] = [];
+  const connectedAt: number[] = [];
   const dns: FixtureNetwork['dns'] = new Map();
   const unreachable = new Set<string>();
 
@@ -115,19 +117,15 @@ export async function startFixtureNetwork(): Promise<FixtureNetwork> {
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address() as AddressInfo;
 
-  const spki = new X509Certificate(cert).publicKey.export({ type: 'spki', format: 'der' });
-  const pin = createHash('sha256').update(spki).digest('base64');
-
   return {
     routes,
     received,
     connections,
+    connectedAt,
     dns,
     unreachable,
     overrides: {
       ca,
-      // Trusts this one key, and nothing else that would otherwise be refused.
-      browserArgs: [`--ignore-certificate-errors-spki-list=${pin}`],
       io: {
         lookup: (host) => {
           const answer = dns.get(host) ?? [PUBLIC_ADDRESS];
@@ -135,6 +133,7 @@ export async function startFixtureNetwork(): Promise<FixtureNetwork> {
         },
         connect: (address, wanted) => {
           connections.push({ address, port: wanted });
+          connectedAt.push(Date.now());
           // Port 1 of the loopback address refuses at once.
           return connect({ host: '127.0.0.1', port: unreachable.has(address) ? 1 : port });
         },
@@ -145,6 +144,7 @@ export async function startFixtureNetwork(): Promise<FixtureNetwork> {
       routes.clear();
       received.length = 0;
       connections.length = 0;
+      connectedAt.length = 0;
       dns.clear();
       unreachable.clear();
     },
