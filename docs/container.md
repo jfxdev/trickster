@@ -100,10 +100,10 @@ docker run -d --name trickster --env-file docker/.env -p 127.0.0.1:8080:8080 \
 
 ## Platforms
 
-| Platform                       | State                                                                     |
-| ------------------------------ | ------------------------------------------------------------------------- |
-| `linux/amd64`                  | Built and smoke-tested by CI on Ubuntu 24.04                              |
-| `linux/arm64`                  | Evaluated by CI, **not supported or published**. See ADR 012              |
-| Other architectures            | Cannot be built: no browser is pinned for them                            |
-| Podman, rootless Docker, NAS   | Not tested. The custom seccomp profile and user namespaces must both work |
-| Docker Desktop, macOS, Windows | Not tested                                                                |
+| Platform                       | State                                                                                                  |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------ |
+| `linux/amd64`                  | Built and smoke-tested by CI on Ubuntu 24.04                                                           |
+| `linux/arm64`                  | Cannot be built. Planned for after the MVP: [issue #38](https://github.com/jfxdev/trickster/issues/38) |
+| Other architectures            | Cannot be built: no browser is pinned for them                                                         |
+| Podman, rootless Docker, NAS   | Not tested. The custom seccomp profile and user namespaces must both work                              |
+| Docker Desktop, macOS, Windows | Not tested                                                                                             |
