@@ -5,20 +5,28 @@ carry besides it. It records what was checked and is not legal advice.
 
 ## Container image
 
-| Component                   | License                                         | Where its text is in the image             |
-| --------------------------- | ----------------------------------------------- | ------------------------------------------ |
-| Trickster                   | MIT                                             | `/licenses/LICENSE`                        |
-| Node.js and what it bundles | MIT and others                                  | `/licenses/node/LICENSE`                   |
-| npm packages                | MIT, ISC, BSD-3-Clause, Apache-2.0, MPL-2.0     | `LICENSE` in each package, `node_modules/` |
-| Ubuntu packages             | Various, mostly LGPL, MIT and BSD               | `/usr/share/doc/<package>/copyright`       |
-| Chrome Headless Shell       | Chromium's open source licenses. **See below.** | Next to the binary, in `/opt/browsers/`    |
-| EasyList and EasyPrivacy    | CC BY-SA 3.0. **See below**                     | `/licenses/licensing.md` (this page)       |
+| Component                   | License                                                    | Where its text is in the image             |
+| --------------------------- | ---------------------------------------------------------- | ------------------------------------------ |
+| Trickster                   | MIT                                                        | `/licenses/LICENSE`                        |
+| Node.js and what it bundles | MIT and others                                             | `/licenses/node/LICENSE`                   |
+| npm packages                | MIT, ISC, BSD-3-Clause, Apache-2.0, BlueOak-1.0.0, MPL-2.0 | `LICENSE` in each package, `node_modules/` |
+| Ubuntu packages             | Various, mostly LGPL, MIT and BSD                          | `/usr/share/doc/<package>/copyright`       |
+| Chrome Headless Shell       | Chromium's open source licenses. **See below.**            | Next to the binary, in `/opt/browsers/`    |
+| EasyList and EasyPrivacy    | CC BY-SA 3.0. **See below**                                | `/licenses/licensing.md` (this page)       |
 
 `pnpm check:licenses` fails on any production npm package whose license is not on the reviewed list
 in `scripts/check-licenses.mjs`.
 
 `@ghostery/adblocker` and its helpers are MPL-2.0. They are shipped unmodified; their source is
 published at <https://github.com/ghostery/adblocker> and <https://github.com/remusao/mono>.
+
+The page at `/docs` is Swagger UI 5.34.0 (Apache-2.0, Copyright 2020-2021 SmartBear Software Inc.), unmodified.
+`@fastify/swagger-ui` contains it but not its notices, so these are in [`licenses/swagger-ui`](licenses/swagger-ui),
+copied from `swagger-ui-dist` 5.34.0, and in the image in `/licenses/swagger-ui/`. **Whoever updates
+`@fastify/swagger-ui` must update them, too.**
+
+`BlueOak-1.0.0` is a permissive license, used by helpers of `@fastify/static` (`glob`, `minimatch`, `lru-cache`
+and others). It asks that whoever gets a copy also gets its text or a link to it: <https://blueoakcouncil.org/license/1.0.0>.
 
 ## Chrome Headless Shell: confirmation needed
 

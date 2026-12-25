@@ -9,6 +9,7 @@
 !apps
 !docker/healthcheck.mjs
 !docker/install-browser.mjs
+!docs/licenses
 !docs/licensing.md
 !packages
 !providers/mock/package.json
