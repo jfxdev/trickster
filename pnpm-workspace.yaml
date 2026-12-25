@@ -1,0 +1,10 @@
+packages:
+  - apps/*
+  - packages/*
+  - providers/*
+
+# No dependency may run install scripts. A new package that needs one fails the install.
+onlyBuiltDependencies: []
+ignoredBuiltDependencies:
+  - esbuild
+strictDepBuilds: true
