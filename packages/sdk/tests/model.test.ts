@@ -137,6 +137,11 @@ describe('artifact metadata', () => {
     expect(attributes(value).success).toBe(false);
   });
 
+  it('copies the items of an array, whatever its iterator says', () => {
+    const list = Object.assign([1], { [Symbol.iterator]: () => [1, 2, 3].values() });
+    expect(attributes({ a: list }).data?.attributes).toEqual({ a: [1] });
+  });
+
   it('reads recommended attributes and ignores wrong types', () => {
     const map = {
       year: 2020,

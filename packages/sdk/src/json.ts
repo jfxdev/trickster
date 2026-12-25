@@ -78,10 +78,13 @@ export function readBoundedJson(
     if (depth > limits.maxDepth) throw new JsonIssue('nesting is too deep');
 
     if (Array.isArray(value)) {
-      if (value.length > limits.maxArrayLength) throw new JsonIssue('array is too long');
+      const { length } = value;
+      if (length > limits.maxArrayLength) throw new JsonIssue('array is too long');
       // Brackets, and a comma between two items.
-      spend(2 + Math.max(0, value.length - 1));
-      return Object.freeze(Array.from(value, (item: unknown) => read(item, depth + 1)));
+      spend(2 + Math.max(0, length - 1));
+      // By index, because an iterator could yield something else than what was just counted.
+      const list = value as readonly unknown[];
+      return Object.freeze(Array.from({ length }, (_, index) => read(list[index], depth + 1)));
     }
     if (!isPlainObject(value)) throw new JsonIssue('only plain objects are allowed');
 
