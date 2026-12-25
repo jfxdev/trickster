@@ -144,9 +144,10 @@ by itself**.
 - **#12, API and CLI.** Every method of `PluginManager` is one operation, and `reason` maps to a status code.
   `inspect` shows what is about to be trusted, `approval` carries the operator's explicit confirmation and,
   if given, the expected digests. The manager does not know who calls: adapters demand the password.
-  `Application.plugins` is absent in manual mode. Only the server knows what it runs. A command-line tool
-  that opens the store itself can remove the version that a server is running: the server goes on, but
-  cannot go back to that version. The tool should therefore ask the server while there is one, or warn.
+  `Application.plugins` is absent in manual mode. Only the server knows what it runs. A process that
+  does not know (`active` is `undefined`) cannot remove single versions (`VERSION_IN_USE`), because one of them
+  may be running and be the only one that is known to work. A command-line tool should therefore ask the
+  server while there is one. If it is certain that there is none, it says so with an empty list.
 - **#13, declarative mode.** The lockfile's `mode` says who owns the desired state. A declarative store is
   refused by this version, and a reconciler can recognize a managed one instead of overwriting it.
 - **#14, lifecycle.** `install` never changes what is desired; `selectVersion` does, in one commit, and

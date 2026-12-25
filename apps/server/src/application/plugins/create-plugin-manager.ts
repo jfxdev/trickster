@@ -31,7 +31,10 @@ import {
 
 export interface PluginManagerOptions {
   readonly store: PluginStore;
-  /** What this process has loaded. `undefined` in a process that does not run plugins. */
+  /**
+   * What is running. `undefined` in a process that does not know, because a server of its own may be
+   * using the store. An empty list says that nothing runs, so be sure of it.
+   */
   readonly active: readonly ActivePlugin[] | undefined;
   readonly limits: PluginStoreLimits;
   readonly hasher: ContentHasher;
@@ -198,6 +201,14 @@ export function createPluginManager(options: PluginManagerOptions): PluginManage
         const used = [plugin.desiredVersion, plugin.previousVersion, runningVersion(plugin)];
         if (used.includes(version)) {
           throw new PluginManagementError('VERSION_IN_USE', 'the version is still in use', id);
+        }
+        // It might be the only one that is known to work.
+        if (active === undefined) {
+          throw new PluginManagementError(
+            'VERSION_IN_USE',
+            'a server may be running the version, which this process cannot tell',
+            id,
+          );
         }
         return { ...plugin, versions: plugin.versions.filter((v) => v.version !== version) };
       }),

@@ -367,6 +367,26 @@ describe('removing', () => {
     expect(data.files().filter((path) => path.endsWith('.mjs'))).toHaveLength(2);
   });
 
+  it('keeps every version if it is not known what is running', async () => {
+    const { manager: server } = await data.open({ active: [] });
+    for (const version of ['1.0.0', '1.1.0', '1.2.0']) await server.install(v(version));
+
+    // A server that runs 1.0.0 would lose it: the store does not say that it is in use.
+    const { manager: tool } = await data.open();
+    await tool.selectVersion('sample', '1.1.0');
+    await tool.selectVersion('sample', '1.2.0');
+    await expect(tool.status()).resolves.toMatchObject({
+      plugins: [{ desiredVersion: '1.2.0', previousVersion: '1.1.0' }],
+    });
+    const before = data.files();
+    await expect(reasonOf(tool.removeVersion('sample', '1.0.0'))).resolves.toBe('VERSION_IN_USE');
+    expect(data.files()).toEqual(before);
+
+    // Nothing is running, and the process knows it.
+    await server.removeVersion('sample', '1.0.0');
+    expect(data.files()).not.toEqual(before);
+  });
+
   it('takes the files along', async () => {
     const { manager } = await data.open();
     await manager.install(v('1.0.0'));

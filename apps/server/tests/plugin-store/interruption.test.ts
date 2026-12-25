@@ -131,12 +131,12 @@ const operations: Record<string, Operation> = {
 /** Prepares the store once, and gives every attempt a copy of it. */
 async function startingFrom({ fresh = false, before }: Operation) {
   if (!fresh) {
-    const { manager } = await data.open();
+    const { manager } = await data.open({ active: [] });
     await manager.install(old);
     await manager.enable('sample');
     await before?.(manager);
   }
-  const { manager } = await data.open();
+  const { manager } = await data.open({ active: [] });
   const original = summary(await manager.status());
   const template = data;
   return {
@@ -156,7 +156,7 @@ async function startingFrom({ fresh = false, before }: Operation) {
 /** Runs until the write with the given number and returns whether it was reached. */
 async function dieBefore(run: (manager: PluginManager) => Promise<unknown>, at: number) {
   // Its own clock, which stands still, so that a dead process renews nothing.
-  const { manager } = await data.open({ clock: createFakeClock(data.clock.now()) });
+  const { manager } = await data.open({ active: [], clock: createFakeClock(data.clock.now()) });
   const seen: string[] = [];
   let dead = false;
   let die: (value: 'died') => void;
@@ -177,7 +177,7 @@ async function dieBefore(run: (manager: PluginManager) => Promise<unknown>, at: 
 
 /** Everything that must hold after a crash at any point. Returns the committed state. */
 async function inspectAfterCrash(): Promise<ReturnType<typeof summary>> {
-  const { store, manager } = await data.open();
+  const { store, manager } = await data.open({ active: [] });
   const state = await store.read();
   // Everything the lockfile refers to is complete, and what is enabled can be loaded.
   for (const plugin of state.plugins) {
@@ -235,7 +235,7 @@ describe.each(Object.entries(operations))('a crash during %s', (_name, operation
           expect(seen, context).toContain('commit');
         } else {
           // The same request succeeds afterwards.
-          const { manager } = await data.open();
+          const { manager } = await data.open({ active: [] });
           expect(summary(await run(manager)), context).not.toEqual(start.original);
         }
       }
@@ -247,7 +247,7 @@ describe.each(Object.entries(operations))('a crash during %s', (_name, operation
 
 /** Runs with a disk that refuses the write with the given number. */
 async function failAt(run: (manager: PluginManager) => Promise<unknown>, at: number, code: string) {
-  const { manager, logger } = await data.open();
+  const { manager, logger } = await data.open({ active: [] });
   let writes = 0;
   const beforeWrite = (): boolean => {
     if (writes++ !== at) return true;
@@ -294,7 +294,7 @@ describe.each(Object.entries(operations))('a disk error during %s', (name, opera
         });
       }
       if (JSON.stringify(found) === JSON.stringify(start.original)) {
-        const { manager } = await data.open();
+        const { manager } = await data.open({ active: [] });
         expect(summary(await run(manager))).not.toEqual(start.original);
       }
     }
@@ -330,7 +330,7 @@ describe.each(['an installation', 'the removal of a version'])(
           processes = { suspend, beforeWrite: () => true };
         });
         // Its clock stands still, so it does not notice how long it was away.
-        const slow = await data.open({ clock: createFakeClock(data.clock.now()) });
+        const slow = await data.open({ active: [], clock: createFakeClock(data.clock.now()) });
         const finished = disk.current?.run(processes, () =>
           run(slow.manager).then(
             () => undefined,
@@ -342,7 +342,7 @@ describe.each(['an installation', 'the removal of a version'])(
 
         // The successor does the same and more, so that both work on the same version.
         data.clock.advance(15_000);
-        const { manager, store } = await data.open();
+        const { manager, store } = await data.open({ active: [] });
         await run(manager).catch((error: unknown) => {
           // The other one had already finished the change.
           expect(error, where).toMatchObject({ reason: 'UNKNOWN_VERSION' });
@@ -371,7 +371,10 @@ describe.each(['an installation', 'the removal of a version'])(
 describe('a crash while the store is being created', () => {
   it('does not make the next start believe that something is missing', async () => {
     await dieBefore((manager) => manager.install(old), 6);
-    const { manager } = await data.open({ clock: createFakeClock(FAKE_EPOCH + 60_000) });
+    const { manager } = await data.open({
+      active: [],
+      clock: createFakeClock(FAKE_EPOCH + 60_000),
+    });
     await expect(manager.status()).resolves.toMatchObject({ plugins: [] });
     await manager.install(old);
     expect(readFileSync(join(data.root, 'plugins.lock.json'), 'utf8')).toContain('"sample"');

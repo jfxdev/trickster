@@ -42,15 +42,15 @@ Configuration of a plugin that is not installed is ignored with a warning.
 Operations change what is **desired**. What is **active** changes only when the server starts. In between, the
 status says `restartRequired`.
 
-| Operation       | Effect on the desired state                                                             |
-| --------------- | --------------------------------------------------------------------------------------- |
-| `inspect`       | None. Shows manifest and digests of a package                                           |
-| `install`       | Stores a version after your approval. A new plugin starts out disabled                  |
-| `enable`        | Checks the desired version, which runs after the next start                             |
-| `disable`       | It does not run after the next start, and is not even read                              |
-| `selectVersion` | Checks another installed version and makes it the desired one. Remembers the one before |
-| `removeVersion` | Deletes a version that is neither desired, previous nor running                         |
-| `remove`        | Deletes a plugin with all its versions                                                  |
+| Operation       | Effect on the desired state                                                                                              |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `inspect`       | None. Shows manifest and digests of a package                                                                            |
+| `install`       | Stores a version after your approval. A new plugin starts out disabled                                                   |
+| `enable`        | Checks the desired version, which runs after the next start                                                              |
+| `disable`       | It does not run after the next start, and is not even read                                                               |
+| `selectVersion` | Checks another installed version and makes it the desired one. Remembers the one before                                  |
+| `removeVersion` | Deletes a version that is neither desired, previous nor running. Refused by a process that does not know what is running |
+| `remove`        | Deletes a plugin with all its versions                                                                                   |
 
 Versions are immutable: other content under an installed version is refused. Installing the same content
 again repairs damaged files.
@@ -109,3 +109,10 @@ The lockfile contains no credentials, and Trickster adds none to the artifacts. 
 code, and may contain something confidential. Protect a backup as you protect the data directory.
 
 To start over, stop the server and delete `plugins.lock.json` and `plugins`.
+
+## Go back to an older Trickster
+
+Versions without managed mode refuse the settings above and ignore the plugin store. Before you start one,
+remove `data`, `plugins.mode` and `plugins.store` from the configuration file, and set up the plugins as in
+[manual mode](external-providers.md#install-a-plugin), with their files in the plugin directory. The store can
+stay where it is for a later upgrade.
