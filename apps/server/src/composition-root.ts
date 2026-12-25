@@ -8,6 +8,7 @@ import { PROVIDER_CACHE_SHARE } from './application/cache/settings.js';
 import { createCounters, type Counters } from './application/instrumentation.js';
 import type { SourceStatus } from './application/network/governor.js';
 import type { ProviderLoader, ScraperFactory } from './application/ports.js';
+import type { PluginManager } from './application/plugins/plugin-manager.js';
 import { createProviderCalls, type ProviderCalls } from './application/provider-calls.js';
 import type { ContextDependencies } from './application/provider-context.js';
 import type { ProviderHealthService } from './application/provider-health.js';
@@ -15,6 +16,7 @@ import { registerProviders, type ProviderRegistry } from './application/provider
 import type { ArtifactResolutionService } from './application/resolution/resolution-service.js';
 import type { SearchService } from './application/search/search-service.js';
 import { createMemoryStore } from './infrastructure/cache/memory-store.js';
+import { AppError } from './domain/errors.js';
 import { ajvConfigValidator } from './infrastructure/config-validator.js';
 import { loadSettings, type Settings } from './infrastructure/config.js';
 import { createInProcessExecutor } from './infrastructure/execution/in-process-executor.js';
@@ -26,6 +28,7 @@ import {
   type NetworkOverrides,
 } from './infrastructure/scraper/network-runtime.js';
 import { systemClock } from './infrastructure/system-clock.js';
+import { preparePlugins } from './plugin-composition.js';
 import { createSearchRuntime } from './search-composition.js';
 
 // Leaves room for the browser to close within the process's shutdown limit.
@@ -33,7 +36,7 @@ const DRAIN_GRACE_MS = 5000;
 
 export interface ApplicationOptions {
   readonly env: NodeJS.ProcessEnv;
-  /** Replaces the plugin directory. The official build ships no provider of its own. */
+  /** Replaces plugins of any kind. The official build ships no provider of its own. */
   readonly loader?: ProviderLoader;
   /** Replaces the shared scraper. */
   readonly scrapers?: ScraperFactory;
@@ -55,6 +58,11 @@ export interface Application {
   /** Turns the ID of a release that a search returned into a checked artifact. */
   readonly resolution: ArtifactResolutionService;
   readonly health: ProviderHealthService;
+  /**
+   * Manages installed plugins. Absent unless `plugins.mode` is `managed`. It does not check who is
+   * calling, so whatever exposes it has to demand the operator's password (#12).
+   */
+  readonly plugins: PluginManager | undefined;
   /** Counts of what search and caches did. Publishing them is up to #9. */
   readonly counters: Pick<Counters, 'snapshot'>;
   /** Operational state of every source. Not the same as liveness or readiness. */
@@ -68,16 +76,26 @@ export interface Application {
 export async function createApplication(options: ApplicationOptions): Promise<Application> {
   const { env, clock = systemClock } = options;
   const secrets = loadSecrets(env);
-  const settings = loadSettings(env);
-  const root = createRootLogger(settings.logging.level, options.logDestination);
+  const configured = loadSettings(env);
+  const root = createRootLogger(configured.logging.level, options.logDestination);
 
+  if (options.loader !== undefined && configured.pluginStore.mode === 'managed') {
+    throw new AppError('CONFIG_INVALID', 'The plugin store cannot be combined with a loader');
+  }
+  const startup = await preparePlugins({
+    settings: configured,
+    clock,
+    logger: createScopedLogger(root),
+  });
+  const settings: Settings = { ...configured, providers: startup.providers };
   const registration = await registerProviders({
-    loader: options.loader ?? directoryProviderLoader(settings.plugins),
+    loader: options.loader ?? directoryProviderLoader(startup.source),
     settings: settings.providers,
     validator: ajvConfigValidator,
     logger: createScopedLogger(root),
   });
   const { registry } = registration;
+  const plugins = startup.manage();
   const network =
     options.scrapers === undefined
       ? createNetworkRuntime({
@@ -159,6 +177,7 @@ export async function createApplication(options: ApplicationOptions): Promise<Ap
     search: searching.search,
     resolution: searching.resolution,
     health: searching.health,
+    plugins,
     counters,
     sources,
     start: () => app.listen(settings.server),
@@ -173,8 +192,8 @@ export async function createApplication(options: ApplicationOptions): Promise<Ap
       const drained = executor
         .close(DRAIN_GRACE_MS)
         .then(() => network?.close(Math.max(0, DRAIN_GRACE_MS - (performance.now() - started))));
-      // Both finish even if one fails, so nothing is still running when this settles.
-      const results = await Promise.allSettled([app.close(), drained]);
+      // All finish even if one fails, so nothing is still running when this settles.
+      const results = await Promise.allSettled([app.close(), drained, plugins?.close()]);
       searching.dispose();
       for (const result of results) {
         if (result.status === 'rejected') throw result.reason;
