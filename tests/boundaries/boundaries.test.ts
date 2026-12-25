@@ -182,6 +182,20 @@ describe('layer boundaries', () => {
     }
   });
 
+  it.each([
+    'node:child_process',
+    'node:fs',
+    'node:fs/promises',
+    'node:module',
+    'node:net',
+    'node:vm',
+    'node:worker_threads',
+    '../plugins/import-artifact.js',
+  ])('keeps %s away from the plugin sources', async (module) => {
+    const file = 'apps/server/src/infrastructure/plugin-sources/npm-source.ts';
+    await expect(broken(file, `import '${module}';`)).resolves.toEqual(['local/boundaries']);
+  });
+
   it('lets only the plugin importer load modules dynamically', async () => {
     const code = 'export const load = (url: string) => import(url);';
     const plugins = 'apps/server/src/infrastructure/plugins';

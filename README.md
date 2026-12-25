@@ -97,7 +97,8 @@ providers:
 ```
 
 See [External providers](docs/external-providers.md#install-a-plugin) for installing a plugin. A persistent
-[plugin store](docs/plugin-management.md) exists as well. The web UI shows it, but cannot change it yet.
+[plugin store](docs/plugin-management.md), which can fetch plugins from npm, GitHub or an upload, exists as well. The
+web UI shows it, but cannot change it yet.
 
 ## Search
 
