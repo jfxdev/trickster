@@ -16,8 +16,6 @@ export type Reservation =
       readonly delayMs: number;
       /** Gives the place back, unless a later one was handed out meanwhile. */
       cancel(): void;
-      /** Counts the place from now, for a request that is sent later than its place allowed. */
-      confirm(): void;
     }
   | { readonly granted: false; readonly retryAfterMs: number };
 
@@ -52,7 +50,7 @@ export function createRateLimiter(clock: Clock): RateLimiter {
         const before = fullAt.get(key) ?? now;
         const after = Math.max(before, start) + interval;
         fullAt.set(key, after);
-        return { key, interval, before, after };
+        return { key, before, after };
       });
       return {
         granted: true,
@@ -60,11 +58,6 @@ export function createRateLimiter(clock: Clock): RateLimiter {
         cancel: () => {
           for (const { key, before, after } of places) {
             if (fullAt.get(key) === after) fullAt.set(key, before);
-          }
-        },
-        confirm: () => {
-          for (const { key, interval } of places) {
-            fullAt.set(key, Math.max(fullAt.get(key) ?? 0, clock.now() + interval));
           }
         },
       };

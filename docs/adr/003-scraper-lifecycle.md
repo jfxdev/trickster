@@ -22,8 +22,9 @@ another.
 
 **Rate.** Token buckets per source, per host and global. A source's own rate applies when it is
 stricter than the server's. Every HTTP request takes a token, redirects and retries included. A
-render takes one for its navigation; its subresources are bounded by per-page caps instead. A
-source's spacing is counted from when the request is sent, which the global wait can push back.
+render takes one for its navigation; its subresources are bounded by per-page caps instead. The same
+limits are checked again as each request leaves, so a wait on the global bucket cannot bring two
+requests of a source closer together.
 
 **Retries.** Only idempotent requests (`GET` and renders), only for transport failures and
 `502`, `503` and `504`: at most two, with capped exponential backoff, jitter and `Retry-After`, from

@@ -53,7 +53,9 @@ const shutdownError = () => new ProviderError('UNAVAILABLE', 'The service is shu
 export function createGovernor(options: GovernorOptions): Governor {
   const { clock, limits, random = Math.random, onChange } = options;
   const sources = new Map<string, SourceState>();
-  const limiter = createRateLimiter(clock);
+  // One limiter hands out turns. The other counts the same buckets as requests actually leave.
+  const turns = createRateLimiter(clock);
+  const sent = createRateLimiter(clock);
   const budget = createRetryBudget(clock);
   const shutdown = new AbortController();
   const scheduler = createScheduler({
@@ -75,22 +77,34 @@ export function createGovernor(options: GovernorOptions): Governor {
     ...scheduler.stats(providerId),
   });
 
-  /** Waits for a place in the buckets and returns it. */
-  async function wait(buckets: readonly Bucket[], attempt: Omit<Attempt, 'pace'>) {
-    const reservation = limiter.reserve(buckets, attempt.deadline);
-    if (!reservation.granted) {
-      throw new ProviderError('TIMEOUT', 'The rate limit leaves no time for the request', {
-        retry: retryHint(reservation.retryAfterMs),
-      });
-    }
-    if (reservation.delayMs === 0) return reservation;
+  const noTime = (retryAfterMs: number) =>
+    new ProviderError('TIMEOUT', 'The rate limit leaves no time for the request', {
+      retry: retryHint(retryAfterMs),
+    });
+
+  async function takeTurn(buckets: readonly Bucket[], attempt: Omit<Attempt, 'pace'>) {
+    const reservation = turns.reserve(buckets, attempt.deadline);
+    if (!reservation.granted) throw noTime(reservation.retryAfterMs);
+    if (reservation.delayMs === 0) return;
     try {
       await sleep(reservation.delayMs, attempt.signal);
     } catch (error) {
       reservation.cancel();
       throw error;
     }
-    return reservation;
+  }
+
+  /**
+   * Waits until a request may leave now. Nothing is taken until then, so a source that is held
+   * back reserves nothing that others are waiting for.
+   */
+  async function leave(buckets: readonly Bucket[], attempt: Omit<Attempt, 'pace'>) {
+    for (;;) {
+      const now = sent.reserve(buckets, clock.now());
+      if (now.granted) return;
+      if (clock.now() + now.retryAfterMs > attempt.deadline) throw noTime(now.retryAfterMs);
+      await sleep(now.retryAfterMs, attempt.signal);
+    }
   }
 
   async function execute<T>(
@@ -118,16 +132,15 @@ export function createGovernor(options: GovernorOptions): Governor {
       pace: async (host) => {
         own.pacing = true;
         // The source's own buckets first: a slow source must not hold up the global one.
-        const place = await wait(
-          [
-            { key: `provider:${providerId}`, rate },
-            { key: `host:${host}`, rate },
-          ],
-          attempt,
-        );
-        await wait([{ key: 'global', rate: global }], attempt);
-        // The source's spacing is counted from now, however long the global wait was.
-        place.confirm();
+        const source = [
+          { key: `provider:${providerId}`, rate },
+          { key: `host:${host}`, rate },
+        ];
+        const shared = { key: 'global', rate: global };
+        await takeTurn(source, attempt);
+        await takeTurn([shared], attempt);
+        // A wait on the global bucket may have brought this request close to the source's next.
+        await leave([...source, shared], attempt);
         own.pacing = false;
         // Another call may have had the source suspended since this one was admitted.
         state.assertCurrent(ticket);

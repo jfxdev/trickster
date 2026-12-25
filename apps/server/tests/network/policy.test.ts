@@ -81,14 +81,6 @@ describe('rate limiter reservations', () => {
     second.cancel();
     expect(reserve(limiter).delayMs).toBe(3000);
   });
-
-  it('counts a place from when its request is actually sent', () => {
-    const limiter = createRateLimiter(clock);
-    const first = reserve(limiter);
-    vi.advanceTimersByTime(400);
-    first.confirm();
-    expect(reserve(limiter).delayMs).toBe(1000);
-  });
 });
 
 describe('scheduler', () => {
@@ -487,6 +479,26 @@ describe('governor', () => {
     });
     await vi.advanceTimersByTimeAsync(3000);
     await Promise.all([other, mine]);
+    expect(times).toEqual([125, 1125]);
+  });
+
+  it('spaces concurrent calls of a source from when they send', async () => {
+    const governor = build({
+      sourceConcurrency: 2,
+      globalRequestsPerSecond: 8,
+      globalBurst: 1,
+    });
+    const times: number[] = [];
+    const start = Date.now();
+    const other = governor.run(call({ providerId: 'b' }), (attempt) => attempt.pace('b.example'));
+    const mine = [1, 2].map(() =>
+      governor.run(call({ policy: { ...policy, maxConcurrency: 2 } }), async (attempt) => {
+        await attempt.pace('a.example');
+        times.push(Date.now() - start);
+      }),
+    );
+    await vi.advanceTimersByTimeAsync(3000);
+    await Promise.all([other, ...mine]);
     expect(times).toEqual([125, 1125]);
   });
 
