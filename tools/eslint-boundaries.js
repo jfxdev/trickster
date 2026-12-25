@@ -3,7 +3,8 @@ import { dirname, relative, resolve, sep } from 'node:path';
 /**
  * Import policy per layer. `bare` lists the module specifiers a layer may import (anything else,
  * including Node built-ins and SDK deep paths, is rejected). `within` lists the directories that
- * relative imports must stay inside. `dynamic` permits `import()`.
+ * relative imports must stay inside. `types` lists modules of which only types may be imported.
+ * `dynamic` permits `import()`.
  */
 function policyFor(file) {
   const [top, name, folder, ...rest] = file.split('/');
@@ -30,6 +31,15 @@ function policyFor(file) {
       layer: 'testing toolkit',
       bare: [/^@trickster\/sdk$/, /^ajv\/dist\/2020\.js$/, /^ajv-formats$/, /^node:(fs|util)$/],
       within: ['packages/provider-testing/src'],
+    };
+  }
+  if (top === 'apps' && name === 'web' && folder === 'src') {
+    return {
+      layer: 'web UI',
+      bare: [/^vue(-router)?$/, /^@lucide\/vue$/, /^primevue\/[a-z]+$/],
+      // The DTOs of the server. Its code never gets into the browser.
+      types: [/^@trickster\/server\/contract$/],
+      within: ['apps/web/src'],
     };
   }
   if (top === 'apps' && name === 'server' && folder === 'src') {
@@ -192,7 +202,7 @@ export default {
     const path = relative(context.cwd, context.filename).split(sep).join('/');
     const policy = policyFor(path);
     if (policy === undefined) return {};
-    const { layer, bare, within, dynamic = false } = policy;
+    const { layer, bare, within, types = [], dynamic = false } = policy;
 
     /** The module's file, or its specifier if it is a package. */
     const target = (specifier) =>
@@ -202,7 +212,9 @@ export default {
             .join('/')
             .replace(/\.js$/, '.ts')
         : specifier;
-    const allowed = (specifier) => {
+    const allowed = (node, specifier) => {
+      const onlyTypes = node.importKind === 'type' || node.exportKind === 'type';
+      if (onlyTypes && types.some((pattern) => pattern.test(specifier))) return true;
       if (!specifier.startsWith('.')) return bare.some((pattern) => pattern.test(specifier));
       const file = target(specifier);
       return within.some((directory) => file === directory || file.startsWith(`${directory}/`));
@@ -226,7 +238,7 @@ export default {
       if (source === null || source === undefined) return;
       if (source.type !== 'Literal' || typeof source.value !== 'string') {
         context.report({ node, messageId: 'dynamic', data: { layer } });
-      } else if (!allowed(source.value)) {
+      } else if (!allowed(node, source.value)) {
         context.report({ node, messageId: 'forbidden', data: { layer, specifier: source.value } });
       } else {
         checkExecution(node, source.value);

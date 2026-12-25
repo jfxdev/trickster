@@ -68,6 +68,15 @@ The proxy must remove the path before it passes a request on. With `https://exam
 and nginx, that is `location /trickster/ { proxy_pass http://127.0.0.1:8080/; … }`. Open the documentation with a slash
 at the end there: `/trickster/docs/`.
 
+The [web UI](web-ui.md) needs no setting there: open `/trickster/`, with the slash.
+
+## The web UI
+
+- It asks for the password, so it needs TLS more than anything else here.
+- The proxy must pass on the headers `Cookie`, `Origin`, `Sec-Fetch-Site` and `X-CSRF-Token` unchanged, as the examples
+  do. Do not add a login that uses the `Authorization` header in front: `/docs` needs that header itself.
+- Its policy forbids scripts from elsewhere. Turn off whatever the proxy injects into pages.
+
 ## Logs of the proxy
 
 Trickster logs only the pattern of a path, and never a query, header or ID. **Your proxy probably logs whole

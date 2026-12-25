@@ -31,6 +31,8 @@ import {
   type NetworkOverrides,
 } from './infrastructure/scraper/network-runtime.js';
 import { systemClock } from './infrastructure/system-clock.js';
+import { loadUiAssets, UI_DIRECTORY } from './infrastructure/ui-assets.js';
+import { SERVER_VERSION } from './infrastructure/version.js';
 import { preparePlugins, type PluginStartup } from './plugin-composition.js';
 import { createSearchRuntime } from './search-composition.js';
 
@@ -46,6 +48,8 @@ export interface ApplicationOptions {
   /** Test substitutes for the shared scraper's network. */
   readonly network?: NetworkOverrides;
   readonly clock?: Clock;
+  /** Where the compiled web UI is, if not where the build puts it. */
+  readonly uiDirectory?: string;
   readonly logDestination?: DestinationStream;
   /** More routes under `/api`, behind the API key. */
   readonly routes?: FastifyPluginCallback;
@@ -195,6 +199,9 @@ async function assemble(
       return network?.status(providerId) ?? { ...idle, health: 'healthy' };
     });
 
+  const assets = loadUiAssets(options.uiDirectory ?? UI_DIRECTORY);
+  if (assets === undefined) root.warn('the web UI is not built, so it is not served');
+
   let ready = true;
   let app: ReturnType<typeof buildApp>;
   try {
@@ -210,6 +217,15 @@ async function assemble(
       clock,
       logger: root,
       isReady: () => ready,
+      ui:
+        assets === undefined
+          ? undefined
+          : {
+              assets,
+              version: SERVER_VERSION,
+              pluginMode: settings.pluginStore.mode,
+              plugins: async () => plugins?.status(),
+            },
       ...(options.routes === undefined ? {} : { routes: options.routes }),
       ...(options.adminRoutes === undefined ? {} : { adminRoutes: options.adminRoutes }),
     });

@@ -22,6 +22,20 @@ const POLICY = {
     ],
     devDependencies: ['@trickster/provider-mock', '@trickster/provider-testing'],
   },
+  'apps/web': {
+    dependencies: ['@lucide/vue', 'primevue', 'vue', 'vue-router'],
+    devDependencies: [
+      '@trickster/provider-testing',
+      '@trickster/sdk',
+      '@trickster/server',
+      '@vitejs/plugin-vue',
+      'axe-core',
+      'happy-dom',
+      'playwright-core',
+      'vite',
+      'vue-tsc',
+    ],
+  },
   'packages/sdk': { dependencies: ['semver', 'zod'], devDependencies: ['@types/semver'] },
   'packages/provider-testing': {
     dependencies: ['@trickster/sdk', 'ajv', 'ajv-formats'],

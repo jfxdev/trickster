@@ -15,6 +15,7 @@ RUN npm install --global --ignore-scripts --no-audit --no-fund /tmp/pnpm.tgz
 FROM toolchain AS manifests
 COPY .npmrc package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/server/package.json apps/server/
+COPY apps/web/package.json apps/web/
 COPY packages/sdk/package.json packages/sdk/
 COPY packages/provider-testing/package.json packages/provider-testing/
 COPY providers/mock/package.json providers/mock/
@@ -36,6 +37,13 @@ COPY apps/server/tsconfig.build.json apps/server/
 COPY apps/server/src apps/server/src
 RUN pnpm exec tsc -b apps/server/tsconfig.build.json \
   && find apps packages -path '*/dist/*' \( -name '*.d.ts' -o -name '*.map' -o -name .tsbuildinfo \) -delete
+COPY apps/web/index.html apps/web/tsconfig.json apps/web/vite.config.ts apps/web/
+COPY apps/web/public apps/web/public
+COPY apps/web/src apps/web/src
+# The notices of what is in the bundle go to the other licenses instead of to the browser.
+RUN pnpm --filter @trickster/web build \
+  && mkdir -p licenses/web && mv apps/web/dist/.vite/license.md licenses/web/ \
+  && rm -r apps/web/dist/.vite
 
 # Chrome for Testing headless shell, from Google's own bucket. One stage per architecture, so an
 # architecture without a pinned digest cannot be built. The MVP supports amd64 only.
@@ -96,11 +104,14 @@ WORKDIR /app
 COPY --from=toolchain /usr/local/LICENSE /licenses/node/LICENSE
 COPY LICENSE docs/licensing.md /licenses/
 COPY docs/licenses/swagger-ui /licenses/swagger-ui
+COPY --from=build /app/licenses/web /licenses/web
 COPY --from=dependencies /app/node_modules node_modules
 COPY --from=dependencies /app/packages/sdk packages/sdk
 COPY --from=dependencies /app/apps/server apps/server
 COPY --from=build /app/packages/sdk/dist packages/sdk/dist
 COPY --from=build /app/apps/server/dist apps/server/dist
+# Static files only. Nothing that built them, and no dependency of theirs, gets into the image.
+COPY --from=build /app/apps/web/dist apps/web/dist
 COPY --from=filters /app/apps/server/assets/filters apps/server/assets/filters
 COPY docker/healthcheck.mjs docker/
 

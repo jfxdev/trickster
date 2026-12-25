@@ -137,6 +137,23 @@ Not shown by a test: power failures, and the supported file systems other than e
 
 Diagnostics do not exist yet. #17 has to run them through `ProviderCalls`, which the import rules enforce.
 
+## #39 Web UI, first phase
+
+| Criterion                                                        | Implementation                                           | Evidence                                                                      |
+| ---------------------------------------------------------------- | -------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Vue, Vite, PrimeVue unstyled, no other kit and no second runtime | `apps/web` (ADR 020)                                     | `check:deps`; container smoke test: only static files in the image            |
+| Password sessions without the API key in the browser             | `server/api/ui` (ADR 021)                                | `ui/access.test.ts`; `browser/ui.test.ts`: the session in a browser           |
+| CSRF                                                             | `session-access.ts`: token, `Sec-Fetch-Site`, `SameSite` | "requires the CSRF token for everything but reads", "refuses requests from …" |
+| The fallback cannot answer for other interfaces                  | It exists only inside `/ui`                              | `ui/pages.test.ts`: other interfaces                                          |
+| Search, filters, ranking, pages, partial and empty results       | `discovery`, `DiscoverView.vue`                          | `components/discover.test.ts`; `browser/ui.test.ts`: the whole way            |
+| Metadata, provenance, resolution                                 | `ReleaseDetails.vue`, `ResolutionResult.vue`             | `components/details.test.ts`                                                  |
+| Metadata is text, artwork is not loaded, strict policy           | Lint, `api/ui/pages.ts`                                  | `tests/boundaries`; browser tests fail on any foreign request or violation    |
+| Providers and plugins, read-only                                 | `ProvidersView.vue`, `PluginsView.vue`                   | `components/operations.test.ts`: "promises no operation …"                    |
+| Themes, phones, keyboard, accessibility                          | `styles/tokens.css`, `AppShell.vue`                      | `browser/accessibility.test.ts`: axe-core on every page; `browser/ui.test.ts` |
+| Size of the bundle                                               | `scripts/check-bundle.mjs`                               | `pnpm check:bundle` in CI                                                     |
+
+Managing plugins waits for #12, and diagnostics for #17.
+
 ## Measurements
 
 On 4 virtual CPUs with Node.js 22, all synthetic: [searches](adr/004-search-and-cache.md),

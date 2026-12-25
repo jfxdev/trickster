@@ -30,6 +30,9 @@ that must not.
 | Smoke test, with a planted secret that must not reach the image or log | Every change, weekly                 | Fails        |
 | `pnpm check:browser`                                                   | Every change, weekly; before release | Warns; fails |
 
+**The packages inside the web UI are not in the SBOM,** because the image contains only the compiled files. `pnpm audit`
+and `check:licenses` cover them, and `/licenses/web/license.md` in the image lists them with their versions.
+
 **Trivy and `pnpm audit` do not see Chromium**, and it is not in the SBOM either. `check:browser`
 therefore compares its milestone with what was Chrome's stable release 14 days ago. This is a lower
 bound: Playwright ships one build per milestone and not Chrome's later patches to it, so some known

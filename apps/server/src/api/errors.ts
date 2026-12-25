@@ -61,8 +61,11 @@ const RESOLUTION_STATUS: Readonly<Record<ResolutionErrorCode, number>> = {
 };
 export const RESOLUTION_ERROR_CODES = Object.keys(RESOLUTION_STATUS) as ResolutionErrorCode[];
 
+/** Only sent to the web UI, so these are not among the documented codes of the API. */
+type UiErrorCode = 'FORBIDDEN';
+
 export type ApiErrorCode =
-  (typeof REQUEST_ERROR_CODES)[number] | ApplicationErrorCode | ResolutionErrorCode;
+  (typeof REQUEST_ERROR_CODES)[number] | ApplicationErrorCode | ResolutionErrorCode | UiErrorCode;
 
 export const API_ERROR_CODES: readonly ApiErrorCode[] = [
   ...new Set<ApiErrorCode>([

@@ -1,0 +1,155 @@
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: var(--control);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--duration);
+}
+
+.button:hover {
+  background: var(--surface-hover);
+}
+
+.button:active {
+  background: var(--surface-active);
+}
+
+.button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.button.strong {
+  border-color: var(--strong);
+  background: var(--strong);
+  color: var(--on-strong);
+  font-weight: 600;
+}
+
+.button.strong:hover:not(:disabled) {
+  opacity: 0.85;
+}
+
+.button.quiet {
+  border-color: transparent;
+  background: none;
+}
+
+.button.quiet:hover {
+  background: var(--surface-hover);
+}
+
+.button.icon {
+  width: var(--control);
+  padding: 0;
+}
+
+.field {
+  display: grid;
+  gap: var(--space-1);
+  align-content: start;
+  font-size: var(--text-sm);
+}
+
+.field > label,
+.field > legend {
+  color: var(--text-muted);
+}
+
+.field .issue {
+  color: var(--danger);
+}
+
+.input {
+  width: 100%;
+  min-height: var(--control);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg);
+  font-size: var(--text-md);
+}
+
+textarea.input {
+  padding-block: var(--space-1);
+  resize: vertical;
+}
+
+.input::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+.input:focus-visible {
+  outline-offset: 0;
+}
+
+.input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+@media (pointer: coarse) {
+  .input {
+    font-size: 1rem;
+  }
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 1.75rem;
+  cursor: pointer;
+}
+
+.check input {
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  accent-color: var(--strong);
+}
+
+/* A page: a heading with actions, then sections that are set apart by a line and not by boxes. */
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  min-height: var(--control);
+  margin-bottom: var(--space-4);
+}
+
+.section {
+  padding-block: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+
+.section > h2 {
+  margin-bottom: var(--space-2);
+}
+
+/* Names and values, as in a data sheet. */
+.facts {
+  display: grid;
+  grid-template-columns: minmax(8rem, max-content) minmax(0, 1fr);
+  gap: var(--space-1) var(--space-4);
+}
+
+.facts dt {
+  color: var(--text-muted);
+}
+
+@media (width < 30rem) {
+  .facts {
+    grid-template-columns: minmax(6rem, 35%) minmax(0, 1fr);
+  }
+}

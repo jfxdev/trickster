@@ -20,5 +20,5 @@
     "tests/**/*.ts",
     "vitest.config.ts"
   ],
-  "exclude": ["tests/external-consumer"]
+  "exclude": ["apps/web", "tests/external-consumer"]
 }

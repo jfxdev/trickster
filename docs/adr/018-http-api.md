@@ -1,6 +1,6 @@
 # ADR 018: HTTP API, authentication and Torznab
 
-Status: accepted (issue #7)
+Status: accepted (issue #7). Extended by [ADR 021](021-operator-sessions.md) for the web UI
 
 ## Context
 

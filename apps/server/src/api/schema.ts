@@ -44,6 +44,10 @@ function simplify(value: unknown): unknown {
   return { ...first, ...rest, type: [type, 'null'] };
 }
 
+/** One schema on its own, for a route that is not part of the public document. */
+export const jsonSchemaOf = (schema: z.ZodType): JsonSchema =>
+  simplify(z.toJSONSchema(schema, { target: 'draft-7', io: 'input' })) as JsonSchema;
+
 /** Every named schema, with `$id`. */
 export function namedSchemas(): readonly JsonSchema[] {
   const { schemas } = z.toJSONSchema(registry as never, {

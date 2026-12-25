@@ -22,6 +22,9 @@ import { createFailureThrottle } from './failure-throttle.js';
 import type { ApiLimits, ApiServices } from './services.js';
 import { sendTorznabProblem } from './torznab/errors.js';
 import { createTorznabRoutes } from './torznab/routes.js';
+import { createUiPages } from './ui/pages.js';
+import { createUiApi } from './ui/routes.js';
+import type { UiServices } from './ui/services.js';
 import { SCHEMAS } from './v1/dto.js';
 import { createV1Routes } from './v1/routes.js';
 
@@ -40,6 +43,8 @@ export interface AppOptions {
   /** Peers whose `X-Forwarded-For` is believed. */
   readonly trustedProxies: readonly string[];
   readonly isReady: () => boolean;
+  /** The web UI at `/ui`. Nothing is served there without it. */
+  readonly ui?: UiServices;
   /** More routes for the holder of the API key, mounted under `/api`. */
   readonly routes?: FastifyPluginCallback;
   /** Routes for the operator, mounted under `/admin`. */
@@ -158,8 +163,10 @@ export function buildApp(options: AppOptions) {
     message: 'A valid API key is required',
     send: sendProblem,
   });
+  // Shared by the documentation and the web UI, for the same reason.
+  const passwordThrottle = createFailureThrottle(clock);
   const requireOperator = requireCredential({
-    throttle: createFailureThrottle(clock),
+    throttle: passwordThrottle,
     check: (request) => checkPassword(password, request.headers.authorization),
     message: 'The operator password is required',
     send: sendProblem,
@@ -209,6 +216,26 @@ export function buildApp(options: AppOptions) {
         { prefix: '/admin' },
       );
     });
+
+    const { ui } = options;
+    if (ui !== undefined) {
+      const uiApi = createUiApi({
+        services,
+        ui,
+        clock,
+        password,
+        throttle: passwordThrottle,
+        admit: admitRequests(admission, sendProblem),
+        publicUrl,
+        isReady: options.isReady,
+      });
+      await root.register(uiApi, { prefix: '/ui/api' });
+      await root.register(createUiPages(ui.assets), { prefix: '/ui' });
+      // Relative, because a proxy may have removed a path that the browser still needs.
+      for (const path of ['/', '/ui']) {
+        root.get(path, { schema: { hide: true } }, (_request, reply) => reply.redirect('ui/'));
+      }
+    }
   });
 
   return app;

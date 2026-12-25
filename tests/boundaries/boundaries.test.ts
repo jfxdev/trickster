@@ -14,6 +14,8 @@ const BOUNDARY_RULES = new Set([
   'no-restricted-globals',
   'no-eval',
   'no-new-func',
+  'no-restricted-syntax',
+  'vue/no-v-html',
 ]);
 
 /** Lints `code` as if it replaced an existing file, and returns the boundary rules it breaks. */
@@ -120,6 +122,51 @@ describe('layer boundaries', () => {
       }
     },
   );
+
+  it('lets the web UI see nothing of the server but its types', async () => {
+    const file = 'apps/web/src/api/endpoints.ts';
+    const contract = "from '@trickster/server/contract';";
+    await expect(broken(file, `import type { ReleaseDto } ${contract}`)).resolves.toEqual([]);
+    await expect(broken(file, `export type { ReleaseDto } ${contract}`)).resolves.toEqual([]);
+    for (const code of [
+      `import { ReleaseDto } ${contract}`,
+      "import type { Application } from '@trickster/server';",
+      "import type { SearchQuery } from '@trickster/sdk';",
+      "import '../../../server/src/contract.js';",
+      "import 'node:fs';",
+      "import 'zod';",
+    ]) {
+      await expect(broken(file, code), code).resolves.toEqual(['local/boundaries']);
+    }
+  });
+
+  it('applies to the components of the web UI, too', async () => {
+    const component = (code: string) =>
+      broken(
+        'apps/web/src/components/StatusTag.vue',
+        `<script setup lang="ts">\n${code}\n</script>\n<template><p>x</p></template>`,
+      );
+    await expect(component("import 'axios';")).resolves.toEqual(['local/boundaries']);
+    await expect(component('void process.env;')).resolves.toEqual(['no-restricted-globals']);
+    await expect(component("import { ref } from 'vue';\nref(1);")).resolves.toEqual([]);
+  });
+
+  it.each([
+    ['a request beside the client', "void fetch('/x');"],
+    ['storage beside the preferences', "localStorage.setItem('password', 'x');"],
+    ['more storage', "sessionStorage.setItem('password', 'x');"],
+    ['markup from a string', "document.body.innerHTML = '<p>';"],
+  ])('forbids the web UI %s', async (_name, code) => {
+    const rules = await broken('apps/web/src/app/links.ts', code);
+    expect(rules).toHaveLength(1);
+  });
+
+  it('forbids markup in templates', async () => {
+    const code = '<script setup lang="ts">\n</script>\n<template><p v-html="\'x\'" /></template>';
+    await expect(broken('apps/web/src/components/StatusTag.vue', code)).resolves.toEqual([
+      'vue/no-v-html',
+    ]);
+  });
 
   it('lets only the shared cache import a Redis client', async () => {
     const code = "import '@redis/client';";

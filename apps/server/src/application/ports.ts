@@ -59,6 +59,22 @@ export interface TokenSealer {
   digest(text: string): string;
 }
 
+/** A file that is served as it is. */
+export interface StaticAsset {
+  readonly body: Buffer;
+  /** Absent if compressing gains nothing. */
+  readonly gzip?: Buffer;
+  readonly contentType: string;
+  /** Whether the name changes with the content, so that browsers may keep the file for good. */
+  readonly immutable: boolean;
+}
+
+/** A fixed set of files, all known at startup. */
+export interface StaticAssets {
+  /** By path relative to the root, such as `assets/index.js`. Never looks at the file system. */
+  find(path: string): StaticAsset | undefined;
+}
+
 /** A keyed fingerprint. Only this service can compute one, and nobody can turn it back. */
 export interface KeyedDigest {
   /** 64 lower-case hexadecimal characters. */
