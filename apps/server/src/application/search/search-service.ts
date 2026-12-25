@@ -1,12 +1,12 @@
-import type { Clock, Logger, ReleaseCandidate } from '@trickster/sdk';
+import type { Clock, Logger } from '@trickster/sdk';
 import { AppError } from '../../domain/errors.js';
-import type { ProviderIdentity } from '../execution/provider-executor.js';
+import type { ReleaseGuid } from '../identity/release-guid.js';
 import type { VerifiedIdentities } from '../identity/verified-identities.js';
 import type { Instrumentation, SearchOutcome } from '../instrumentation.js';
 import type { TokenSealer } from '../ports.js';
 import { MAX_RELEVANCE_BYTES, type Ranker } from '../ranking/ranker.js';
 import type { ProviderCalls } from '../provider-calls.js';
-import { Collector } from './collector.js';
+import { Collector, type PublishRelease } from './collector.js';
 import { createCursorCodec, type Continuation } from './cursor.js';
 import { matches } from './filters.js';
 import type { PageLoader } from './pages.js';
@@ -30,7 +30,8 @@ export interface SearchServiceOptions extends Pick<PlanningContext, 'priorityOf'
   /** What resolution has verified. Only this makes releases of two sources one item. */
   readonly identities: VerifiedIdentities;
   /** Issues the public ID of a release. Called once for every release returned. */
-  readonly releaseId: (provider: ProviderIdentity, candidate: ReleaseCandidate) => string;
+  readonly releaseId: PublishRelease;
+  readonly guidOf: ReleaseGuid;
 }
 
 export interface SearchService {
@@ -80,7 +81,7 @@ function outcomeOf(reports: readonly ProviderReport[], partial: boolean): Search
 
 export function createSearchService(options: SearchServiceOptions): SearchService {
   const { calls, loader, sealer, clock, logger, settings, instrumentation } = options;
-  const { ranker, priorityOf, scopeOf, identities, releaseId } = options;
+  const { ranker, priorityOf, scopeOf, identities, releaseId, guidOf } = options;
   const codec = createCursorCodec({ sealer, clock, ttlSeconds: settings.cursorTtlSeconds });
   const digest = (text: string) => sealer.digest(text).slice(0, FINGERPRINT_LENGTH);
   let running = 0;
@@ -179,6 +180,7 @@ export function createSearchService(options: SearchServiceOptions): SearchServic
       identities,
       digest,
       releaseId,
+      guidOf,
     });
     const before = continuation?.returned ?? 0;
     const left = settings.maxResults - before;

@@ -163,7 +163,7 @@ describe('with Redis', () => {
     expect(entries.length).toBeGreaterThan(0);
     for (const [key, value] of entries) {
       expect(key).toMatch(
-        /^trickster:[\w-]{12}\.1\.0:search:1:(?:mock:0\.2\.0|sample:1\.0\.0):[\w-]{43}$/,
+        /^trickster:[\w-]{12}\.1\.0:search:1:(?:mock:0\.2\.0|sample:1\.0\.0):0:[\w-]{43}$/,
       );
       expect(value).toMatch(/^[\w-]+$/);
       expect(Buffer.from(value, 'base64url').toString('latin1')).not.toMatch(/Reel|Lighthouse/);

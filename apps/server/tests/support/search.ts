@@ -14,6 +14,7 @@ import {
   type SearchSettings,
 } from '@trickster/server';
 import { createCounters } from '../../src/application/instrumentation.js';
+import { createReleaseGuid } from '../../src/application/identity/release-guid.js';
 import { createIdentityLedger } from '../../src/application/identity/verified-identities.js';
 import { createProviderCalls } from '../../src/application/provider-calls.js';
 import { createProviderHealth } from '../../src/application/provider-health.js';
@@ -81,6 +82,7 @@ export function createHarness(options: HarnessOptions) {
     priorityOf: (id) => options.priorities?.[id] ?? 0,
     identities,
     releaseId: (provider, { ref }) => releaseId(provider, ref),
+    guidOf: createReleaseGuid(sealerWith(9)),
   });
   const search = (request: Partial<SearchRequest> = {}, signal = new AbortController().signal) =>
     service.search({ query: MOVIE, ...request }, { signal });

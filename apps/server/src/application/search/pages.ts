@@ -27,13 +27,12 @@ export interface PageLoaderOptions {
   readonly instrumentation: Instrumentation;
 }
 
+/** `refusals` is the count from before the page was asked for, see `ProviderCalls.refusals`. */
+export type LoadedPage = Loaded<SizedPage> & { readonly refusals: number };
+
 export interface PageLoader {
   /** One normalized page of one provider. Never rejects. */
-  load(
-    participant: Participant,
-    cursor: string | null,
-    signal: AbortSignal,
-  ): Promise<Loaded<SizedPage>>;
+  load(participant: Participant, cursor: string | null, signal: AbortSignal): Promise<LoadedPage>;
 }
 
 function encode({ page, bytes }: SizedPage): Encoded | undefined {
@@ -65,8 +64,10 @@ export function createPageLoader(options: PageLoaderOptions): PageLoader {
       const query = Object.freeze({ ...first, cursor: cursor === null ? null : toCursor(cursor) });
       // The query is hashed, because keys may end up in the logs of a shared store.
       const fingerprint = sealer.digest(JSON.stringify([scope, canonicalQuery(query)]));
+      const refusals = calls.refusals(manifest);
       const loaded = await cache.load({
-        key: `search:${String(FORMAT)}:${id}:${version}:${fingerprint}`,
+        // With the count, so that nothing from before a refusal is found again, wherever it is stored.
+        key: `search:${String(FORMAT)}:${id}:${version}:${String(refusals)}:${fingerprint}`,
         signal,
         lifetime: ({ page }) => {
           const empty = page.items.length === 0;
@@ -79,7 +80,7 @@ export function createPageLoader(options: PageLoaderOptions): PageLoader {
             staleMs: empty ? 0 : settings.staleIfErrorSeconds * 1000,
           };
         },
-        refusedAt: () => calls.refusedAt(manifest),
+        withdrawn: () => calls.refusals(manifest) !== refusals,
         fetch: async (shared) => {
           const result = await calls.search(manifest, query, shared);
           if (!result.ok) return result;
@@ -95,7 +96,7 @@ export function createPageLoader(options: PageLoaderOptions): PageLoader {
         providerId: id,
         outcome: cacheOutcome(loaded),
       });
-      return loaded;
+      return { ...loaded, refusals };
     },
   };
 }

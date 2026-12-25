@@ -16,7 +16,7 @@ import type {
   ProviderIdentity,
   ProviderStatus,
 } from './execution/provider-executor.js';
-import { REFUSALS } from './execution/refusals.js';
+import { createRefusalLog, REFUSALS, type RefusalLog } from './execution/refusals.js';
 import type { CacheOutcome, Instrumentation, ProviderOperation } from './instrumentation.js';
 import { createScheduler } from './network/scheduler.js';
 
@@ -31,6 +31,8 @@ export interface ProviderCallsOptions {
   readonly executor: ProviderExecutor;
   readonly clock: Clock;
   readonly instrumentation: Instrumentation;
+  /** Shared with whatever else notices refusals. */
+  readonly refusals?: RefusalLog;
   readonly limits: {
     readonly concurrency: number;
     readonly providerConcurrency: number;
@@ -67,10 +69,10 @@ export interface ProviderCalls {
     signal: AbortSignal,
   ): Promise<ExecutionOutcome<ProviderHealth>>;
   /**
-   * When the source last denied access or asked for a challenge, in any operation, in epoch
-   * milliseconds. What it said until then must no longer stand in for a failure.
+   * How often the source has denied access or asked for a challenge, in any operation. What it said
+   * while the count was lower must not be used any more. Nothing else follows from the number.
    */
-  refusedAt(provider: ProviderIdentity): number | undefined;
+  refusals(provider: ProviderIdentity): number;
   /** Refuses calls that are waiting or still to come. */
   close(): void;
 }
@@ -83,13 +85,11 @@ export function cacheOutcome<T>(loaded: Loaded<T>): CacheOutcome {
 
 /** See {@link ProviderCalls}. How often a source is asked is up to the network governor (ADR 003). */
 export function createProviderCalls(options: ProviderCallsOptions): ProviderCalls {
-  const { executor, clock, instrumentation, limits } = options;
+  const { executor, clock, instrumentation, limits, refusals = createRefusalLog() } = options;
   const scheduler = createScheduler({
     slots: { call: limits.concurrency },
     queueSize: limits.queueSize,
   });
-  // One entry per registered provider at most.
-  const refusals = new Map<string, number>();
 
   const statusOf = ({ id }: ProviderIdentity) =>
     executor.providers().find(({ manifest }) => manifest.id === id);
@@ -150,7 +150,7 @@ export function createProviderCalls(options: ProviderCallsOptions): ProviderCall
     if (statusOf(provider) === undefined) return run({ signal, timeoutMs: 0 });
     const startedAt = clock.now();
     const outcome = await admitted(provider, signal, run);
-    if (!outcome.ok && REFUSALS.has(outcome.error.code)) refusals.set(provider.id, clock.now());
+    if (!outcome.ok && REFUSALS.has(outcome.error.code)) refusals.record(provider.id);
     instrumentation.record({
       type: 'provider-call',
       operation,
@@ -169,7 +169,7 @@ export function createProviderCalls(options: ProviderCallsOptions): ProviderCall
       call('resolve', provider, signal, (bounds) => executor.resolve(provider, ref, bounds)),
     health: (provider, signal) =>
       call('health', provider, signal, (bounds) => executor.health(provider, bounds)),
-    refusedAt: ({ id }) => refusals.get(id),
+    refusals: ({ id }) => refusals.count(id),
     close: () => {
       scheduler.close();
     },

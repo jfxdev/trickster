@@ -6,6 +6,7 @@ import { createFailureThrottle } from './api/failure-throttle.js';
 import { createProviderCaches } from './application/cache/provider-caches.js';
 import { PROVIDER_CACHE_SHARE } from './application/cache/settings.js';
 import { createCounters, type Counters } from './application/instrumentation.js';
+import { createRefusalLog, noticeRefusals } from './application/execution/refusals.js';
 import type { SourceStatus } from './application/network/governor.js';
 import type { ProviderLoader, ScraperFactory } from './application/ports.js';
 import { createProviderCalls, type ProviderCalls } from './application/provider-calls.js';
@@ -94,10 +95,14 @@ export async function createApplication(options: ApplicationOptions): Promise<Ap
     maxBytes: Math.floor(settings.cache.maxBytes * PROVIDER_CACHE_SHARE),
     maxEntries: settings.cache.maxEntries,
   });
+  const refusals = createRefusalLog();
   const contexts: ContextDependencies = {
     clock,
     logger: providerLogger,
-    scrapers: options.scrapers ?? (network as NonNullable<typeof network>).scrapers,
+    scrapers: noticeRefusals(
+      options.scrapers ?? (network as NonNullable<typeof network>).scrapers,
+      refusals,
+    ),
     caches: createProviderCaches(providerStore, providerLogger),
   };
   const executor = createInProcessExecutor({ registration, contexts });
@@ -106,6 +111,7 @@ export async function createApplication(options: ApplicationOptions): Promise<Ap
     executor,
     clock,
     instrumentation: counters,
+    refusals,
     limits: settings.search,
   });
 

@@ -265,18 +265,19 @@ describe('refusals of a source', () => {
     OPERATIONS.flatMap((name) =>
       (['ACCESS_DENIED', 'CHALLENGE_REQUIRED'] as const).map((code) => [name, code] as const),
     ),
-  )('remembers when a %s was answered with %s', async (name, code) => {
+  )('counts a %s that was answered with %s', async (name, code) => {
     const { calls, run } = start(
       {},
       everywhere(() => {
         throw new ProviderError(code, 'No');
       }),
     );
-    expect(calls.refusedAt(SAMPLE)).toBeUndefined();
-    await vi.advanceTimersByTimeAsync(5);
+    expect(calls.refusals(SAMPLE)).toBe(0);
     await run(name);
-    expect(calls.refusedAt(SAMPLE)).toBe(NOW + 5);
-    expect(calls.refusedAt(OTHER)).toBeUndefined();
+    expect(calls.refusals(SAMPLE)).toBe(1);
+    await run(name);
+    expect(calls.refusals(SAMPLE)).toBe(2);
+    expect(calls.refusals(OTHER)).toBe(0);
   });
 
   it('does not take an outage or a rate limit for one', async () => {
@@ -290,7 +291,7 @@ describe('refusals of a source', () => {
     await run('search');
     code = 'RATE_LIMITED';
     await run('search');
-    expect(calls.refusedAt(SAMPLE)).toBeUndefined();
+    expect(calls.refusals(SAMPLE)).toBe(0);
   });
 });
 
