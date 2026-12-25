@@ -1,3 +1,5 @@
+export * from './application/execution/create-executor.js';
+export * from './application/execution/provider-executor.js';
 export * from './application/network/governor.js';
 export * from './application/network/limits.js';
 export * from './application/ports.js';
@@ -7,6 +9,7 @@ export * from './composition-root.js';
 export * from './domain/errors.js';
 export * from './domain/plugin.js';
 export { ajvConfigValidator } from './infrastructure/config-validator.js';
+export { createInProcessExecutor } from './infrastructure/execution/in-process-executor.js';
 export { directoryProviderLoader } from './infrastructure/plugins/directory-provider-loader.js';
 export type { NetworkIo } from './infrastructure/scraper/dialer.js';
 export type { NetworkOverrides } from './infrastructure/scraper/network-runtime.js';

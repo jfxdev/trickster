@@ -2,7 +2,12 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createFixtureScraper } from '@trickster/provider-testing';
-import { searchPageSchema, searchQuerySchema } from '@trickster/sdk';
+import {
+  releaseRef,
+  searchPageSchema,
+  searchQuerySchema,
+  type SearchQueryInput,
+} from '@trickster/sdk';
 import { createApplication, type PluginPin } from '@trickster/server';
 import { build } from 'esbuild';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -68,6 +73,33 @@ describe('an external plugin', () => {
     const page = searchPageSchema.parse(await entry.provider.search(query, context));
     expect(page.items.map((item) => item.metadata.name)).toEqual(['External Reel']);
     await application.stop();
+  });
+
+  it('runs through the executor, although it carries its own copy of the SDK', async () => {
+    const application = await start();
+    const { executor } = application;
+    const external = { id: 'external', version: '1.0.0' };
+    const options = { signal: new AbortController().signal, timeoutMs: 1000 };
+    const search = (input: SearchQueryInput) =>
+      executor.search(external, searchQuerySchema.parse(input), options);
+
+    expect(await search({ category: 'movie', title: 'reel' })).toMatchObject({
+      ok: true,
+      provider: external,
+      value: { items: [{ ref: 'external:0', metadata: { name: 'External Reel' } }] },
+    });
+    expect(await search({ category: 'game', title: 'reel' })).toMatchObject({
+      error: { code: 'UNSUPPORTED_CAPABILITY' },
+    });
+    expect(await executor.resolve(external, releaseRef('other:0'), options)).toMatchObject({
+      error: { code: 'INVALID_REFERENCE' },
+    });
+    expect(await executor.health(external, options)).toMatchObject({
+      value: { status: 'healthy' },
+    });
+
+    await application.stop();
+    expect(executor.providers()).toMatchObject([{ lifecycle: 'stopped', active: 0 }]);
   });
 
   it('is listed but not in service when it is disabled', async () => {

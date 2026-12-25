@@ -153,4 +153,5 @@ manifest and publish a new version; remove it after the announced date.
 Tests run offline, but need the Chromium build above, `openssl` and a non-root user. `test:pack` installs packages, so it needs the registry or a warm pnpm store.
 
 Layout and dependency rules are in [ADR 001](docs/adr/001-monorepo.md); the other decisions are in
-[`docs/adr`](docs/adr). MIT licensed.
+[`docs/adr`](docs/adr). [Running providers](docs/provider-execution.md) explains how server code calls a
+provider. MIT licensed.
