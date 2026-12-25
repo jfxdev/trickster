@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createFixtureScraper } from '@trickster/provider-testing';
@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { all, one, parseXml } from '../../apps/server/tests/support/xml.js';
 import { API_KEY, captureLogs, ENV, PASSWORD } from '../support/env.js';
 import { pluginDirectory } from '../support/plugin-directory.js';
+import { sampleManifestInput } from '../support/sample-provider.js';
 
 // From a request over a real connection to a plugin that was loaded from its directory, and back.
 const fixture = (path: string) => fileURLToPath(new URL(path, import.meta.url));
@@ -15,26 +16,33 @@ const plugins = pluginDirectory();
 const logs = captureLogs();
 const PUBLIC_URL = 'https://trickster.example';
 const key = { 'x-api-key': API_KEY };
-const magnet = `magnet:?xt=urn:btih:${'b'.repeat(40)}`;
+const magnet = `magnet:?xt=urn:btih:${'a'.repeat(40)}`;
 let application: Application;
 let address: string;
 
 beforeAll(async () => {
   const { outputFiles } = await build({
-    entryPoints: [fixture('../external-consumer/plugin.ts')],
+    stdin: {
+      contents: `
+        import { sampleProvider } from './sample-provider.js';
+        export default sampleProvider();
+      `,
+      resolveDir: fixture('../support'),
+    },
     alias: { '@trickster/sdk': fixture('../../packages/sdk/src/index.ts') },
     bundle: true,
     platform: 'node',
     format: 'esm',
     write: false,
   });
-  const manifest = readFileSync(fixture('../external-consumer/manifest.json'));
-  const pin = plugins.install('external', manifest, outputFiles[0]?.contents ?? '');
+  const [bundle] = outputFiles;
+  if (bundle === undefined) throw new Error('esbuild wrote nothing');
+  const pin = plugins.install('sample', JSON.stringify(sampleManifestInput), bundle.contents);
   const config = join(plugins.base, 'trickster.yaml');
   const settings = {
     version: 1,
     plugins: { allow: [pin] },
-    providers: { external: { enabled: true } },
+    providers: { sample: { enabled: true } },
   };
   // JSON is valid YAML.
   writeFileSync(config, JSON.stringify(settings));
@@ -51,7 +59,7 @@ beforeAll(async () => {
         createFixtureScraper({
           manifest,
           signal,
-          routes: [{ path: '/search', body: '["External Reel"]' }, { path: '/item' }],
+          routes: [{ path: '/search', body: '["Bundled Reel"]' }, { path: '/item' }],
         }),
     },
     logDestination: logs.destination,
@@ -76,7 +84,7 @@ async function search(): Promise<Release> {
   });
   expect(response.status).toBe(200);
   const text = await response.text();
-  expect(text).not.toContain('external:0');
+  expect(text).not.toContain('sample:0');
   const [release] = (JSON.parse(text) as { items: Release[] }).items;
   if (release === undefined) throw new Error('Nothing found');
   return release;
@@ -87,7 +95,7 @@ describe('an external provider behind the API', () => {
     const response = await fetch(`${address}/api/v1/providers`, { headers: key });
     const body = await response.text();
     expect(JSON.parse(body)).toMatchObject({
-      providers: [{ id: 'external', version: '1.0.0', lifecycle: 'ready', health: 'healthy' }],
+      providers: [{ id: 'sample', version: '1.0.0', lifecycle: 'ready', health: 'healthy' }],
     });
     expect(body).not.toContain(plugins.base);
   });
@@ -103,7 +111,7 @@ describe('an external provider behind the API', () => {
     expect(response.headers.get('cache-control')).toBe('no-store');
     expect(await response.json()).toMatchObject({
       guid: first.guid,
-      provider: { id: 'external' },
+      provider: { id: 'sample' },
       artifact: { type: 'magnet', uri: magnet },
     });
   });
@@ -112,7 +120,7 @@ describe('an external provider behind the API', () => {
     const query = `t=movie&q=reel&apikey=${API_KEY}`;
     const feed = await (await fetch(`${address}/torznab/api?${query}`)).text();
     const [item] = all(one(parseXml(feed), 'channel'), 'item');
-    expect(one(item, 'title')?.text).toBe('External Reel');
+    expect(one(item, 'title')?.text).toBe('Bundled Reel');
     expect(one(item, 'guid')?.text).toBe((await search()).guid);
     const link = one(item, 'link')?.text ?? '';
     expect(link.startsWith(`${PUBLIC_URL}/torznab/download?`)).toBe(true);
@@ -124,7 +132,7 @@ describe('an external provider behind the API', () => {
 
   it('has left nothing private in the log', () => {
     expect(logs.text()).toContain('/torznab/download');
-    for (const secret of [API_KEY, PASSWORD, 'external:0', 'magnet:', 'signature', 'apikey']) {
+    for (const secret of [API_KEY, PASSWORD, 'sample:0', 'magnet:', 'signature', 'apikey']) {
       expect(logs.text()).not.toContain(secret);
     }
   });
