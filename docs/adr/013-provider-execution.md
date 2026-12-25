@@ -65,7 +65,7 @@ up, so a busy search and a busy resolution together would exceed what either may
 - A provider that is disabled, draining or stopped is refused at once, without a place in the queue. A call that
   waits when its provider is drained is refused when its turn comes.
 - It counts the refusals of each source, `ACCESS_DENIED` and `CHALLENGE_REQUIRED`, for all operations together. The
-  caches depend on that count (ADR 004).
+  caches depend on that count, and on whether the provider is ready (`era`, ADR 004).
 - It uses the scheduler of the network layer, but an instance of its own, because a call holds its slot
   while it waits for the network. How often a source is asked, retries and circuit breakers remain with
   the network governor (ADR 003).
@@ -91,7 +91,8 @@ disabled (by configuration)
 - **Initialization** happens before an executor exists: the registry verifies and imports plugins, and
   a failure stops startup. The SDK has no initialization hook, so there is no `starting` state.
 - **Draining** refuses new calls at once and lets running ones finish within the grace period. Then
-  their signal is aborted and they end with `PROVIDER_STOPPED`.
+  their signal is aborted and they end with `PROVIDER_STOPPED`. The plugin manager drains a single provider when it is
+  disabled or removed, through a port that nobody else gets (`PluginRuntime`, [ADR 022](022-plugin-lifecycle.md)).
 - **Stopped** and **disabled** are final until restart. Code is not unloaded.
 - **Shutdown** closes admission, so that new and waiting calls end with `UNAVAILABLE`, and then drains the executor before the network, so that running calls can still use it. Both
   share one grace period.

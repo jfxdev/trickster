@@ -9,11 +9,13 @@ import {
   createProviderCalls,
   DEFAULT_PLUGIN_STORE,
   DEFAULT_SEARCH,
+  DRAIN_GRACE_MS,
   openFilesystemPluginStore,
   PluginManagementError,
   type ActivePlugin,
   type InstallRequest,
   type PluginPackage,
+  type PluginRuntime,
   type PluginStore,
   type PluginStoreLimits,
 } from '@trickster/server';
@@ -93,17 +95,21 @@ export function dataDirectory() {
         instrumentation: createCounters(),
         limits: DEFAULT_SEARCH,
       });
+      const runtime: PluginRuntime = {
+        providers: () => executor.providers(),
+        drain: (id) => executor.drain(id, DRAIN_GRACE_MS),
+      };
       const manager = createPluginManager({
         store,
         active,
-        calls,
+        runtime,
         limits: { ...DEFAULT_PLUGIN_STORE, ...limits },
         hasher: contentHasher,
         clock,
         logger,
         ...(sdkVersion === undefined ? {} : { sdkVersion }),
       });
-      return { store, manager, logger, calls, executor };
+      return { store, manager, logger, calls, runtime, executor };
     },
     /** The last process has died, so it closes nothing. Whoever calls this has to free its lock. */
     abandon: () => {

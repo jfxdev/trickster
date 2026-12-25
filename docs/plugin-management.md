@@ -53,22 +53,57 @@ Configuration of a plugin that is not installed is ignored with a warning.
 
 ## How changes take effect
 
-Operations change what is **desired**. What is **active** changes only when the server starts. In between, the
-answers say `restartRequired`. **Nobody restarts the server for you:** use `docker compose restart`, for example.
+Commands change what is **desired**. New or other code becomes **active** only when the server starts: until then the
+answers say `restartRequired`. **Nobody restarts the server for you.** Only leaving service does not wait for that.
 
-| Operation        | Effect on the desired state                                                             |
-| ---------------- | --------------------------------------------------------------------------------------- |
-| Preview          | None. Shows manifest and digests of a package                                           |
-| Install          | Stores a version after your approval. A new plugin starts out disabled                  |
-| Enable           | Checks the desired version, which runs after the next start                             |
-| Disable          | It does not run after the next start. **It gets no new calls from now on**              |
-| Update           | Checks another installed version and makes it the desired one. Remembers the one before |
-| Roll back        | Makes the previous version the desired one again                                        |
-| Remove a version | Deletes one that is neither desired, previous nor running                               |
-| Remove           | Deletes a plugin with all its versions, also taking it out of service at once           |
+| Command          | Effect                                                                                            |
+| ---------------- | ------------------------------------------------------------------------------------------------- |
+| Preview          | None. Shows manifest and digests of a package                                                     |
+| Install          | Stores a version after your approval. A new plugin starts out disabled                            |
+| Enable           | Checks the desired version, which runs after the next start                                       |
+| Disable          | **At once:** no new calls. Running ones may finish for five seconds. Not read at the next start   |
+| Update           | Checks another installed version, which runs after the next start. Remembers the one before       |
+| Roll back        | Checks the remembered version, which runs after the next start. Needs its number                  |
+| Remove a version | Deletes a version that is neither desired, previous nor running                                   |
+| Remove           | **At once:** like disabling. Deletes all versions; the files of the running one at the next start |
 
 Versions are immutable: other content under an installed version is refused. Installing the same content
-again repairs damaged files.
+again repairs damaged files. If a command fails, the state is the one before it; `STORE_UNAVAILABLE` is the exception
+[below](#errors).
+
+The status names a `state` for each plugin:
+
+| State                | Meaning                                                                  | After a restart    |
+| -------------------- | ------------------------------------------------------------------------ | ------------------ |
+| `disabled`           | Installed, off                                                           | The same           |
+| `activation-pending` | On, but not serving                                                      | `active`           |
+| `active`             | On, serving with the desired version                                     | The same           |
+| `version-pending`    | Serving with the version from before, while another one is desired       | `active`           |
+| `draining`           | Takes no new calls and finishes `activeCalls`                            | `disabled` or gone |
+| `stopped`            | Takes no calls. **Its code is still in memory, and may go on by itself** | `disabled` or gone |
+
+- **Disabling cannot be taken back without a restart.** If you enable the plugin again, it is `activation-pending`.
+- **Searches are `partial` until the restart** if a plugin was disabled or removed. They report `PROVIDER_STOPPED` for it.
+- If you distrust a plugin, disabling it is not enough. Restart the server as well, and see what the plugin had access to.
+
+### Update
+
+1. Install the new version. Nothing else changes, and the old one goes on.
+2. Read the changes of its author, and adjust `providers.<id>.config` if necessary.
+3. Select the version with `update`, and restart when it suits you. Until then you can select the old one again.
+4. Look at the status. The new version should be `active`, and the old one is remembered.
+
+IDs of releases and cursors that clients got before are refused afterwards, and they have to search again.
+
+### Roll back
+
+1. Take back what you changed in the configuration for the new version.
+2. Roll back to the version that the status shows as `previousVersion`, and restart.
+3. Remove the version that did not work, if you like.
+
+Only one step is remembered, and a rollback uses it up. You can select any other installed version instead. Nothing is
+rolled back by itself. If the server does not start with the new version, see
+[When a plugin stops the start](#when-a-plugin-stops-the-start).
 
 ## The administrative API
 
@@ -117,8 +152,7 @@ The rest, with `example-id` as the plugin:
 | `DELETE /plugins/example-id/versions/1.2.0` |                                                                                                 |
 | `DELETE /plugins/example-id`                |                                                                                                 |
 
-**To update,** install the new version, take its two digests from `GET /plugins/example-id`, choose it with `update`, and
-restart. Every change answers with the new state of all plugins. Repeating one is safe.
+[An update](#update) takes the two digests of the installed version from `GET /plugins/example-id`. Every change answers with the new state of all plugins. Repeating one is safe.
 
 ### Three questions, three answers
 
@@ -138,17 +172,6 @@ restart. Every change answers with the new state of all plugins. Repeating one i
 | `NPM_SIGNATURE_NOT_CHECKED`, `NPM_PROVENANCE_NOT_CHECKED` | npm may have a signature or an attestation. `npm audit signatures` can check them     |
 | `GITHUB_ATTESTATION_NOT_CHECKED`                          | GitHub may have an attestation. `gh attestation verify` can check it                  |
 
-### States
-
-| `state`              | Meaning                                                  |
-| -------------------- | -------------------------------------------------------- |
-| `disabled`           | Does not run                                             |
-| `activation-pending` | Runs after a restart                                     |
-| `active`             | Runs as desired                                          |
-| `version-pending`    | Runs, and another version does after a restart           |
-| `draining`           | Takes no more calls, and finishes those in `activeCalls` |
-| `stopped`            | Takes no calls. Its code stays loaded until the restart  |
-
 ## Where plugins come from
 
 You choose one exact package. There is no catalog, no search and no automatic update.
@@ -164,7 +187,7 @@ You choose one exact package. There is no catalog, no search and no automatic up
 2. **Compare the digest** with the one its author published, somewhere other than the source itself if possible.
    If `published` and `expected` are both `absent`, only this comparison protects you.
 3. **Approve** the archive by its digest. It is fetched and checked again, and only installed if it is the same.
-4. Enable the plugin and restart, as above.
+4. Enable the plugin, or select the version if it is an [update](#update), and restart.
 
 You can skip the preview if you have the digest from the author: hexadecimal SHA-256, or `sha512-…` as npm shows it.
 [External providers](external-providers.md#build) describes what the archive has to contain.
@@ -199,18 +222,19 @@ changed.
 
 The API answers with these codes. At startup and in the log they are the reason of `PLUGIN_MANAGEMENT_FAILED`.
 
-| Reason                                                                                            | What to do                                                                                                                        |
-| ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `STORE_BUSY`                                                                                      | At startup: another server uses the data directory. Stop it first. Later: too many changes are waiting, or the server is stopping |
-| `STORE_UNSUPPORTED`                                                                               | The data directory is on a file system that cannot be locked reliably, or `flock` of util-linux is missing. See above             |
-| `LOCK_LOST`                                                                                       | The data directory was replaced while the server was running. Nothing was changed. Restart the server                             |
-| `STORE_UNAVAILABLE`                                                                               | Check that the data directory exists and is writable. Then look at the status: in rare cases the change was made                  |
-| `DISK_FULL`, `QUOTA_EXCEEDED`                                                                     | Free space, remove versions or raise the limits. Nothing is removed for you                                                       |
-| `LOCKFILE_INVALID`, `LOCKFILE_UNSUPPORTED`, `LOCKFILE_MISSING`                                    | See below                                                                                                                         |
-| `ARTIFACT_INVALID`                                                                                | Stored files are missing or were changed. Find out why, then install the version again                                            |
-| `NOT_APPROVED`, `DIGEST_MISMATCH`, `SOURCE_INVALID`                                               | The installation was not confirmed, or not for these files                                                                        |
-| `MANIFEST_INVALID`, `SDK_INCOMPATIBLE`, `TOO_LARGE`                                               | The plugin does not fit this server. Ask its author                                                                               |
-| `VERSION_CONFLICT`, `VERSION_IN_USE`, `ROLLBACK_UNAVAILABLE`, `UNKNOWN_PLUGIN`, `UNKNOWN_VERSION` | The request contradicts what is installed. Look at the state again                                                                |
+| Reason                                                                    | What to do                                                                                                                        |
+| ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `STORE_BUSY`                                                              | At startup: another server uses the data directory. Stop it first. Later: too many changes are waiting, or the server is stopping |
+| `STORE_UNSUPPORTED`                                                       | The data directory is on a file system that cannot be locked reliably, or `flock` of util-linux is missing. See above             |
+| `LOCK_LOST`                                                               | The data directory was replaced while the server was running. Nothing was changed. Restart the server                             |
+| `STORE_UNAVAILABLE`                                                       | Check that the data directory exists and is writable. Then look at the status: in rare cases the change was made                  |
+| `DISK_FULL`, `QUOTA_EXCEEDED`                                             | Free space, remove versions or raise the limits. Nothing is removed for you                                                       |
+| `LOCKFILE_INVALID`, `LOCKFILE_UNSUPPORTED`, `LOCKFILE_MISSING`            | See below                                                                                                                         |
+| `ARTIFACT_INVALID`                                                        | Stored files are missing or were changed. Find out why, then install the version again                                            |
+| `NOT_APPROVED`, `DIGEST_MISMATCH`, `SOURCE_INVALID`                       | The installation was not confirmed, or not for these files                                                                        |
+| `MANIFEST_INVALID`, `SDK_INCOMPATIBLE`, `TOO_LARGE`                       | The plugin does not fit this server. Ask its author                                                                               |
+| `ROLLBACK_UNAVAILABLE`                                                    | No earlier version is remembered, or not the one you named. Look at the status, or select a version                               |
+| `VERSION_CONFLICT`, `VERSION_IN_USE`, `UNKNOWN_PLUGIN`, `UNKNOWN_VERSION` | The request contradicts what is installed. Look at the state again                                                                |
 
 `PLUGINS_NOT_MANAGED` means manual mode, `TLS_REQUIRED` a connection without TLS, and `FORBIDDEN` a change without the
 header `X-Trickster-CSRF: 1`. `requestId` finds the request in the log, where every change leaves the line
@@ -225,8 +249,24 @@ At startup the loader checks enabled plugins again and reports `PLUGINS_INVALID`
 leftovers are removed at the next start or change. The lock of a process that was killed is free at once. If the interrupted change was a repair, the version is still
 damaged, and a restart does not help: install it again.
 
-**When the server does not start** because of the lockfile or an enabled plugin, stop it and go back to the
-state before the last change:
+### When a plugin stops the start
+
+A plugin that is damaged, refuses its configuration or fails while it is imported stops the start with an error that names it. That start
+has changed nothing: all versions are still there. Correct `providers.<id>.config` if that is the cause. Otherwise edit the
+lockfile, because without a running server there is no other way yet (#19):
+
+1. Stop the server for good, so that nothing restarts it while you edit.
+2. Copy `plugins.lock.json` in the data directory to somewhere else.
+3. In the entry of the plugin under `plugins`, change **one** of these and nothing else:
+   - to go back, set `desiredVersion` to what `previousVersion` says, and `previousVersion` to `null`;
+   - to start without the plugin, set `enabled` to `false`.
+4. Start the server. It checks the file, and the files of the plugin, before it runs anything.
+
+Do not change digests or versions in the file. They are what you have approved.
+
+### When the lockfile cannot be used
+
+Stop the server and go back to the state before the last change:
 
 ```sh
 cd /data
