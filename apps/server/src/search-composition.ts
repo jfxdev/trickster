@@ -57,7 +57,7 @@ export function createSearchRuntime(options: SearchRuntimeOptions): SearchRuntim
             instrumentation.record({ type: 'shared-cache-unavailable' });
           },
         });
-  const store = redis === undefined ? memory : createTieredStore(memory, redis);
+  const store = redis === undefined ? memory : createTieredStore({ local: memory, shared: redis });
 
   // Derived from the API key, so that cursors survive a restart and end when the key is rotated.
   const sealer = createTokenSealer({
@@ -96,7 +96,7 @@ export function createSearchRuntime(options: SearchRuntimeOptions): SearchRuntim
   return Object.freeze({
     search,
     identities,
-    health: createProviderHealth({ ...shared, settings: settings.cache }),
+    health: createProviderHealth({ ...shared, store: memory, settings: settings.cache }),
     refuse: () => {
       search.close();
     },

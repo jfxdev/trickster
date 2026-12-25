@@ -81,8 +81,8 @@ All optional. These are the defaults, with the highest accepted value:
 ```yaml
 search:
   deadlineMs: 30000 # 60000, for a whole search
-  providerTimeoutMs: 25000 # 60000, for one page of one provider
-  concurrency: 8 # 32 provider calls at once
+  providerTimeoutMs: 25000 # 60000, for one call of a provider in any operation
+  concurrency: 8 # 32 provider calls at once, searches, resolutions and probes together
   providerConcurrency: 2 # 4 for one provider
   queueSize: 100 # 1000 calls waiting
   maxSearches: 8 # 64 at once; more are refused
@@ -102,5 +102,16 @@ providers:
 ```
 
 `TRICKSTER_REDIS_URL` (`redis://` or `rediss://`, with user and password if needed) adds a Redis server as a second
-cache level. It keeps pages over a restart. If it fails, the local cache goes on. Use a private network and set
-`maxmemory` with an eviction policy such as `allkeys-lru`. **It does not allow more than one replica.**
+cache level for what does not fit into `cache.maxBytes`. If it fails, the local cache goes on. Use a private network
+and set `maxmemory` with an eviction policy such as `allkeys-lru`. **It does not allow more than one replica.**
+
+**Redis does not keep pages over a restart.** After a restart, a reconnection or a failed deletion nothing stored
+before is used, because a source may have withdrawn it meanwhile. Only pages of known, harmless fields are stored
+there, encrypted with a key that exists only in the running process. See
+[what may leave the process](adr/004-search-and-cache.md#what-may-leave-the-process).
+
+After `ACCESS_DENIED` or `CHALLENGE_REQUIRED` the page in question is deleted, and no older page of that provider
+stands in for a failure any more.
+
+A test against a real Redis is skipped unless `TRICKSTER_TEST_REDIS_URL` names a server it may use. It cuts all
+connections to it.

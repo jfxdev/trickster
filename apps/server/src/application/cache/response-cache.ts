@@ -1,6 +1,7 @@
 import type { Clock, JsonObject } from '@trickster/sdk';
 import { failure } from '../execution/failure.js';
 import type { ExecutionErrorCode, ExecutionFailure } from '../execution/provider-executor.js';
+import { REFUSALS } from '../execution/refusals.js';
 import { isTimeout } from '../network/failure.js';
 import type { CacheStore } from './cache-store.js';
 
@@ -12,13 +13,6 @@ const STALE_IF: ReadonlySet<ExecutionErrorCode> = new Set([
   'RATE_LIMITED',
   'TIMEOUT',
   'UNAVAILABLE',
-]);
-/** An entry without a value, which counts as a miss. */
-const WITHDRAWN = '{}';
-/** With these a source withdraws its earlier answer. */
-const WITHDRAWN_BY: ReadonlySet<ExecutionErrorCode> = new Set([
-  'ACCESS_DENIED',
-  'CHALLENGE_REQUIRED',
 ]);
 
 export type Fetched<T> =
@@ -50,6 +44,11 @@ export interface LoadRequest<T> {
   readonly signal: AbortSignal;
   /** Also applies to a value that was stored while another lifetime was in force. */
   lifetime(value: T): Lifetime;
+  /**
+   * When the source last refused its content, whatever it was asked for, in epoch milliseconds. A
+   * value from before that no longer stands in for a failure.
+   */
+  refusedAt?(): number | undefined;
   /** `signal` aborts once no caller is waiting any more. Bounds its own time. */
   fetch(signal: AbortSignal): Promise<Fetched<T>>;
 }
@@ -59,15 +58,19 @@ export interface ResponseCache<T> {
   load(request: LoadRequest<T>): Promise<Loaded<T>>;
 }
 
+export interface Encoded {
+  readonly text: string;
+  /** Whether it may leave this process. */
+  readonly shareable: boolean;
+}
+
 export interface ResponseCacheOptions<T> {
   readonly store: CacheStore;
-  /** The longest that any value may be used, stale time included. */
-  readonly maxAgeMs: number;
   readonly clock: Clock;
   /** Jitter source in [0, 1). */
   readonly random: () => number;
   /** Returns `undefined` for a value that must not be stored. */
-  readonly encode: (value: T) => string | undefined;
+  readonly encode: (value: T) => Encoded | undefined;
   /** Validates what a store returned. `undefined` counts as a miss. */
   readonly decode: (stored: unknown) => T | undefined;
 }
@@ -84,7 +87,9 @@ type Settled<T> =
 interface FlightState<T> {
   readonly abandon: AbortController;
   /** An expired value, once the store has returned one. */
-  expired: { readonly value: T; readonly staleUntil: number } | undefined;
+  expired:
+    { readonly value: T; readonly storedAt: number; readonly staleUntil: number } | undefined;
+  readonly refusedAt: () => number | undefined;
   waiting: number;
 }
 
@@ -116,7 +121,7 @@ function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T | und
  * the same key, and falls back to an expired value if the source fails for a passing reason.
  */
 export function createResponseCache<T>(options: ResponseCacheOptions<T>): ResponseCache<T> {
-  const { store, maxAgeMs, clock, random, encode, decode } = options;
+  const { store, clock, random, encode, decode } = options;
   const flights = new Map<string, Flight<T>>();
 
   async function lookUp(request: LoadRequest<T>) {
@@ -137,17 +142,23 @@ export function createResponseCache<T>(options: ResponseCacheOptions<T>): Respon
     const { freshMs, staleMs } = request.lifetime(value);
     if (freshMs <= 0) return undefined;
     const freshUntil = Math.min(chosen, storedAt + freshMs);
-    return { value, fresh: clock.now() < freshUntil, staleUntil: freshUntil + staleMs };
+    const fresh = clock.now() < freshUntil;
+    return { value, storedAt, fresh, staleUntil: freshUntil + staleMs };
   }
 
   async function keep(key: string, value: T, { freshMs, staleMs }: Lifetime): Promise<void> {
-    if (freshMs <= 0) return;
-    const text = encode(value);
-    if (text === undefined) return;
+    const encoded = freshMs > 0 ? encode(value) : undefined;
+    if (encoded === undefined) {
+      // An older value must not outlive a newer one that is not kept.
+      await store.delete(key);
+      return;
+    }
     const fresh = Math.ceil(freshMs * (1 - JITTER * random()));
     const now = clock.now();
     const times = `"storedAt":${String(now)},"freshUntil":${String(now + fresh)}`;
-    await store.set(key, `{${times},"value":${text}}`, fresh + staleMs);
+    await store.set(key, `{${times},"value":${encoded.text}}`, fresh + staleMs, {
+      localOnly: !encoded.shareable,
+    });
   }
 
   async function settle(request: LoadRequest<T>, flight: FlightState<T>): Promise<Settled<T>> {
@@ -163,17 +174,20 @@ export function createResponseCache<T>(options: ResponseCacheOptions<T>): Respon
       await keep(request.key, value, request.lifetime(value));
       return { ok: true, value, origin: 'source' };
     }
-    if (WITHDRAWN_BY.has(fetched.error.code)) {
+    if (REFUSALS.has(fetched.error.code)) {
+      // At once, for callers whose time runs out while the store is busy.
       flight.expired = undefined;
-      // Overwritten, not deleted: a shared store that is out of reach keeps its copy, which may come
-      // back at any time. The local one, which is asked first, hides it for as long as it could last.
-      if (maxAgeMs > 0) await store.set(request.key, WITHDRAWN, maxAgeMs);
+      await store.delete(request.key);
     }
     return fallBack(flight, fetched.error);
   }
 
-  function fallBack({ expired }: FlightState<T>, error: ExecutionFailure): Settled<T> {
-    const usable = expired !== undefined && clock.now() < expired.staleUntil;
+  function fallBack(flight: FlightState<T>, error: ExecutionFailure): Settled<T> {
+    const { expired } = flight;
+    const usable =
+      expired !== undefined &&
+      clock.now() < expired.staleUntil &&
+      expired.storedAt > (flight.refusedAt() ?? -Infinity);
     if (!usable || !STALE_IF.has(error.code)) return { ok: false, error };
     return { ok: true, value: expired.value, origin: 'cache', stale: error };
   }
@@ -182,6 +196,7 @@ export function createResponseCache<T>(options: ResponseCacheOptions<T>): Respon
     const state: FlightState<T> = {
       abandon: new AbortController(),
       expired: undefined,
+      refusedAt: () => request.refusedAt?.(),
       waiting: 0,
     };
     const result = settle(request, state).catch((): Settled<T> => ({
