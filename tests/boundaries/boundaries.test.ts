@@ -81,6 +81,24 @@ describe('layer boundaries', () => {
     await expect(broken(file, code)).resolves.toContain('local/boundaries');
   });
 
+  it.each(['playwright-core', '@ghostery/adblocker'])(
+    'lets only the shared scraper import %s',
+    async (library) => {
+      const code = `import '${library}';`;
+      await expect(
+        broken('apps/server/src/infrastructure/scraper/dialer.ts', code),
+      ).resolves.toEqual([]);
+      for (const file of [
+        'apps/server/src/infrastructure/logger.ts',
+        'apps/server/src/application/ports.ts',
+        'apps/server/src/composition-root.ts',
+        PROVIDER,
+      ]) {
+        await expect(broken(file, code)).resolves.toEqual(['local/boundaries']);
+      }
+    },
+  );
+
   it('lets only the composition root register a provider package', async () => {
     const root = 'apps/server/src/composition-root.ts';
     await expect(broken(root, "import '@trickster/provider-mock';")).resolves.toEqual([]);

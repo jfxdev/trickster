@@ -1,7 +1,11 @@
+export * from './application/network/governor.js';
+export * from './application/network/limits.js';
 export * from './application/ports.js';
 export * from './application/provider-context.js';
 export * from './application/provider-registry.js';
 export * from './composition-root.js';
 export * from './domain/errors.js';
 export { ajvConfigValidator } from './infrastructure/config-validator.js';
+export type { NetworkIo } from './infrastructure/scraper/dialer.js';
+export type { NetworkOverrides } from './infrastructure/scraper/network-runtime.js';
 export { staticProviderLoader } from './infrastructure/static-provider-loader.js';

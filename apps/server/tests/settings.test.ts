@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { inspect } from 'node:util';
 import { afterAll, describe, expect, it } from 'vitest';
+import { DEFAULT_LIMITS, LIMIT_CEILINGS } from '../src/application/network/limits.js';
 import { loadSettings } from '../src/infrastructure/config.js';
 import { ajvConfigValidator } from '../src/infrastructure/config-validator.js';
 import { loadSecrets } from '../src/infrastructure/secrets.js';
@@ -51,6 +52,7 @@ describe('settings', () => {
     expect(loadSettings({})).toEqual({
       server: { host: '127.0.0.1', port: 8080 },
       logging: { level: 'info' },
+      scraper: DEFAULT_LIMITS,
       providers: {},
     });
     expect(loadSettings({ TRICKSTER_CONFIG_FILE: '', TRICKSTER_PORT: '' }).server.port).toBe(8080);
@@ -71,6 +73,7 @@ describe('settings', () => {
     expect(loadSettings(env)).toEqual({
       server: { host: '0.0.0.0', port: 9000 },
       logging: { level: 'debug' },
+      scraper: DEFAULT_LIMITS,
       providers: {
         mock: { enabled: true, config: { maxResults: 2 } },
         other: { enabled: false },
@@ -103,6 +106,30 @@ describe('settings', () => {
     ['large.yaml', `version: 1\n#${'x'.repeat(300_000)}`, 'too large'],
   ])('rejects %s', (name, content, message) => {
     expect(() => loadSettings(file(name, content))).toThrow(message);
+  });
+
+  it('lets the operator change limits within their ceilings', () => {
+    const env = file(
+      'limits.yaml',
+      'version: 1\nscraper: { queueSize: 0, requestsPerSecond: 0.5, deadlineMs: 1000 }',
+    );
+    expect(loadSettings(env).scraper).toEqual({
+      ...DEFAULT_LIMITS,
+      queueSize: 0,
+      requestsPerSecond: 0.5,
+      deadlineMs: 1000,
+    });
+  });
+
+  it.each([
+    ...Object.entries(LIMIT_CEILINGS).map(([name, ceiling]) => [name, Number(ceiling) + 1]),
+    ['httpConcurrency', 0],
+    ['browserContexts', 1.5],
+    ['requestsPerSecond', 0],
+    ['browsers', 2],
+  ])('rejects the limit %s: %s', (name, value) => {
+    const env = file('limit.yaml', `version: 1\nscraper: { ${String(name)}: ${String(value)} }`);
+    expect(() => loadSettings(env)).toThrow('scraper');
   });
 
   it('does not echo file content when the YAML is broken', () => {

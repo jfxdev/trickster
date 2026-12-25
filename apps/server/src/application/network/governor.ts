@@ -1,0 +1,217 @@
+import { isProviderError, ProviderError, type Clock, type RatePolicy } from '@trickster/sdk';
+import { abortError, isTimeout, retryHint, sleep, SourceFailure, type Impact } from './failure.js';
+import type { NetworkLimits } from './limits.js';
+import { backoffMs, createRetryBudget } from './retry.js';
+import { createScheduler, type SlotKind } from './scheduler.js';
+import { createSourceState, type SourceSnapshot, type SourceState } from './source-state.js';
+import { createRateLimiter, type Bucket } from './token-bucket.js';
+
+export interface GovernedCall {
+  readonly providerId: string;
+  /** What the source asks for. The server's limits apply where they are stricter. */
+  readonly policy: RatePolicy;
+  readonly kind: SlotKind;
+  readonly signal: AbortSignal;
+  /** Epoch milliseconds. */
+  readonly deadline: number;
+  /** Only an idempotent request may be tried again. */
+  readonly idempotent: boolean;
+}
+
+export interface Attempt {
+  readonly signal: AbortSignal;
+  readonly deadline: number;
+  /** Waits until a request to `host` is allowed. Call it before every request. */
+  pace(host: string): Promise<void>;
+}
+
+export interface SourceStatus extends SourceSnapshot {
+  readonly providerId: string;
+  readonly active: number;
+  readonly queued: number;
+}
+
+export interface Governor {
+  run<T>(call: GovernedCall, task: (attempt: Attempt) => Promise<T>): Promise<T>;
+  status(providerId: string): SourceStatus;
+  /** Refuses new work, lets running work finish within `graceMs`, then aborts it. */
+  close(graceMs: number): Promise<void>;
+}
+
+export interface GovernorOptions {
+  readonly clock: Clock;
+  readonly limits: NetworkLimits;
+  /** Jitter source in [0, 1). */
+  readonly random?: () => number;
+  /** Called when the health of a source changes. */
+  readonly onChange?: (status: SourceStatus) => void;
+}
+
+const shutdownError = () => new ProviderError('UNAVAILABLE', 'The service is shutting down');
+
+/** The single place where requests are admitted, paced, retried and accounted for. */
+export function createGovernor(options: GovernorOptions): Governor {
+  const { clock, limits, random = Math.random, onChange } = options;
+  const sources = new Map<string, SourceState>();
+  const limiter = createRateLimiter(clock);
+  const budget = createRetryBudget(clock);
+  const shutdown = new AbortController();
+  const scheduler = createScheduler({
+    slots: { http: limits.httpConcurrency, browser: limits.browserContexts },
+    queueSize: limits.queueSize,
+  });
+
+  const source = (providerId: string): SourceState => {
+    let state = sources.get(providerId);
+    if (state === undefined) {
+      state = createSourceState(clock);
+      sources.set(providerId, state);
+    }
+    return state;
+  };
+  const status = (providerId: string): SourceStatus => ({
+    providerId,
+    ...source(providerId).snapshot(),
+    ...scheduler.stats(providerId),
+  });
+
+  async function wait(buckets: readonly Bucket[], attempt: Omit<Attempt, 'pace'>): Promise<void> {
+    const reservation = limiter.reserve(buckets, attempt.deadline);
+    if (!reservation.granted) {
+      throw new ProviderError('TIMEOUT', 'The rate limit leaves no time for the request', {
+        retry: retryHint(reservation.retryAfterMs),
+      });
+    }
+    if (reservation.delayMs === 0) return;
+    try {
+      await sleep(reservation.delayMs, attempt.signal);
+    } catch (error) {
+      reservation.cancel();
+      throw error;
+    }
+  }
+
+  async function execute<T>(
+    call: GovernedCall,
+    signal: AbortSignal,
+    deadline: number,
+    task: (attempt: Attempt) => Promise<T>,
+  ): Promise<T> {
+    const { providerId, policy } = call;
+    const state = source(providerId);
+    const ticket = state.admit();
+    const before = state.snapshot().health;
+    const rate = {
+      requestsPerSecond: Math.min(limits.requestsPerSecond, policy.requestsPerSecond),
+      burst: Math.min(limits.burst, policy.burst),
+    };
+    const global = {
+      requestsPerSecond: limits.globalRequestsPerSecond,
+      burst: limits.globalBurst,
+    };
+    // Time spent waiting for our own limits says nothing about the source.
+    const own = { pacing: false };
+    const attempt: Attempt = {
+      signal,
+      deadline,
+      pace: async (host) => {
+        own.pacing = true;
+        // The source's own buckets first: a slow source must not hold up the global one.
+        await wait(
+          [
+            { key: `provider:${providerId}`, rate },
+            { key: `host:${host}`, rate },
+          ],
+          attempt,
+        );
+        await wait([{ key: 'global', rate: global }], attempt);
+        own.pacing = false;
+      },
+    };
+
+    let impact: Impact = 'neutral';
+    let retryAfterMs: number | undefined;
+    try {
+      for (let retries = 0; ; retries += 1) {
+        try {
+          const value = await task(attempt);
+          impact = 'success';
+          return value;
+        } catch (error) {
+          if (signal.aborted) {
+            if (shutdown.signal.aborted) throw shutdownError();
+            if (isTimeout(signal) && !own.pacing) impact = 'failure';
+            throw abortError(signal);
+          }
+          if (error instanceof SourceFailure) {
+            const delay = Math.max(backoffMs(retries, random()), error.retry?.retryAfterMs ?? 0);
+            const again =
+              error.transient &&
+              call.idempotent &&
+              retries < limits.maxRetries &&
+              clock.now() + delay < deadline &&
+              budget.take(providerId);
+            if (again) {
+              await sleep(delay, signal);
+              continue;
+            }
+            impact = error.impact;
+            retryAfterMs = error.retry?.retryAfterMs;
+            throw error;
+          }
+          if (isProviderError(error)) throw error;
+          throw new ProviderError('INTERNAL', 'The request failed', { cause: error });
+        }
+      }
+    } finally {
+      state.settle(ticket, impact, retryAfterMs);
+      if (state.snapshot().health !== before) onChange?.(status(providerId));
+    }
+  }
+
+  return {
+    status,
+    run: async (call, task) => {
+      if (shutdown.signal.aborted) throw shutdownError();
+      // Fail at once, so that a suspended source cannot fill the queue.
+      source(call.providerId).check();
+
+      const deadline = Math.min(call.deadline, clock.now() + limits.deadlineMs);
+      const expiry = new AbortController();
+      const timer = setTimeout(
+        () => {
+          expiry.abort(new DOMException('The deadline elapsed', 'TimeoutError'));
+        },
+        Math.max(0, deadline - clock.now()),
+      );
+      const signal = AbortSignal.any([call.signal, shutdown.signal, expiry.signal]);
+      try {
+        const release = await scheduler.acquire({
+          providerId: call.providerId,
+          kind: call.kind,
+          maxPerSource: Math.min(limits.sourceConcurrency, call.policy.maxConcurrency),
+          signal,
+        });
+        try {
+          return await execute(call, signal, deadline, task);
+        } finally {
+          release();
+        }
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+    close: async (graceMs) => {
+      scheduler.close();
+      const timer = setTimeout(() => {
+        shutdown.abort();
+      }, graceMs);
+      try {
+        await scheduler.idle();
+      } finally {
+        clearTimeout(timer);
+        shutdown.abort();
+      }
+    },
+  };
+}

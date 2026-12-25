@@ -1,0 +1,17 @@
+! Rules written for Trickster, under the repository's MIT license. They are always active, so that
+! a build without the downloaded lists still blocks the most common advertising and tracking.
+||doubleclick.net^
+||googlesyndication.com^
+||googleadservices.com^
+||google-analytics.com^
+||googletagmanager.com^
+||adnxs.com^
+||taboola.com^
+||outbrain.com^
+||popads.net^
+||propellerads.com^
+/ads.js$script
+/adsbygoogle.js
+/ads/*$script,subdocument,xmlhttprequest
+/adserver/*
+/banner-ad.

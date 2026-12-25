@@ -1,6 +1,7 @@
 node_modules/
 dist/
 coverage/
+apps/server/assets/filters/vendor/
 *.tsbuildinfo
 *.tgz
 .env

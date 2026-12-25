@@ -52,6 +52,8 @@ function policyFor(file) {
             /^node:/,
             /^(pino|yaml|zod|ajv-formats)$/,
             /^ajv\/dist\/2020\.js$/,
+            // Only the shared scraper drives a browser.
+            ...(rest[1] === 'scraper' ? [/^playwright-core$/, /^@ghostery\/adblocker$/] : []),
           ],
           within: inside('domain', 'application', 'infrastructure'),
         };

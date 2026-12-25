@@ -2,6 +2,12 @@ import { readFileSync, statSync } from 'node:fs';
 import { providerIdSchema } from '@trickster/sdk';
 import { parse } from 'yaml';
 import { z } from 'zod';
+import {
+  DEFAULT_LIMITS,
+  LIMIT_CEILINGS,
+  MAY_BE_ZERO,
+  type NetworkLimits,
+} from '../application/network/limits.js';
 import type { ProviderSettings } from '../application/provider-registry.js';
 import { AppError } from '../domain/errors.js';
 
@@ -14,10 +20,27 @@ const hostSchema = z.string().min(1).max(253);
 const portSchema = z.int().min(0).max(65_535);
 const levelSchema = z.enum(LOG_LEVELS);
 
+const RATES: ReadonlySet<string> = new Set(['requestsPerSecond', 'globalRequestsPerSecond']);
+
+// Every limit may be changed, but never beyond its ceiling.
+const scraperSchema = z
+  .strictObject(
+    Object.fromEntries(
+      (Object.keys(DEFAULT_LIMITS) as (keyof NetworkLimits)[]).map((name) => {
+        const value = RATES.has(name)
+          ? z.number().min(0.01)
+          : z.int().min(MAY_BE_ZERO.has(name) ? 0 : 1);
+        return [name, value.max(LIMIT_CEILINGS[name]).optional()];
+      }),
+    ) as Record<keyof NetworkLimits, z.ZodOptional<z.ZodNumber>>,
+  )
+  .default({});
+
 const fileSchema = z.strictObject({
   version: z.literal(1),
   server: z.strictObject({ host: hostSchema.optional(), port: portSchema.optional() }).default({}),
   logging: z.strictObject({ level: levelSchema.optional() }).default({}),
+  scraper: scraperSchema,
   providers: z
     .record(
       providerIdSchema,
@@ -29,6 +52,7 @@ const fileSchema = z.strictObject({
 export interface Settings {
   readonly server: { readonly host: string; readonly port: number };
   readonly logging: { readonly level: LogLevel };
+  readonly scraper: NetworkLimits;
   readonly providers: Readonly<Record<string, ProviderSettings>>;
 }
 
@@ -83,6 +107,12 @@ export function loadSettings(env: NodeJS.ProcessEnv): Settings {
     logging: {
       level:
         fromEnvironment(env, 'TRICKSTER_LOG_LEVEL', levelSchema) ?? file.logging.level ?? 'info',
+    },
+    scraper: {
+      ...DEFAULT_LIMITS,
+      ...(Object.fromEntries(
+        Object.entries(file.scraper).filter(([, value]) => value !== undefined),
+      ) as Partial<NetworkLimits>),
     },
     providers: file.providers,
   };

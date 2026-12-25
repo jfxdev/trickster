@@ -1,8 +1,12 @@
-import { createFakeClock, createFakeCache, createFakeLogger } from '@trickster/provider-testing';
+import {
+  createFakeClock,
+  createFakeCache,
+  createFakeLogger,
+  createFixtureScraper,
+} from '@trickster/provider-testing';
 import { assertActive } from '@trickster/sdk';
-import { createContextFactory, type EnabledProvider } from '@trickster/server';
+import { createContextFactory, type EnabledProvider, type ScraperFactory } from '@trickster/server';
 import { describe, expect, it } from 'vitest';
-import { unavailableScraperFactory } from '../src/infrastructure/unavailable-scraper.js';
 import { systemClock } from '../src/infrastructure/system-clock.js';
 import { sampleProvider } from '../../../tests/support/sample-provider.js';
 
@@ -13,10 +17,13 @@ const entry: EnabledProvider = {
   provider,
   config: {},
 };
+const scrapers: ScraperFactory = {
+  create: (manifest, call) => createFixtureScraper({ manifest, signal: call.signal }),
+};
 const factory = createContextFactory({
   clock: systemClock,
   logger: () => createFakeLogger(),
-  scrapers: unavailableScraperFactory,
+  scrapers,
 });
 
 describe('context factory', () => {
@@ -49,29 +56,9 @@ describe('context factory', () => {
     const withCache = createContextFactory({
       clock,
       logger: () => createFakeLogger(),
-      scrapers: unavailableScraperFactory,
+      scrapers,
       caches: { create: () => cache },
     });
     expect(withCache(entry, { signal: AbortSignal.abort(), timeoutMs: 1 }).cache).toBe(cache);
   });
-
-  it('fails closed without a scraper', async () => {
-    const context = factory(entry, { signal: new AbortController().signal, timeoutMs: 1000 });
-    await expect(provider.search({ ...query }, context)).rejects.toMatchObject({
-      code: 'UNAVAILABLE',
-    });
-    await expect(context.scraper.render({ host: 'a.example', path: '/' })).rejects.toMatchObject({
-      code: 'UNAVAILABLE',
-    });
-  });
 });
-
-const query = {
-  category: 'movie',
-  title: 'reel',
-  aliases: [],
-  year: null,
-  language: null,
-  pageSize: 25,
-  cursor: null,
-} as const;
