@@ -40,6 +40,12 @@ export interface CacheFactory {
 
 export type ProviderLoggerFactory = (providerId: string) => Logger;
 
+/** Fingerprints of content, as lower-case hexadecimal. */
+export interface ContentHasher {
+  sha1(bytes: Uint8Array): string;
+  sha256(bytes: Uint8Array): string;
+}
+
 /** Keyed cryptography. The keys stay in the infrastructure. */
 export interface TokenSealer {
   /** Makes a token that only this service can read or change. */

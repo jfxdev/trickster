@@ -12,6 +12,7 @@ import { createProviderCalls, type ProviderCalls } from './application/provider-
 import type { ContextDependencies } from './application/provider-context.js';
 import type { ProviderHealthService } from './application/provider-health.js';
 import { registerProviders, type ProviderRegistry } from './application/provider-registry.js';
+import type { ArtifactResolutionService } from './application/resolution/resolution-service.js';
 import type { SearchService } from './application/search/search-service.js';
 import { createMemoryStore } from './infrastructure/cache/memory-store.js';
 import { ajvConfigValidator } from './infrastructure/config-validator.js';
@@ -51,6 +52,8 @@ export interface Application {
   /** The way to call a provider, for every operation: see ADR 013. */
   readonly calls: ProviderCalls;
   readonly search: SearchService;
+  /** Turns the ID of a release that a search returned into a checked artifact. */
+  readonly resolution: ArtifactResolutionService;
   readonly health: ProviderHealthService;
   /** Counts of what search and caches did. Publishing them is up to #9. */
   readonly counters: Pick<Counters, 'snapshot'>;
@@ -154,6 +157,7 @@ export async function createApplication(options: ApplicationOptions): Promise<Ap
     registry,
     calls,
     search: searching.search,
+    resolution: searching.resolution,
     health: searching.health,
     counters,
     sources,

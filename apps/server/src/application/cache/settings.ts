@@ -41,3 +41,5 @@ export const CACHE_MAY_BE_ZERO: ReadonlySet<keyof CacheSettings> = new Set([
 
 /** The part of the memory budget set aside for what providers cache themselves. */
 export const PROVIDER_CACHE_SHARE = 1 / 8;
+/** The part set aside for the metadata of releases that may be resolved. */
+export const KNOWN_RELEASES_SHARE = 1 / 16;

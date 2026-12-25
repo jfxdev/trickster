@@ -117,6 +117,7 @@ describe('settings', () => {
       logging: { level: 'info' },
       scraper: DEFAULT_LIMITS,
       search: DEFAULT_SEARCH,
+      resolution: DEFAULT_RESOLUTION,
       cache: DEFAULT_CACHE,
       plugins: { directory: undefined, allow: [] },
       providers: {},
@@ -141,6 +142,7 @@ describe('settings', () => {
       logging: { level: 'debug' },
       scraper: DEFAULT_LIMITS,
       search: DEFAULT_SEARCH,
+      resolution: DEFAULT_RESOLUTION,
       cache: DEFAULT_CACHE,
       plugins: { directory: undefined, allow: [] },
       providers: {
@@ -156,6 +158,19 @@ describe('settings', () => {
     });
     expect(overridden.server).toEqual({ host: '::1', port: 1234 });
     expect(overridden.logging.level).toBe('warn');
+  });
+
+  it('bounds how long the ID of a release can be resolved', () => {
+    const read = (seconds: number) =>
+      loadSettings(
+        file(
+          'resolution.yaml',
+          `version: 1\nresolution: { referenceTtlSeconds: ${String(seconds)} }`,
+        ),
+      ).resolution.referenceTtlSeconds;
+    expect(read(60)).toBe(60);
+    expect(() => read(0)).toThrow('resolution.referenceTtlSeconds');
+    expect(() => read(604_801)).toThrow('resolution.referenceTtlSeconds');
   });
 
   it.each([
