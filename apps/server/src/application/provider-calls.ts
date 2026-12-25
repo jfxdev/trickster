@@ -106,8 +106,10 @@ export function createProviderCalls(options: ProviderCallsOptions): ProviderCall
       provider: { id: provider.id, version: provider.version },
       error,
     });
-    // At once, so that a provider that is stuck cannot fill the queue.
-    if ((statusOf(provider)?.abandoned ?? 0) >= MAX_UNRETURNED) return refuse();
+    // At once, so that a provider that is stuck or out of service cannot fill the queue.
+    const status = statusOf(provider);
+    if (status?.lifecycle !== 'ready') return run({ signal: caller, timeoutMs: 0 });
+    if (status.abandoned >= MAX_UNRETURNED) return refuse();
 
     const deadline = clock.now() + limits.providerTimeoutMs;
     const expiry = new AbortController();

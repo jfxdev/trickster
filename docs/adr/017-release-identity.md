@@ -48,10 +48,11 @@ So a provider should use one reference for one release, in every version. The au
 
 ### Merged items
 
-If verified content merges releases, the best ranked one is the item and the others are its alternatives. Which
-one that is can change between searches, for example with the number of seeders. **The GUID of an item is
-therefore stable for the release it shows, not for the group.** A client that must not take a change of the
-leading source for something new also compares the GUIDs of the alternatives.
+If verified content merges releases, the one that the merge reaches first is the item, and the others are its
+alternatives. Relevance has no part in that: it is the place in the list of its source, then the priority of the
+source, then its ID (ADR 004). So the item changes when a source lists its releases in another order, fails, or is
+switched off. **The GUID of an item is stable for the release it shows, not for the group.** A client that must
+not take another leading source for something new also compares the GUIDs of the alternatives.
 
 ### Content identity
 
