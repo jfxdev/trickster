@@ -1,9 +1,12 @@
 import { createFakeClock, createFakeLogger } from '@trickster/provider-testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryStore } from '../../src/infrastructure/cache/memory-store.js';
-import { createRedisStore, type RedisStore } from '../../src/infrastructure/cache/redis-store.js';
+import {
+  createValkeyStore,
+  type ValkeyStore,
+} from '../../src/infrastructure/cache/valkey-store.js';
 import { createTieredStore } from '../../src/infrastructure/cache/tiered-store.js';
-import { startFakeRedis } from '../support/fake-redis.js';
+import { startFakeValkey } from '../support/fake-valkey.js';
 
 describe('memory store', () => {
   const store = (limits: { maxBytes?: number; maxEntries?: number } = {}) => {
@@ -76,105 +79,117 @@ describe('memory store', () => {
   });
 });
 
-describe('redis store', () => {
+describe('valkey store', () => {
   const cleanups: (() => unknown)[] = [];
   afterEach(async () => {
     for (const cleanup of cleanups.splice(0)) await cleanup();
   });
 
   async function connect(settings: { timeoutMs?: number } = {}) {
-    const server = await startFakeRedis();
+    const server = await startFakeValkey();
     const logger = createFakeLogger();
     const onUnavailable = vi.fn();
-    const redis = createRedisStore({ url: server.url, logger, onUnavailable, ...settings });
-    cleanups.push(redis.close, server.stop);
+    const valkey = createValkeyStore({ url: server.url, logger, onUnavailable, ...settings });
+    cleanups.push(valkey.close, server.stop);
     await vi.waitFor(() => {
-      expect(logger.entries.map(({ message }) => message)).toContain('redis cache connected');
+      expect(logger.entries.map(({ message }) => message)).toContain('valkey cache connected');
     });
-    return { server, logger, onUnavailable, redis };
+    return { server, logger, onUnavailable, valkey };
   }
 
-  const roundTrip = async (redis: RedisStore) => {
-    await redis.set('a', 'über "1"', 1500.7);
-    return redis.get('a');
+  const roundTrip = async (valkey: ValkeyStore) => {
+    await valkey.set('a', 'über "1"', 1500.7);
+    return valkey.get('a');
   };
 
   it('stores values with a prefix and an expiry', async () => {
-    const { server, redis, onUnavailable } = await connect();
-    await expect(roundTrip(redis)).resolves.toBe('über "1"');
-    await expect(redis.get('missing')).resolves.toBeUndefined();
+    const { server, valkey, onUnavailable } = await connect();
+    await expect(roundTrip(valkey)).resolves.toBe('über "1"');
+    await expect(valkey.get('missing')).resolves.toBeUndefined();
     expect(server.commands).toContainEqual(['SET', 'trickster:a', 'über "1"', 'PX', '1500']);
     expect(onUnavailable).not.toHaveBeenCalled();
   });
 
   it('ignores values that are too large, and writes none', async () => {
-    const { server, redis } = await connect({ timeoutMs: 5000 });
+    const { server, valkey } = await connect({ timeoutMs: 5000 });
     const large = 'x'.repeat(8 * 1024 * 1024 + 1);
     server.values.set('trickster:big', large);
-    await expect(redis.get('big')).resolves.toBeUndefined();
-    await redis.set('b', large, 1000);
-    await redis.set('c', 'x', 0.5);
+    await expect(valkey.get('big')).resolves.toBeUndefined();
+    await valkey.set('b', large, 1000);
+    await valkey.set('c', 'x', 0.5);
     expect([...server.values.keys()]).toEqual(['trickster:big']);
   });
 
   it('does not wait for a server that has stopped answering', async () => {
-    const { server, redis, onUnavailable } = await connect({ timeoutMs: 50 });
+    const { server, valkey, onUnavailable } = await connect({ timeoutMs: 50 });
     server.silence();
-    await expect(roundTrip(redis)).resolves.toBeUndefined();
+    await expect(roundTrip(valkey)).resolves.toBeUndefined();
     expect(onUnavailable).toHaveBeenCalledTimes(2);
   });
 
+  it('gives up a connection on which nothing arrives any more', async () => {
+    const { server, valkey, logger } = await connect({ timeoutMs: 20 });
+    server.silence();
+    await expect(valkey.get('a')).resolves.toBeUndefined();
+    await vi.waitFor(
+      () => {
+        expect(logger.entries.at(-1)?.level).toBe('warn');
+      },
+      { timeout: 5000 },
+    );
+  });
+
   it('treats an error of the server as a miss', async () => {
-    const { server, redis, onUnavailable } = await connect();
+    const { server, valkey, onUnavailable } = await connect();
     server.refuse();
-    await expect(roundTrip(redis)).resolves.toBeUndefined();
+    await expect(roundTrip(valkey)).resolves.toBeUndefined();
     expect(onUnavailable).toHaveBeenCalledTimes(2);
   });
 
   it('answers at once during an outage, reports it once and reconnects', async () => {
-    const { server, redis, logger, onUnavailable } = await connect();
+    const { server, valkey, logger, onUnavailable } = await connect();
     await server.stop();
     await vi.waitFor(() => {
-      expect(logger.entries.at(-1)?.message).toContain('redis is unavailable');
+      expect(logger.entries.at(-1)?.message).toContain('valkey is unavailable');
     });
-    await expect(roundTrip(redis)).resolves.toBeUndefined();
+    await expect(roundTrip(valkey)).resolves.toBeUndefined();
     expect(onUnavailable).toHaveBeenCalledTimes(2);
 
-    const again = await startFakeRedis({ port: server.port });
+    const again = await startFakeValkey({ port: server.port });
     cleanups.push(again.stop);
     await vi.waitFor(
       () => {
-        expect(logger.entries.at(-1)?.message).toBe('redis cache connected');
+        expect(logger.entries.at(-1)?.message).toBe('valkey cache connected');
       },
       { timeout: 10_000 },
     );
-    await expect(roundTrip(redis)).resolves.toBe('über "1"');
+    await expect(roundTrip(valkey)).resolves.toBe('über "1"');
     const warnings = logger.entries.filter(({ level }) => level === 'warn');
     expect(warnings).toHaveLength(1);
     expect(JSON.stringify(logger.entries)).not.toMatch(/hunter2|127\.0\.0\.1/);
   });
 
   it('names the reason when the server rejects the password, and nothing else', async () => {
-    const server = await startFakeRedis({ rejectsPassword: true });
+    const server = await startFakeValkey({ rejectsPassword: true });
     const logger = createFakeLogger();
-    const redis = createRedisStore({ url: server.url, logger });
-    cleanups.push(redis.close, server.stop);
+    const valkey = createValkeyStore({ url: server.url, logger });
+    cleanups.push(valkey.close, server.stop);
     await vi.waitFor(() => {
       expect(logger.entries).toHaveLength(1);
     });
     expect(logger.entries[0]).toMatchObject({ level: 'warn', fields: { reason: 'WRONGPASS' } });
     expect(JSON.stringify(logger.entries)).not.toContain('hunter2');
-    await expect(roundTrip(redis)).resolves.toBeUndefined();
+    await expect(roundTrip(valkey)).resolves.toBeUndefined();
   });
 
   it('starts without a server and can be closed', async () => {
-    const server = await startFakeRedis();
+    const server = await startFakeValkey();
     await server.stop();
-    const redis = createRedisStore({ url: server.url, logger: createFakeLogger() });
-    await expect(roundTrip(redis)).resolves.toBeUndefined();
-    redis.close();
-    redis.close();
-    await expect(redis.get('a')).resolves.toBeUndefined();
+    const valkey = createValkeyStore({ url: server.url, logger: createFakeLogger() });
+    await expect(roundTrip(valkey)).resolves.toBeUndefined();
+    valkey.close();
+    valkey.close();
+    await expect(valkey.get('a')).resolves.toBeUndefined();
   });
 });
 

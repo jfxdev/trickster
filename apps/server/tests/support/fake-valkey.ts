@@ -31,8 +31,8 @@ function parse(buffer: Buffer): { readonly commands: string[][]; readonly rest: 
   return { commands, rest: buffer.subarray(at) };
 }
 
-/** Speaks as much of the Redis protocol as the cache needs, on the loopback interface. */
-export async function startFakeRedis({ port = 0, rejectsPassword = false } = {}) {
+/** Speaks as much of the Valkey protocol as the cache needs, on the loopback interface. */
+export async function startFakeValkey({ port = 0, rejectsPassword = false } = {}) {
   const values = new Map<string, string>();
   const commands: string[][] = [];
   const sockets = new Set<Socket>();
@@ -41,14 +41,17 @@ export async function startFakeRedis({ port = 0, rejectsPassword = false } = {})
 
   const answer = ([name = '', key = '', value = '']: readonly string[]): string => {
     switch (name.toUpperCase()) {
-      case 'HELLO':
-        if (rejectsPassword) return `-WRONGPASS invalid pair for hunter2secret${END}`;
-        return `%1${END}$5${END}proto${END}:3${END}`;
+      case 'AUTH':
+        return rejectsPassword ? `-WRONGPASS invalid pair for hunter2secret${END}` : `+OK${END}`;
+      case 'INFO':
+        return rejectsPassword
+          ? `-NOAUTH Authentication required.${END}`
+          : `$9${END}loading:0${END}`;
       case 'GET': {
         if (refusing) return `-OOM out of memory${END}`;
         const found = values.get(key);
         return found === undefined
-          ? `_${END}`
+          ? `$-1${END}`
           : `$${String(Buffer.byteLength(found))}${END}${found}${END}`;
       }
       case 'SET':
@@ -69,7 +72,8 @@ export async function startFakeRedis({ port = 0, rejectsPassword = false } = {})
       const parsed = parse(Buffer.concat([pending, chunk]));
       pending = parsed.rest;
       for (const command of parsed.commands) {
-        commands.push(command);
+        const [name = '', ...rest] = command;
+        commands.push([name.toUpperCase(), ...rest]);
         if (!silent) socket.write(answer(command));
       }
     });
@@ -78,7 +82,7 @@ export async function startFakeRedis({ port = 0, rejectsPassword = false } = {})
   const address = server.address() as AddressInfo;
 
   return {
-    url: `redis://user:hunter2secret@127.0.0.1:${String(address.port)}`,
+    url: `valkey://user:hunter2secret@127.0.0.1:${String(address.port)}`,
     port: address.port,
     values,
     commands,

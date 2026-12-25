@@ -40,15 +40,20 @@ export interface Secrets {
   /** For operator access only. Never accepted where an API key is expected. */
   readonly password: Secret;
   readonly apiKey: Secret;
-  /** May contain a password. Absent when no Redis is used. */
-  readonly redisUrl?: string;
+  /** May contain a password. Absent when no Valkey is used. */
+  readonly valkeyUrl?: string;
 }
 
-function isRedisUrl(value: string): boolean {
+function isValkeyUrl(value: string): boolean {
   if (value.length > 2048 || !URL.canParse(value)) return false;
-  const { protocol, hostname, pathname, search, hash } = new URL(value);
+  const { protocol, hostname, pathname, search, hash, username, password } = new URL(value);
+  try {
+    decodeURIComponent(username + password);
+  } catch {
+    return false;
+  }
   return (
-    (protocol === 'redis:' || protocol === 'rediss:') &&
+    (protocol === 'valkey:' || protocol === 'valkeys:') &&
     hostname !== '' &&
     /^\/?\d{0,3}$/.test(pathname) &&
     search === '' &&
@@ -69,7 +74,7 @@ function weakness(value: string, minLength: number, allowed: RegExp): string | u
 export function loadSecrets(env: NodeJS.ProcessEnv): Secrets {
   const password = env['TRICKSTER_PASSWORD'] ?? '';
   const apiKey = env['TRICKSTER_API_KEY'] ?? '';
-  const redisUrl = env['TRICKSTER_REDIS_URL'] ?? '';
+  const valkeyUrl = env['TRICKSTER_VALKEY_URL'] ?? '';
   const checks = [
     ['TRICKSTER_PASSWORD', weakness(password, 12, /^[\x20-\x7E]+$/)],
     ['TRICKSTER_API_KEY', weakness(apiKey, 32, /^[\x21-\x7E]+$/)],
@@ -80,13 +85,13 @@ export function loadSecrets(env: NodeJS.ProcessEnv): Secrets {
   if (issues.length === 0 && password === apiKey) {
     issues.push('TRICKSTER_PASSWORD and TRICKSTER_API_KEY must differ');
   }
-  if (redisUrl !== '' && !isRedisUrl(redisUrl)) {
-    issues.push('TRICKSTER_REDIS_URL must be a redis:// or rediss:// URL');
+  if (valkeyUrl !== '' && !isValkeyUrl(valkeyUrl)) {
+    issues.push('TRICKSTER_VALKEY_URL must be a valkey:// or valkeys:// URL');
   }
   if (issues.length > 0) throw new AppError('SECRETS_INVALID', 'Invalid secrets', issues);
   return Object.freeze({
     password: new Secret(password),
     apiKey: new Secret(apiKey),
-    ...(redisUrl === '' ? {} : { redisUrl }),
+    ...(valkeyUrl === '' ? {} : { valkeyUrl }),
   });
 }

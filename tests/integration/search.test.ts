@@ -6,7 +6,7 @@ import { createFixtureScraper } from '@trickster/provider-testing';
 import { ProviderError, releaseSchema } from '@trickster/sdk';
 import { createApplication, staticProviderLoader, type Application } from '@trickster/server';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
-import { startFakeRedis } from '../../apps/server/tests/support/fake-redis.js';
+import { startFakeValkey } from '../../apps/server/tests/support/fake-valkey.js';
 import { scenarios } from '../../providers/mock/tests/scenarios.js';
 import { captureLogs, ENV } from '../support/env.js';
 import { sampleProvider, sampleScenarios } from '../support/sample-provider.js';
@@ -130,16 +130,16 @@ describe('a search through the whole service', () => {
   });
 });
 
-describe('with Redis', () => {
+describe('with Valkey', () => {
   const connected = async (logs: ReturnType<typeof captureLogs>) => {
     await vi.waitFor(() => {
-      expect(logs.text()).toContain('redis cache connected');
+      expect(logs.text()).toContain('valkey cache connected');
     });
   };
 
   it('finds pages again after a restart, and stores neither queries nor names of keys', async () => {
-    const redis = await startFakeRedis();
-    const env = { TRICKSTER_REDIS_URL: redis.url };
+    const valkey = await startFakeValkey();
+    const env = { TRICKSTER_VALKEY_URL: valkey.url };
     const before = await start({ env });
     await connected(before.logs);
     const expected = names(await before.search());
@@ -150,24 +150,24 @@ describe('with Redis', () => {
     expect(names(await after.search())).toEqual(expected);
     expect(after.requests).toEqual([]);
 
-    const keys = [...redis.values.keys()];
+    const keys = [...valkey.values.keys()];
     expect(keys).toHaveLength(2);
     for (const key of keys) {
       expect(key).toMatch(/^trickster:search:1:(?:mock:0\.2\.0|sample:1\.0\.0):[\w-]{43}$/);
     }
     expect(before.logs.text() + after.logs.text()).not.toContain('hunter2');
-    await redis.stop();
+    await valkey.stop();
   });
 
-  it('keeps searching and caching when Redis goes away', async () => {
-    const redis = await startFakeRedis();
+  it('keeps searching and caching when Valkey goes away', async () => {
+    const valkey = await startFakeValkey();
     const { search, logs, requests, application } = await start({
-      env: { TRICKSTER_REDIS_URL: redis.url },
+      env: { TRICKSTER_VALKEY_URL: valkey.url },
     });
     await connected(logs);
-    await redis.stop();
+    await valkey.stop();
     await vi.waitFor(() => {
-      expect(logs.text()).toContain('redis is unavailable');
+      expect(logs.text()).toContain('valkey is unavailable');
     });
     await expect(search()).resolves.toMatchObject({ partial: false });
     await expect(search()).resolves.toMatchObject({ partial: false });

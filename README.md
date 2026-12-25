@@ -60,7 +60,7 @@ for third-party terms.
 | `TRICKSTER_LOG_LEVEL`   | `info`      | `fatal`, `error`, `warn`, `info`, `debug`, `silent`            |
 | `TRICKSTER_CONFIG_FILE` | none        | Optional YAML file                                             |
 | `TRICKSTER_PLUGIN_DIR`  | none        | Absolute path of the plugin directory; may be read-only        |
-| `TRICKSTER_REDIS_URL`   | none        | Optional second cache level, see [Searching](docs/search.md)   |
+| `TRICKSTER_VALKEY_URL`  | none        | Optional second cache level, see [Searching](docs/search.md)   |
 
 Environment variables override the file. Unknown keys are rejected.
 
@@ -87,7 +87,7 @@ See [External providers](docs/external-providers.md#install-a-plugin) for instal
 
 A search asks all enabled providers for the category at once and merges what they return. A provider that
 fails or is slow does not fail the search. Results are cached in memory. See
-[Searching](docs/search.md) for limits, cache lifetimes and Redis, and run a single replica.
+[Searching](docs/search.md) for limits, cache lifetimes and Valkey, and run a single replica.
 
 ## Scraper
 

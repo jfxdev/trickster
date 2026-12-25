@@ -54,8 +54,8 @@ function policyFor(file) {
             /^ajv\/dist\/2020\.js$/,
             // Only the shared scraper drives a browser.
             ...(rest[1] === 'scraper' ? [/^playwright-core$/, /^@ghostery\/adblocker$/] : []),
-            // Only the cache talks to Redis.
-            ...(rest[1] === 'cache' ? [/^@redis\/client$/] : []),
+            // Only the cache talks to Valkey.
+            ...(rest[1] === 'cache' ? [/^iovalkey$/] : []),
           ],
           within: inside('domain', 'application', 'infrastructure'),
           // The one place that runs external code, after it has been verified.
