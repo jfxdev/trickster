@@ -209,3 +209,8 @@ Canonical Release and resolved artifact descriptors share ArtifactMetadata: name
 
 ## Approved UI-first MVP revision
 Embedded web UI #39 is now required in MVP, superseding earlier no-UI statements. Administrative CLI and developer CLI (#18) are post-MVP and not release blockers. Keep SDK, testing toolkit and synthetic external fixture. UI is a same-origin static SPA bundled in Fastify and the same Docker image; use password-only operator APIs, CSRF protection, no browser exposure of configured API key, no separate runtime or database. Swagger remains available. See #39 for scope and acceptance.
+
+
+## Approved frontend stack and visual direction
+
+Use Vue 3, Vite, strict TypeScript and PrimeVue (MIT, open-source core) in unstyled mode. No shadcn or additional UI kit. Use a slim custom neutral grayscale design system with light/dark/system themes, compact search-first navigation, restrained motion, accessible keyboard interactions and semantic status colors only. The Trickster identity is clever, discreet and efficient. Prefer native HTML and CSS custom properties; import only needed PrimeVue components. Keep assets local; no paid templates, CDN or external runtime. Pin dependencies, audit licenses and vulnerabilities, measure compressed bundle size in CI and document the frontend ADR. Preserve 80% coverage gates and embed the compiled SPA in the main Docker image served by Fastify. Logo is provisional; do not invent final brand assets. This supersedes earlier tentative UI-kit choices.
