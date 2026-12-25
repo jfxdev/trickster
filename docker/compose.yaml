@@ -12,7 +12,7 @@ services:
       TRICKSTER_PASSWORD: ${TRICKSTER_PASSWORD:?set it in docker/.env, see docker/env.example}
       TRICKSTER_API_KEY: ${TRICKSTER_API_KEY:?set it in docker/.env, see docker/env.example}
       TRICKSTER_LOG_LEVEL: ${TRICKSTER_LOG_LEVEL:-info}
-      TRICKSTER_VALKEY_URL: ${TRICKSTER_VALKEY_URL:-}
+      TRICKSTER_REDIS_URL: ${TRICKSTER_REDIS_URL:-}
     ports:
       # Only this machine. Put a reverse proxy with TLS in front before opening it further.
       - 127.0.0.1:${TRICKSTER_HTTP_PORT:-8080}:8080

@@ -54,5 +54,5 @@ that may fail; it passed when this was written. Supporting it means making that 
 
 - Operators must pass the seccomp profile. Without it everything but browser rendering works.
 - Security updates need a change here: a newer snapshot, base image or `playwright-core`.
-- Docker secrets, and ADR 007 on configuration and persistence, remain open in issue #8. So does a
-  Compose profile for the optional Valkey cache (ADR 004).
+- Docker secrets, and ADR 007 on configuration and persistence, remain open in issue #8. So does the
+  optional Redis profile, since the server has no Redis adapter.

@@ -8,7 +8,7 @@ import type { ProviderRegistry } from './application/provider-registry.js';
 import { createPageLoader } from './application/search/pages.js';
 import { createSearchService, type SearchService } from './application/search/search-service.js';
 import { createMemoryStore } from './infrastructure/cache/memory-store.js';
-import { createValkeyStore } from './infrastructure/cache/valkey-store.js';
+import { createRedisStore } from './infrastructure/cache/redis-store.js';
 import { createTieredStore } from './infrastructure/cache/tiered-store.js';
 import type { Settings } from './infrastructure/config.js';
 import type { Secrets } from './infrastructure/secrets.js';
@@ -42,17 +42,17 @@ export function createSearchRuntime(options: SearchRuntimeOptions): SearchRuntim
     maxBytes: Math.floor(settings.cache.maxBytes * (1 - PROVIDER_CACHE_SHARE)),
     maxEntries: settings.cache.maxEntries,
   });
-  const valkey =
-    secrets.valkeyUrl === undefined
+  const redis =
+    secrets.redisUrl === undefined
       ? undefined
-      : createValkeyStore({
-          url: secrets.valkeyUrl,
+      : createRedisStore({
+          url: secrets.redisUrl,
           logger,
           onUnavailable: () => {
             instrumentation.record({ type: 'shared-cache-unavailable' });
           },
         });
-  const store = valkey === undefined ? memory : createTieredStore(memory, valkey);
+  const store = redis === undefined ? memory : createTieredStore(memory, redis);
 
   // Derived from the API key, so that cursors survive a restart and end when the key is rotated.
   const sealer = createTokenSealer({
@@ -95,6 +95,6 @@ export function createSearchRuntime(options: SearchRuntimeOptions): SearchRuntim
       search.close();
       calls.close();
     },
-    dispose: () => valkey?.close(),
+    dispose: () => redis?.close(),
   });
 }

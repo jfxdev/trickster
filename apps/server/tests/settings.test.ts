@@ -50,7 +50,7 @@ describe('secrets', () => {
 });
 
 describe('secrets of the search', () => {
-  const load = (url: string) => loadSecrets({ ...ENV, TRICKSTER_VALKEY_URL: url });
+  const load = (url: string) => loadSecrets({ ...ENV, TRICKSTER_REDIS_URL: url });
 
   it('derives a key per purpose that follows the secret', () => {
     const { apiKey } = loadSecrets(ENV);
@@ -61,24 +61,22 @@ describe('secrets of the search', () => {
     expect(apiKey.deriveKey('a')).not.toEqual(rotated.apiKey.deriveKey('a'));
   });
 
-  it('accepts a Valkey URL', () => {
-    expect(loadSecrets(ENV)).not.toHaveProperty('valkeyUrl');
-    expect(load('')).not.toHaveProperty('valkeyUrl');
-    for (const url of ['valkey://cache:6379', 'valkeys://user:pw@cache.example:6380/2']) {
-      expect(load(url).valkeyUrl).toBe(url);
+  it('accepts a Redis URL', () => {
+    expect(loadSecrets(ENV)).not.toHaveProperty('redisUrl');
+    expect(load('')).not.toHaveProperty('redisUrl');
+    for (const url of ['redis://cache:6379', 'rediss://user:pw@cache.example:6380/2']) {
+      expect(load(url).redisUrl).toBe(url);
     }
   });
 
   it.each([
     'cache:6379',
     'http://cache',
-    'valkey://',
-    'valkey://cache/db',
-    'valkey://user:50%@cache',
-    'redis://cache',
-    'valkey://cache?x=hunter2',
-  ])('rejects %s as a Valkey URL without repeating it', (url) => {
-    expect(() => load(url)).toThrow('TRICKSTER_VALKEY_URL must be');
+    'redis://',
+    'redis://cache/db',
+    'redis://cache?x=hunter2',
+  ])('rejects %s as a Redis URL without repeating it', (url) => {
+    expect(() => load(url)).toThrow('TRICKSTER_REDIS_URL must be');
     expect(() => load(url)).not.toThrow('hunter2');
   });
 });

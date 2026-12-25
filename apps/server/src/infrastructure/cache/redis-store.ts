@@ -1,13 +1,13 @@
 import type { Logger } from '@trickster/sdk';
-import { Valkey } from 'iovalkey';
+import { createClient } from '@redis/client';
 import type { CacheStore } from '../../application/cache/cache-store.js';
 
 const KEY_PREFIX = 'trickster:';
 const MAX_VALUE_LENGTH = 8 * 1024 * 1024;
-const SOCKET_TIMEOUT_MS = 2000;
+const MAX_PENDING_COMMANDS = 1000;
 const MAX_RECONNECT_DELAY_MS = 30_000;
 
-export interface ValkeyStoreOptions {
+export interface RedisStoreOptions {
   /** May contain a password. Never logged. */
   readonly url: string;
   readonly logger: Logger;
@@ -17,7 +17,7 @@ export interface ValkeyStoreOptions {
   readonly onUnavailable?: () => void;
 }
 
-export interface ValkeyStore extends CacheStore {
+export interface RedisStore extends CacheStore {
   readonly close: () => void;
 }
 
@@ -33,50 +33,45 @@ function reasonOf(error: unknown): string {
  * Connects in the background and keeps trying. While there is no connection, every read is a miss
  * and every write is skipped at once, so an outage costs a search next to nothing.
  */
-export function createValkeyStore(options: ValkeyStoreOptions): ValkeyStore {
+export function createRedisStore(options: RedisStoreOptions): RedisStore {
   const { url, logger, timeoutMs = 250, onUnavailable = () => undefined } = options;
   let healthy: boolean | undefined;
-  let closed = false;
-  const client = new Valkey(url, {
-    // IPv4 and IPv6 alike. The fallback would settle for one of them after an outage.
-    family: 0,
-    familyFallback: { enabled: false },
-    commandTimeout: timeoutMs,
-    // Without this, commands sent to a server that has stopped answering would pile up.
-    socketTimeout: SOCKET_TIMEOUT_MS,
-    connectTimeout: 5000,
-    retryStrategy: (retries) => Math.min(MAX_RECONNECT_DELAY_MS, 100 * 2 ** retries),
-    // A cache has nothing to catch up on after an outage.
-    enableOfflineQueue: false,
-    autoResendUnfulfilledCommands: false,
-    maxRetriesPerRequest: 0,
+  const client = createClient({
+    url,
+    disableOfflineQueue: true,
+    commandsQueueMaxLength: MAX_PENDING_COMMANDS,
+    maintNotifications: 'disabled',
+    disableClientInfo: true,
+    // By default the timeout ends once a command has been sent, however long the answer takes.
+    commandOptions: { timeout: timeoutMs, rejectInFlight: true },
+    socket: {
+      connectTimeout: 5000,
+      reconnectStrategy: (retries) => Math.min(MAX_RECONNECT_DELAY_MS, 100 * 2 ** retries),
+    },
   });
 
   // One line per change, not one per attempt.
-  const lost = (reason: string) => {
-    if (healthy !== false && !closed) {
-      logger.warn('valkey is unavailable; only the local cache is used', { reason });
+  client.on('error', (error: unknown) => {
+    if (healthy !== false) {
+      logger.warn('redis is unavailable; only the local cache is used', {
+        reason: reasonOf(error),
+      });
     }
     healthy = false;
-  };
-  client.on('error', (error: unknown) => {
-    lost(reasonOf(error));
-  });
-  // A server that ends the connection in good order causes no error.
-  client.on('close', () => {
-    lost('closed');
   });
   client.on('ready', () => {
     healthy = true;
-    logger.info('valkey cache connected');
+    logger.info('redis cache connected');
   });
+  // Failures are reported by the event above. This settles only on success or on `close`.
+  client.connect().catch(() => undefined);
 
   async function attempt<T>(command: () => Promise<T>): Promise<T | undefined> {
-    if (client.status === 'ready') {
+    if (client.isReady) {
       try {
         return await command();
       } catch (error) {
-        logger.debug('valkey command failed', { reason: reasonOf(error) });
+        logger.debug('redis command failed', { reason: reasonOf(error) });
       }
     }
     onUnavailable();
@@ -91,11 +86,12 @@ export function createValkeyStore(options: ValkeyStoreOptions): ValkeyStore {
     set: async (key: string, value: string, ttlMs: number) => {
       const milliseconds = Math.floor(ttlMs);
       if (milliseconds < 1 || value.length > MAX_VALUE_LENGTH) return;
-      await attempt(() => client.set(KEY_PREFIX + key, value, 'PX', milliseconds));
+      await attempt(() =>
+        client.set(KEY_PREFIX + key, value, { expiration: { type: 'PX', value: milliseconds } }),
+      );
     },
     close: () => {
-      closed = true;
-      client.disconnect();
+      if (client.isOpen) client.destroy();
     },
   });
 }

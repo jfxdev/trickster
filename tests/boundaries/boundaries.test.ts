@@ -105,9 +105,9 @@ describe('layer boundaries', () => {
     },
   );
 
-  it('lets only the shared cache import a Valkey client', async () => {
-    const code = "import 'iovalkey';";
-    const cache = 'apps/server/src/infrastructure/cache/valkey-store.ts';
+  it('lets only the shared cache import a Redis client', async () => {
+    const code = "import '@redis/client';";
+    const cache = 'apps/server/src/infrastructure/cache/redis-store.ts';
     await expect(broken(cache, code)).resolves.toEqual([]);
     for (const file of [
       'apps/server/src/infrastructure/logger.ts',

@@ -59,20 +59,20 @@ cursor, at 4 MiB.
 | Never stale     | After `ACCESS_DENIED` or `CHALLENGE_REQUIRED` the source has withdrawn its answer; a broken provider must be seen |
 | Never stored    | Errors, and pages that seem to contain a credential or a signed URL                                               |
 | Local store     | LRU, at most 128 MiB (estimated) and 10,000 entries                                                               |
-| `context.cache` | One eighth of that budget, separate for each provider and version, never in Valkey                                |
+| `context.cache` | One eighth of that budget, separate for each provider and version, never in Redis                                 |
 | Invalidation    | A new provider version or configuration changes the key. Old entries expire                                       |
 
 The key is hashed because keys show up in the tools of a shared store. The detection of credentials is a
 heuristic: a mistake in one direction costs a request, but a secret in an unusual form is not recognized.
 
-### Optional Valkey
+### Optional Redis
 
-Valkey is a second level behind the local cache, used only if `TRICKSTER_VALKEY_URL` is set. It keeps pages over
+Redis is a second level behind the local cache, used only if `TRICKSTER_REDIS_URL` is set. It keeps pages over
 a restart. Each value is validated again when it is read. A command may take 250 ms. During an
 outage commands are skipped at once, the local cache goes on, one line is logged, and the connection is
 retried in the background.
 
-**Valkey does not make several replicas safe.** Rate limits, cooldowns, single-flight and concurrency
+**Redis does not make several replicas safe.** Rate limits, cooldowns, single-flight and concurrency
 remain local to a process. Run one replica.
 
 ## Alternatives
@@ -82,20 +82,16 @@ remain local to a process. Run one replica.
 - **Streaming releases as they arrive** is faster to the first one, but the order would depend on timing, and
   cursors could not be stable. Deferred.
 - **Caching merged responses** saves little and would keep one provider's failure for all.
-- **Valkey alone** would make it mandatory. **Copying its hits into the local cache** would need their remaining
+- **Redis alone** would make it mandatory. **Copying its hits into the local cache** would need their remaining
   lifetime for little gain.
-- **Redis,** which the original plan named, was replaced by Valkey, its open source fork under the BSD
-  license, before any release. Only `valkey://` and `valkeys://` URLs are accepted.
-- **`@valkey/valkey-glide`,** the Valkey project's main client, brings a native binary of about 17 MB for each
-  platform. `iovalkey`, from the same project, is plain JavaScript and enough for `GET` and `SET`.
-  Only one file depends on it.
+- **`ioredis`** brings more dependencies. `@redis/client` has none.
 
 ## Consequences
 
 - A search is as slow as the slowest provider it waits for, up to the deadline.
-- Whoever can write to Valkey can change what a search finds. Give it a password and a private network.
-- `iovalkey` prints its commands, credentials included, if the `DEBUG` variable selects `ioredis:*` or `*`.
-  Leave `DEBUG` unset in production.
+- Whoever can write to Redis can change what a search finds. Give it a password and a private network.
+- The option that ends a Redis command whose answer is late is marked experimental in `@redis/client` 6. A
+  test covers it.
 
 `pnpm bench:search` measures the fan-out with synthetic providers that answer after 20 ms with 100
 releases each. Medians of 15 runs on 4 virtual CPUs with Node.js 22, with 8 calls at once:

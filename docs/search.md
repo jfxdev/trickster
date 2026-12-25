@@ -71,6 +71,6 @@ providers:
   example-id: { enabled: true, priority: 10 } # -100 to 100, default 0; breaks ties only
 ```
 
-`TRICKSTER_VALKEY_URL` (`valkey://` or `valkeys://`, with user and password if needed) adds a Valkey server as a second
+`TRICKSTER_REDIS_URL` (`redis://` or `rediss://`, with user and password if needed) adds a Redis server as a second
 cache level. It keeps pages over a restart. If it fails, the local cache goes on. Use a private network and set
 `maxmemory` with an eviction policy such as `allkeys-lru`. **It does not allow more than one replica.**
