@@ -1,7 +1,6 @@
 {
   "image": [
-    "Google's terms for passing on the Chrome Headless Shell binary in a public image are not confirmed. See docs/licensing.md.",
-    "playwright-core pins a Chromium that is several milestones behind. Upgrade it, see docs/supply-chain.md."
+    "Google's terms for passing on the Chrome Headless Shell binary in a public image are not confirmed. See docs/licensing.md."
   ],
   "sdk": [
     "The npm organization \"trickster\" belongs to someone else, so @trickster/sdk cannot be published. Decide on a scope and record it in an ADR."

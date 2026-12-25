@@ -52,17 +52,10 @@ Node.js 26 is the production baseline: an LTS release, supported until April 202
 
 The build and a test fail if the two do not match.
 
-## Browser advisories: upgrade needed
+## Browser advisories
 
-As of 2026-12-25 `playwright-core` 1.63.0 pins Chromium 153.0.8010.12, while Chrome stable is
-159.0.8154.112. Chrome's December update alone lists 236 security fixes, 22 of them critical. **This
-image must not be exposed to untrusted pages in production before the upgrade.** There is no advisory
-for `playwright-core` itself.
-
-1.66.1, with Chromium 161.0.8219.4, was tried in a separate copy that includes the egress proxy of
-issue #24: the 393 server tests, the type check and the container smoke test pass without any other
-change. The upgrade is left to a pull request of its own, because it changes a shared dependency and the
-lockfile.
+As of 2026-12-25 `playwright-core` 1.66.1 pins Chromium 161.0.8219.4. Chrome stable is 159.0.8154.112,
+so the browser is not behind a milestone. There is no advisory for `playwright-core` itself.
 
 ## Build and test an image
 
@@ -103,7 +96,7 @@ counts as a blocker:
 
 ### Before the first release
 
-1. Finish issues #7 and #9, and upgrade the browser.
+1. Finish issues #7 and #9.
 2. Settle the [Chrome Headless Shell terms](licensing.md#chrome-headless-shell-confirmation-needed).
 3. **Choose an npm scope.** The `trickster` organization on npm exists and belongs to someone else, so
    `@trickster/*` cannot be published. Either obtain it or rename the packages. A rename changes the

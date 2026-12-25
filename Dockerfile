@@ -4,7 +4,7 @@
 # Ubuntu packages by an archive snapshot. No build argument may ever hold a secret.
 
 # Must be the build that the locked playwright-core drives. The browser stage checks it.
-ARG CHROMIUM_VERSION=153.0.8010.12
+ARG CHROMIUM_VERSION=161.0.8219.4
 
 FROM node:26.15.1-trixie@sha256:92161bd46fb90ae229ff170d73c37f231bb152f52d2264b72b8ac5d00c760f21 AS toolchain
 WORKDIR /app
@@ -41,12 +41,12 @@ RUN pnpm exec tsc -b apps/server/tsconfig.build.json \
 # architecture without a pinned digest cannot be built.
 FROM scratch AS chromium-amd64
 ARG CHROMIUM_VERSION
-ADD --checksum=sha256:a9da028861a0cf789ff25c2fed45f5f1aaf969ed9247835b6a7821a4f7af9d1d \
+ADD --checksum=sha256:5a72bbd73f9031eaca95a604d8e0c2a88286bf35109f2036928ca28c0152a430 \
     https://storage.googleapis.com/chrome-for-testing-public/${CHROMIUM_VERSION}/linux64/chrome-headless-shell-linux64.zip /chromium.zip
 
 FROM scratch AS chromium-arm64
 ARG CHROMIUM_VERSION
-ADD --checksum=sha256:d433c45172c7836e38124fe545f767b02210bfb43a6262f08a297473a8e91c99 \
+ADD --checksum=sha256:92677b97e77ff53aea4b4711b03521179adb880d199b90ba0b838e17273ec5e9 \
     https://storage.googleapis.com/chrome-for-testing-public/${CHROMIUM_VERSION}/linux-arm64/chrome-headless-shell-linux-arm64.zip /chromium.zip
 
 FROM chromium-${TARGETARCH} AS chromium

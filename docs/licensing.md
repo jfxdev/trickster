@@ -22,7 +22,7 @@ published at <https://github.com/ghostery/adblocker> and <https://github.com/rem
 
 ## Chrome Headless Shell: confirmation needed
 
-`playwright-core` 1.63 no longer uses a Chromium built by Playwright. It uses Google's _Chrome for
+`playwright-core` no longer uses a Chromium built by Playwright. It uses Google's _Chrome for
 Testing_ headless shell. That archive contains:
 
 - `LICENSE.headless_shell`, the open source notices of Chromium and its dependencies, which allow
