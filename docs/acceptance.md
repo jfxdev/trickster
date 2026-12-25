@@ -137,7 +137,7 @@ Not shown by a test: power failures, and the supported file systems other than e
 
 Diagnostics do not exist yet. #17 has to run them through `ProviderCalls`, which the import rules enforce.
 
-## #39 Web UI, first phase
+## #39 Web UI
 
 | Criterion                                                        | Implementation                                           | Evidence                                                                      |
 | ---------------------------------------------------------------- | -------------------------------------------------------- | ----------------------------------------------------------------------------- |
@@ -148,11 +148,14 @@ Diagnostics do not exist yet. #17 has to run them through `ProviderCalls`, which
 | Search, filters, ranking, pages, partial and empty results       | `discovery`, `DiscoverView.vue`                          | `components/discover.test.ts`; `browser/ui.test.ts`: the whole way            |
 | Metadata, provenance, resolution                                 | `ReleaseDetails.vue`, `ResolutionResult.vue`             | `components/details.test.ts`                                                  |
 | Metadata is text, artwork is not loaded, strict policy           | Lint, `api/ui/pages.ts`                                  | `tests/boundaries`; browser tests fail on any foreign request or violation    |
-| Providers and plugins, read-only                                 | `ProvidersView.vue`, `PluginsView.vue`                   | `components/operations.test.ts`: "promises no operation …"                    |
+| Providers                                                        | `ProvidersView.vue`                                      | `components/operations.test.ts`                                               |
+| Installing from npm, GitHub and a file, with bound approval      | `PluginInstall.vue`, `PluginTrust.vue`                   | `components/plugins.test.ts`: installing; `browser/plugins.test.ts`           |
+| Enabling, disabling, updating, rolling back and removing         | `PluginDetails.vue`, `plugins/operations.ts`             | Same; the browser test restarts the real server in between                    |
+| States as the server reports them, restart required              | `plugins/lifecycle.ts`                                   | `components/plugins.test.ts`                                                  |
 | Themes, phones, keyboard, accessibility                          | `styles/tokens.css`, `AppShell.vue`                      | `browser/accessibility.test.ts`: axe-core on every page; `browser/ui.test.ts` |
 | Size of the bundle                                               | `scripts/check-bundle.mjs`                               | `pnpm check:bundle` in CI                                                     |
 
-Managing plugins waits for #12, and diagnostics for #17.
+Diagnostics wait for #17. Real devices with iOS have not been tried.
 
 ## Measurements
 

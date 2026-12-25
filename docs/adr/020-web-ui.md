@@ -1,6 +1,6 @@
 # ADR 020: Web UI and design system
 
-Status: accepted (issue #39, first phase)
+Status: accepted (issue #39). [Managing plugins](#managing-plugins) was added in the second phase
 
 ## Context
 
@@ -8,7 +8,8 @@ The operator needs more than an API: a place to search, to see how providers beh
 run diagnostics (#12, #14, #17). Everything must stay in one image, one process and one port, without a second
 runtime. Trickster should feel like a precision tool: discreet, fast and quiet, with the search in front.
 
-This phase delivers the shell, signing in, discovery with resolution, an overview, and read-only providers and plugins.
+The first phase delivered the shell, signing in, discovery with resolution, and an overview. The second one added
+managing plugins.
 How the operator signs in is a decision of its own: [ADR 021](021-operator-sessions.md).
 
 ## Decision
@@ -23,8 +24,8 @@ rendering and no state library: one search and one session are two small modules
 - **It calls the same routes as every client,** mounted once more under `/ui/api/v1` (ADR 021). So there is no second
   contract for searches, resolutions or providers. `/ui/api` adds only the session, the state of the service and a
   read-only view of the plugin store. These belong to the image and are not part of the public document.
-- **What the server cannot do is said and not simulated.** Plugins are read-only and diagnostics are an explanation,
-  until #12 and #17 bring the operations.
+- **What the server cannot do is said and not simulated.** Diagnostics are an explanation until #17 brings the
+  operations, and nothing pretends to restart the server.
 
 ### Served by Fastify, below `/ui` only
 
@@ -72,6 +73,26 @@ color. The components use native elements and scoped styles.
 - The symbol is `VenetianMask` of Lucide beside the wordmark `trickster.`, in the navigation, on the sign-in page, as
   favicon and in the README.
 
+### Managing plugins
+
+- **The server decides, the page words it.** The state of a plugin comes from the server
+  ([ADR 022](022-plugin-lifecycle.md)) and is never derived from versions or switches. The form checks only whether a
+  field is empty. What is a valid version, digest or archive is up to the server, which says so.
+- **What was approved is what is installed.** The approval names the digest from the preview, and the server compares it
+  again. Choosing an installed version is approved by the digests of its code and manifest. Going back, or a new
+  preview, takes the approval away.
+- **Integrity, publisher and approval are three statements,** each with its own word and explanation. One badge for
+  "safe" would claim something that nobody knows. A limitation with a code that the page does not know is shown as the
+  code, because leaving it out would look like a check that passed. There are no jokes here.
+- **An upload stays a `File`** of the browser: never read by the page, sent once for the preview and once for the
+  installation, and forgotten when that is done or the dialog closes. Keeping it on the server between the two would
+  need a store for archives that nobody has approved.
+- **Changing something needs two steps,** and no request is repeated by itself. After a refusal the page asks for the
+  state again, so it does not show what it hoped for.
+- While something drains the page asks every second. Otherwise it asks only when it is opened or told to.
+- **Dialogs are the native `<dialog>`.** It brings the focus trap, the inert page behind and `Esc`, for no bytes.
+  While an installation or change is under way it cannot be closed, because closing would hide its result.
+
 ### Dependencies
 
 | Package                                  | Why                                                                                      |
@@ -107,8 +128,13 @@ CI fails above **95 kB of JavaScript and 6 kB of CSS**, compressed (`pnpm check:
 
 About half of the JavaScript is Vue and its router, and a quarter is PrimeVue. At 1.6 Mbit/s, a slow mobile
 connection, the budget takes half a second, once: afterwards the files come from the cache. The rest of the budget is
-meant for managing plugins and diagnostics. **All pages are one bundle,** because splitting off the smaller ones would
-save about 5 kB and cost a request for each. Whoever hits the limit should split first and raise it last.
+meant for managing plugins and diagnostics. **The page of the plugins is loaded when it is
+opened,** because it is the largest, is rarely needed, and the search comes first. The others are one bundle, since
+splitting them off would save about 5 kB and cost a request for each. The budget still counts everything together.
+Whoever hits the limit should split first and raise it last.
+
+`import()` is refused everywhere but in the router, and there only with fixed paths. If a page is gone because the
+server was updated meanwhile, the browser loads the application again.
 
 ### Tests
 
@@ -131,5 +157,5 @@ save about 5 kB and cost a request for each. Whoever hits the limit should split
 
 ## Left for later phases
 
-Installing, updating and removing plugins (#12), diagnostics (#17), a live view of cooldowns, and removing the
-read-only notices when the server has these operations.
+Diagnostics (#17) and a live view of cooldowns. Nobody has tried the UI on a real iPhone or iPad: CI runs WebKit on
+Linux, which has the engine of Safari but not its keyboard, file picker, toolbars or VoiceOver.
