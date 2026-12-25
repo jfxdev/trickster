@@ -27,6 +27,12 @@ import { createScheduler } from './network/scheduler.js';
  */
 export const MAX_UNRETURNED = 4;
 
+/**
+ * How long running calls may go on once their provider, or the service, is to stop. Leaves room for the
+ * browser to close within the process's shutdown limit.
+ */
+export const DRAIN_GRACE_MS = 5000;
+
 export interface ProviderCallsOptions {
   readonly executor: ProviderExecutor;
   readonly clock: Clock;
@@ -73,6 +79,18 @@ export interface ProviderCalls {
    * while the count was lower must not be used any more. Nothing else follows from the number.
    */
   refusals(provider: ProviderIdentity): number;
+  /**
+   * Part of the key of whatever keeps or shares answers. It changes with every refusal, and when the
+   * provider leaves service, so that neither a cache nor a call on its way answers for it any more. The
+   * call that is made instead says why.
+   */
+  era(provider: ProviderIdentity): string;
+  /**
+   * Takes a provider out of service until the next start. It gets no new calls from now on, and also
+   * none that are still waiting for a slot. Running ones may finish within `DRAIN_GRACE_MS`, and are then
+   * ended with `PROVIDER_STOPPED`. Resolves after the last one. Rejects with `UNKNOWN_PROVIDER`.
+   */
+  drain(providerId: string): Promise<void>;
   /** Refuses calls that are waiting or still to come. */
   close(): void;
 }
@@ -176,6 +194,9 @@ export function createProviderCalls(options: ProviderCallsOptions): ProviderCall
     health: (provider, signal) =>
       call('health', provider, signal, (bounds) => executor.health(provider, bounds)),
     refusals: ({ id }) => refusals.count(id),
+    era: (provider) =>
+      `${String(refusals.count(provider.id))}${statusOf(provider)?.lifecycle === 'ready' ? '' : ':out'}`,
+    drain: (providerId) => executor.drain(providerId, DRAIN_GRACE_MS),
     close: () => {
       closed = true;
       scheduler.close();

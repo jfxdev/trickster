@@ -100,6 +100,24 @@ export interface ActivePlugin extends PluginDigests {
   readonly version: string;
 }
 
+/**
+ * What the operator wants of a plugin and what this process does with it, in one word. Derived from
+ * both whenever it is asked for, and never stored. ADR 022 has the transitions.
+ */
+export type PluginLifecycleState =
+  /** Nothing runs, and nothing will after the next start. */
+  | 'disabled'
+  /** Nothing serves, but the desired version will after the next start. */
+  | 'activation-pending'
+  /** The desired version runs and serves. */
+  | 'active'
+  /** Another version than the desired one runs, and serves until the next start. */
+  | 'version-pending'
+  /** Takes no new calls. Those that were running are being finished. */
+  | 'draining'
+  /** Takes no calls any more. Its code stays loaded until the next start. */
+  | 'stopped';
+
 export type PluginManagementReason =
   /** The data directory or something in it cannot be used. */
   | 'STORE_UNAVAILABLE'
@@ -129,7 +147,9 @@ export type PluginManagementReason =
   | 'UNKNOWN_VERSION'
   /** The version is installed with other content. */
   | 'VERSION_CONFLICT'
-  | 'VERSION_IN_USE';
+  | 'VERSION_IN_USE'
+  /** There is no version to go back to, or it is not the one that was named. */
+  | 'ROLLBACK_UNAVAILABLE';
 
 /** Raised by plugin management. Messages never contain a path, plugin content or a source URL. */
 export class PluginManagementError extends AppError {

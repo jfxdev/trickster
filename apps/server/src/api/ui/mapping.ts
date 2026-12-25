@@ -41,7 +41,7 @@ const pluginOf = (plugin: ManagedPluginStatus): PluginDto => ({
   desiredVersion: plugin.desiredVersion,
   previousVersion: plugin.previousVersion,
   activeVersion: plugin.active?.version ?? null,
-  pendingActivation: plugin.pendingActivation ?? null,
+  pendingActivation: plugin.pendingActivation,
   versions: plugin.versions.map((version) => ({
     version: version.version,
     sdk: version.sdk,
@@ -60,7 +60,7 @@ export const toPlugins = (status: PluginManagementStatus | undefined): PluginsRe
     ? { mode: 'manual', restartRequired: false, plugins: [], removed: [] }
     : {
         mode: 'managed',
-        restartRequired: status.restartRequired ?? null,
+        restartRequired: status.restartRequired,
         plugins: status.plugins.map(pluginOf),
         removed: status.removed.map(({ id, version }) => ({ id, version })),
       };

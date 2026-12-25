@@ -96,6 +96,24 @@ export function selectVersion(
   return { ...plugin, desiredVersion: target, previousVersion: previous ?? null };
 }
 
+/**
+ * Goes back to the version before the desired one. The version that is left is not remembered as one
+ * to go back to, because it is the one that did not work. `undefined` if this has been done already.
+ */
+export function rollBack(plugin: ManagedPlugin, target: string): ManagedPlugin | undefined {
+  if (plugin.desiredVersion === target) return undefined;
+  if (plugin.previousVersion !== target) {
+    throw new PluginManagementError(
+      'ROLLBACK_UNAVAILABLE',
+      plugin.previousVersion === null
+        ? 'there is no version to go back to'
+        : 'this is not the version to go back to',
+      plugin.id,
+    );
+  }
+  return { ...plugin, desiredVersion: target, previousVersion: null };
+}
+
 /** What has to run for the state to be in effect. */
 export function activationOf({ plugins }: PluginState): readonly ActivePlugin[] {
   return plugins

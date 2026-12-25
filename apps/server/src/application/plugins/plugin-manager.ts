@@ -2,6 +2,7 @@ import type {
   ActivePlugin,
   InstalledVersion,
   ManagedPlugin,
+  PluginLifecycleState,
   PluginDigests,
   PluginProvenance,
 } from '../../domain/managed-plugin.js';
@@ -29,26 +30,42 @@ export interface VersionStatus extends InstalledVersion {
   readonly compatible: boolean;
 }
 
-export interface ManagedPluginStatus extends ManagedPlugin {
+/** What this process does with a plugin whose code it has loaded. */
+export interface PluginService {
+  readonly state: PluginLifecycleState;
+  /** Calls that are being waited for. */
+  readonly activeCalls: number;
+}
+
+export interface RemovedPluginStatus extends ActivePlugin, PluginService {
+  readonly state: 'draining' | 'stopped';
+}
+
+export interface ManagedPluginStatus extends ManagedPlugin, PluginService {
   readonly versions: readonly VersionStatus[];
   /** What this process runs; `null` if nothing. */
   readonly active: ActivePlugin | null;
-  /** Whether a restart would change what runs. */
+  /** Whether a restart would change what runs or serves. */
   readonly pendingActivation: boolean;
 }
 
 export interface PluginManagementStatus {
   /** Ordered by ID. */
   readonly plugins: readonly ManagedPluginStatus[];
-  /** Removed from the store, but still running until the next start. */
-  readonly removed: readonly ActivePlugin[];
-  /** Whether the desired state differs from what runs. */
+  /** Removed from the store, but loaded until the next start. */
+  readonly removed: readonly RemovedPluginStatus[];
+  /** Whether the desired state differs from what runs or serves. */
   readonly restartRequired: boolean;
 }
 
 /**
- * Manages installed plugins. Every operation changes the **desired** state only: no code is
- * loaded, unloaded or run before the next start.
+ * Manages installed plugins. Every operation makes one change to the **desired** state, completely or
+ * not at all, and one after the other. No code is loaded or unloaded before the next start.
+ *
+ * The only effect on what runs: once a change that leaves a running plugin disabled or removed has been
+ * stored, that plugin takes no new calls until the next start, even if it is enabled again. Operations do
+ * not wait for the calls it is still finishing; `status` shows them. Repeating an operation is safe. See
+ * ADR 022.
  *
  * Knows neither HTTP nor the command line, nor where packages come from. It does not check who is
  * calling: adapters have to authenticate the operator. Rejects with `PluginManagementError`.
@@ -65,9 +82,18 @@ export interface PluginManager {
   install(request: InstallRequest): Promise<PluginManagementStatus>;
   /** Verifies the desired version and lets it run after the next start. */
   enable(id: string): Promise<PluginManagementStatus>;
+  /** Needs neither intact files nor a compatible version, so that every plugin can be disabled. */
   disable(id: string): Promise<PluginManagementStatus>;
-  /** Verifies an installed version and makes it the desired one. Remembers the one before. */
+  /**
+   * Verifies an installed version and makes it the desired one: an update, or a step back to any
+   * version. Remembers the one before. What runs goes on serving until the next start.
+   */
   selectVersion(id: string, version: string): Promise<PluginManagementStatus>;
+  /**
+   * Verifies `previousVersion` and makes it the desired one, and remembers none to go back to.
+   * `version` has to name it, so that a repeated request does not go back and forth.
+   */
+  rollback(id: string, version: string): Promise<PluginManagementStatus>;
   /** Removes a version that is neither desired, previous nor running. */
   removeVersion(id: string, version: string): Promise<PluginManagementStatus>;
   /** Removes a plugin with all its versions. The files of one that runs stay until the next start. */

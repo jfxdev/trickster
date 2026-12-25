@@ -25,7 +25,7 @@ import type {
 } from './result.js';
 
 export interface ResolutionServiceOptions {
-  readonly calls: Pick<ProviderCalls, 'resolve' | 'refusals'>;
+  readonly calls: Pick<ProviderCalls, 'resolve' | 'era'>;
   readonly references: Pick<ReferenceCodec, 'open'>;
   readonly known: Pick<KnownReleases, 'recall'>;
   readonly identities: IdentityLedger;
@@ -163,8 +163,8 @@ export function createResolutionService(
   ): Promise<ResolvedArtifact> {
     const { provider, ref } = reference;
     const loaded = await flights.load({
-      // With the count, so that nobody joins a call from before a refusal.
-      key: JSON.stringify([provider.id, provider.version, calls.refusals(provider), ref]),
+      // With the era, so that nobody joins a call from before a refusal or a stop.
+      key: JSON.stringify([provider.id, provider.version, calls.era(provider), ref]),
       signal,
       lifetime: () => ({ freshMs: 0, staleMs: 0 }),
       fetch: async (shared) => {

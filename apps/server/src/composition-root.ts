@@ -12,7 +12,11 @@ import type { SourceStatus } from './application/network/governor.js';
 import type { ProviderLoader, ScraperFactory } from './application/ports.js';
 import type { PluginAcquisition } from './application/plugins/acquisition/plugin-acquisition.js';
 import type { PluginManager } from './application/plugins/plugin-manager.js';
-import { createProviderCalls, type ProviderCalls } from './application/provider-calls.js';
+import {
+  createProviderCalls,
+  DRAIN_GRACE_MS,
+  type ProviderCalls,
+} from './application/provider-calls.js';
 import type { ContextDependencies } from './application/provider-context.js';
 import type { ProviderHealthService } from './application/provider-health.js';
 import { registerProviders, type ProviderRegistry } from './application/provider-registry.js';
@@ -35,9 +39,6 @@ import { loadUiAssets, UI_DIRECTORY } from './infrastructure/ui-assets.js';
 import { SERVER_VERSION } from './infrastructure/version.js';
 import { preparePlugins, type PluginStartup } from './plugin-composition.js';
 import { createSearchRuntime } from './search-composition.js';
-
-// Leaves room for the browser to close within the process's shutdown limit.
-const DRAIN_GRACE_MS = 5000;
 
 export interface ApplicationOptions {
   readonly env: NodeJS.ProcessEnv;
@@ -130,16 +131,6 @@ async function assemble(
   });
   const settings: Settings = { ...configured, providers: startup.providers };
   const { registry } = registration;
-  const plugins = startup.manage();
-  const acquisition =
-    plugins === undefined
-      ? undefined
-      : createAcquisition({
-          manager: plugins,
-          network: options.network,
-          clock,
-          logger: createScopedLogger(root),
-        });
   const network =
     options.scrapers === undefined
       ? createNetworkRuntime({
@@ -175,6 +166,16 @@ async function assemble(
     refusals,
     limits: settings.search,
   });
+  const plugins = startup.manage(calls);
+  const acquisition =
+    plugins === undefined
+      ? undefined
+      : createAcquisition({
+          manager: plugins,
+          network: options.network,
+          clock,
+          logger: createScopedLogger(root),
+        });
 
   const searching = createSearchRuntime({
     calls,
