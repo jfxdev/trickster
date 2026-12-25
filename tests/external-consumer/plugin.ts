@@ -7,6 +7,7 @@ import {
   providerManifestSchema,
   searchPageSchema,
 } from '@trickster/sdk';
+import manifest from './manifest.json' with { type: 'json' };
 
 const HOST = 'files.external.example';
 const INFO_HASH = 'b'.repeat(40);
@@ -14,19 +15,8 @@ const INFO_HASH = 'b'.repeat(40);
 const metadata = (name: string) => ({ name, description: null, bio: null, releaseDate: null });
 
 export default defineProvider({
-  manifest: providerManifestSchema.parse({
-    manifestVersion: 1,
-    id: 'external',
-    version: '1.0.0',
-    sdk: '^0.2.0',
-    categories: ['movie'],
-    capabilities: { transports: ['http'], pagination: { mode: 'none' }, searchFields: [] },
-    allowedHosts: [HOST],
-    ratePolicy: { requestsPerSecond: 1, burst: 1, maxConcurrency: 1 },
-    cachePolicy: { searchTtlSeconds: 60, emptyTtlSeconds: 10, healthTtlSeconds: 10 },
-    configSchema: { type: 'object', additionalProperties: false },
-    maintainers: [{ name: 'External author' }],
-  }),
+  // The file is shipped next to the bundle, so the two cannot disagree.
+  manifest: providerManifestSchema.parse(manifest),
 
   async search(query, context) {
     assertActive(context);

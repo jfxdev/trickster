@@ -10,6 +10,7 @@ import {
 } from '../application/network/limits.js';
 import type { ProviderSettings } from '../application/provider-registry.js';
 import { AppError } from '../domain/errors.js';
+import type { PluginSource } from '../domain/plugin.js';
 
 const MAX_CONFIG_BYTES = 256 * 1024;
 
@@ -36,11 +37,32 @@ const scraperSchema = z
   )
   .default({});
 
+const directorySchema = z.string().min(1).max(4096);
+const digestSchema = z.string().regex(/^[0-9a-f]{64}$/, 'must be a lowercase SHA-256 digest');
+
+const pluginsSchema = z
+  .strictObject({
+    directory: directorySchema.optional(),
+    allow: z
+      .array(
+        z.strictObject({
+          id: providerIdSchema,
+          path: z.string().optional(),
+          manifestSha256: digestSchema,
+          artifactSha256: digestSchema,
+        }),
+      )
+      .max(100)
+      .default([]),
+  })
+  .default({ allow: [] });
+
 const fileSchema = z.strictObject({
   version: z.literal(1),
   server: z.strictObject({ host: hostSchema.optional(), port: portSchema.optional() }).default({}),
   logging: z.strictObject({ level: levelSchema.optional() }).default({}),
   scraper: scraperSchema,
+  plugins: pluginsSchema,
   providers: z
     .record(
       providerIdSchema,
@@ -53,6 +75,7 @@ export interface Settings {
   readonly server: { readonly host: string; readonly port: number };
   readonly logging: { readonly level: LogLevel };
   readonly scraper: NetworkLimits;
+  readonly plugins: PluginSource;
   readonly providers: Readonly<Record<string, ProviderSettings>>;
 }
 
@@ -113,6 +136,11 @@ export function loadSettings(env: NodeJS.ProcessEnv): Settings {
       ...(Object.fromEntries(
         Object.entries(file.scraper).filter(([, value]) => value !== undefined),
       ) as Partial<NetworkLimits>),
+    },
+    plugins: {
+      directory:
+        fromEnvironment(env, 'TRICKSTER_PLUGIN_DIR', directorySchema) ?? file.plugins.directory,
+      allow: file.plugins.allow,
     },
     providers: file.providers,
   };

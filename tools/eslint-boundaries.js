@@ -3,7 +3,7 @@ import { dirname, relative, resolve, sep } from 'node:path';
 /**
  * Import policy per layer. `bare` lists the module specifiers a layer may import (anything else,
  * including Node built-ins and SDK deep paths, is rejected). `within` lists the directories that
- * relative imports must stay inside.
+ * relative imports must stay inside. `dynamic` permits `import()`.
  */
 function policyFor(file) {
   const [top, name, folder, ...rest] = file.split('/');
@@ -56,6 +56,8 @@ function policyFor(file) {
             ...(rest[1] === 'scraper' ? [/^playwright-core$/, /^@ghostery\/adblocker$/] : []),
           ],
           within: inside('domain', 'application', 'infrastructure'),
+          // The one place that runs external code, after it has been verified.
+          dynamic: file === `${src}/infrastructure/plugins/import-artifact.ts`,
         };
       case 'api':
         return {
@@ -95,7 +97,7 @@ export default {
     const path = relative(context.cwd, context.filename).split(sep).join('/');
     const policy = policyFor(path);
     if (policy === undefined) return {};
-    const { layer, bare, within } = policy;
+    const { layer, bare, within, dynamic = false } = policy;
 
     const allowed = (specifier) => {
       if (!specifier.startsWith('.')) return bare.some((pattern) => pattern.test(specifier));
@@ -117,7 +119,9 @@ export default {
       ImportDeclaration: (node) => check(node, node.source),
       ExportNamedDeclaration: (node) => check(node, node.source),
       ExportAllDeclaration: (node) => check(node, node.source),
-      ImportExpression: (node) => context.report({ node, messageId: 'dynamic', data: { layer } }),
+      ImportExpression: (node) => {
+        if (!dynamic) context.report({ node, messageId: 'dynamic', data: { layer } });
+      },
       TSImportType: (node) => check(node, node.source ?? node.argument?.literal),
       TSExternalModuleReference: (node) => check(node, node.expression),
       "CallExpression[callee.name='require']": (node) => check(node, node.arguments[0]),

@@ -53,6 +53,7 @@ describe('settings', () => {
       server: { host: '127.0.0.1', port: 8080 },
       logging: { level: 'info' },
       scraper: DEFAULT_LIMITS,
+      plugins: { directory: undefined, allow: [] },
       providers: {},
     });
     expect(loadSettings({ TRICKSTER_CONFIG_FILE: '', TRICKSTER_PORT: '' }).server.port).toBe(8080);
@@ -74,6 +75,7 @@ describe('settings', () => {
       server: { host: '0.0.0.0', port: 9000 },
       logging: { level: 'debug' },
       scraper: DEFAULT_LIMITS,
+      plugins: { directory: undefined, allow: [] },
       providers: {
         mock: { enabled: true, config: { maxResults: 2 } },
         other: { enabled: false },
@@ -96,6 +98,40 @@ describe('settings', () => {
     [{ TRICKSTER_CONFIG_FILE: join(directory, 'absent.yaml') }, 'cannot be read'],
   ])('rejects the environment %j', (env, message) => {
     expect(() => loadSettings(env)).toThrow(message);
+  });
+
+  it('reads the plugin allowlist, and the environment overrides the directory', () => {
+    const digest = 'a'.repeat(64);
+    const env = file(
+      'plugins.yaml',
+      [
+        'version: 1',
+        'plugins:',
+        '  directory: /from/file',
+        '  allow:',
+        `    - { id: one, path: one/1.0.0, manifestSha256: ${digest}, artifactSha256: ${digest} }`,
+      ].join('\n'),
+    );
+    const allow = [
+      { id: 'one', path: 'one/1.0.0', manifestSha256: digest, artifactSha256: digest },
+    ];
+    expect(loadSettings(env).plugins).toEqual({ directory: '/from/file', allow });
+    expect(loadSettings({ ...env, TRICKSTER_PLUGIN_DIR: '/from/env' }).plugins).toEqual({
+      directory: '/from/env',
+      allow,
+    });
+  });
+
+  it.each([
+    ['a missing digest', `{ id: one, manifestSha256: ${'a'.repeat(64)} }`],
+    ['a short digest', `{ id: one, manifestSha256: abc, artifactSha256: ${'a'.repeat(64)} }`],
+    [
+      'a bad ID',
+      `{ id: ../x, manifestSha256: ${'a'.repeat(64)}, artifactSha256: ${'a'.repeat(64)} }`,
+    ],
+  ])('rejects an allowlist entry with %s', (_name, entry) => {
+    const env = file('entry.yaml', `version: 1\nplugins: { allow: [${entry}] }`);
+    expect(() => loadSettings(env)).toThrow('plugins.allow.0');
   });
 
   it.each([

@@ -1,8 +1,21 @@
-// Proves that the packed SDK and toolkit work outside the workspace, and that a bundled
-// plugin, with its own SDK copy, registers with the built server. Run `pnpm build` first.
+// Proves that the packed SDK and toolkit work outside the workspace, and that the built server
+// loads the resulting plugin, with its own SDK copy, from a read-only plugin directory. Run
+// `pnpm build` first.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import {
+  chmodSync,
+  copyFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -13,6 +26,8 @@ const run = (command, args, cwd) =>
   execFileSync(command, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
 
 const work = mkdtempSync(join(tmpdir(), 'trickster-pack-'));
+const plugins = join(work, 'plugins');
+const installed = join(plugins, 'external');
 try {
   const tarballs = join(work, 'tarballs');
   const consumer = join(work, 'consumer');
@@ -84,14 +99,42 @@ try {
 
   const server = await import(pathToFileURL(join(repository, 'apps/server/dist/index.js')).href);
   const host = await import(pathToFileURL(join(repository, 'packages/sdk/dist/index.js')).href);
-  const { default: plugin } = await import(pathToFileURL(join(consumer, 'plugin.mjs')).href);
 
-  const registry = await server.createProviderRegistry({
-    loader: server.staticProviderLoader([plugin]),
-    settings: { external: { enabled: true } },
-    validator: server.ajvConfigValidator,
-    logger: { debug() {}, info() {}, warn() {}, error() {} },
+  // From here on only the two published files matter; the consumer's sources and packages do not.
+  mkdirSync(installed, { recursive: true });
+  const pin = { id: 'external' };
+  for (const [file, digest] of [
+    ['manifest.json', 'manifestSha256'],
+    ['plugin.mjs', 'artifactSha256'],
+  ]) {
+    copyFileSync(join(consumer, file), join(installed, file));
+    chmodSync(join(installed, file), 0o444);
+    pin[digest] = createHash('sha256')
+      .update(readFileSync(join(installed, file)))
+      .digest('hex');
+  }
+  for (const directory of [installed, plugins]) chmodSync(directory, 0o555);
+  const load = (overrides = {}) =>
+    server.createProviderRegistry({
+      loader: server.directoryProviderLoader({
+        directory: plugins,
+        allow: [{ ...pin, ...overrides }],
+      }),
+      settings: { external: { enabled: true } },
+      validator: server.ajvConfigValidator,
+      logger: { debug() {}, info() {}, warn() {}, error() {} },
+    });
+
+  await assert.rejects(load({ artifactSha256: '0'.repeat(64) }), (reason) => {
+    assert.ok(reason instanceof server.PluginError);
+    assert.deepEqual(
+      reason.problems.map(({ code }) => code),
+      ['DIGEST_MISMATCH'],
+    );
+    return true;
   });
+
+  const registry = await load();
   const entry = registry.require('external');
   const query = host.searchQuerySchema.parse({ category: 'game', title: 'reel' });
   const error = await entry.provider
@@ -107,7 +150,13 @@ try {
   assert.equal(error instanceof host.ProviderError, false, 'the plugin should carry its own SDK');
   assert.equal(host.isProviderError(error), true, 'the host must still recognize the error');
   assert.equal(error.code, 'UNSUPPORTED_CAPABILITY');
+  assert.match(error.stack, /trickster-plugin:external/);
+  assert.doesNotMatch(error.stack, /base64/, 'a stack trace must not repeat the bundle');
   console.log('Pack smoke test: ok');
 } finally {
+  // Read-only directories cannot be emptied.
+  for (const directory of [plugins, installed]) {
+    if (existsSync(directory)) chmodSync(directory, 0o755);
+  }
   rmSync(work, { recursive: true, force: true });
 }

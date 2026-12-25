@@ -1,7 +1,7 @@
 import type { Provider } from '@trickster/sdk';
 import type { ProviderLoader } from '../application/ports.js';
 
-/** Serves providers that are already in memory. The directory loader is issue #6. */
+/** Serves providers that are already in memory, for tests and embedding. */
 export function staticProviderLoader(providers: readonly Provider[]): ProviderLoader {
   return {
     discover: () =>

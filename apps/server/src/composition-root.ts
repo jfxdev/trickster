@@ -1,4 +1,4 @@
-import type { Clock, Provider } from '@trickster/sdk';
+import type { Clock } from '@trickster/sdk';
 import type { FastifyPluginCallback } from 'fastify';
 import type { DestinationStream } from 'pino';
 import { buildApp } from './api/app.js';
@@ -10,22 +10,20 @@ import { createProviderRegistry, type ProviderRegistry } from './application/pro
 import { ajvConfigValidator } from './infrastructure/config-validator.js';
 import { loadSettings, type Settings } from './infrastructure/config.js';
 import { createRootLogger, createScopedLogger } from './infrastructure/logger.js';
+import { directoryProviderLoader } from './infrastructure/plugins/directory-provider-loader.js';
 import { loadSecrets } from './infrastructure/secrets.js';
 import {
   createNetworkRuntime,
   type NetworkOverrides,
 } from './infrastructure/scraper/network-runtime.js';
-import { staticProviderLoader } from './infrastructure/static-provider-loader.js';
 import { systemClock } from './infrastructure/system-clock.js';
-
-// Real providers are external plugins; the official build ships none.
-const BUILT_IN_PROVIDERS: readonly Provider[] = [];
 
 // Leaves room for the browser to close within the process's shutdown limit.
 const DRAIN_GRACE_MS = 5000;
 
 export interface ApplicationOptions {
   readonly env: NodeJS.ProcessEnv;
+  /** Replaces the plugin directory. The official build ships no provider of its own. */
   readonly loader?: ProviderLoader;
   /** Replaces the shared scraper. */
   readonly scrapers?: ScraperFactory;
@@ -56,7 +54,7 @@ export async function createApplication(options: ApplicationOptions): Promise<Ap
   const root = createRootLogger(settings.logging.level, options.logDestination);
 
   const registry = await createProviderRegistry({
-    loader: options.loader ?? staticProviderLoader(BUILT_IN_PROVIDERS),
+    loader: options.loader ?? directoryProviderLoader(settings.plugins),
     settings: settings.providers,
     validator: ajvConfigValidator,
     logger: createScopedLogger(root),
