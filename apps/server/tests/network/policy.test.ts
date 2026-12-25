@@ -494,18 +494,29 @@ describe('governor', () => {
   const concurrent = () =>
     call({ policy: { requestsPerSecond: 100, burst: 100, maxConcurrency: 2 } });
 
-  it('sends no retry once another call has had the source suspended', async () => {
+  it.each([
+    ['while it is still suspended', undefined],
+    ['even after the cooldown has run out', 0],
+  ])('sends no retry once another call had the source suspended, %s', async (_name, cooldown) => {
     const governor = build(roomy);
     let sent = 0;
     const retried = governor.run(concurrent(), async (attempt) => {
       await attempt.pace('h.example');
       sent += 1;
-      throw transient();
+      // Backs off for longer than the shortest cooldown lasts.
+      throw new SourceFailure('UNAVAILABLE', 'busy', {
+        impact: 'failure',
+        transient: true,
+        retryAfterMs: 2000,
+      });
     });
     // Refused after the other call has sent once, and while it backs off.
     const denied = governor.run(concurrent(), async ({ signal: bounded }) => {
       await sleep(100, bounded);
-      throw new SourceFailure('ACCESS_DENIED', 'denied', { impact: 'denied' });
+      throw new SourceFailure('ACCESS_DENIED', 'denied', {
+        impact: 'denied',
+        retryAfterMs: cooldown,
+      });
     });
     const both = Promise.all([
       expect(retried).rejects.toMatchObject({ code: 'ACCESS_DENIED' }),

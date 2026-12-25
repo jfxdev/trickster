@@ -55,8 +55,11 @@ export interface SourceState {
   check(): void;
   /** Like `check`, and claims the single probe of a recovering source. */
   admit(): Ticket;
-  /** False once the source was suspended after the ticket was handed out. */
-  isCurrent(ticket: Ticket): boolean;
+  /**
+   * Throws if the source was suspended after the ticket was handed out, even if that cooldown has
+   * run out: only a newly admitted call may try the source again.
+   */
+  assertCurrent(ticket: Ticket): void;
   settle(ticket: Ticket, impact: Impact, retryAfterMs?: number): void;
   snapshot(): SourceSnapshot;
 }
@@ -67,6 +70,8 @@ export interface SourceState {
  */
 export function createSourceState(clock: Clock): SourceState {
   let suspended: { reason: Reason; until: number } | undefined;
+  // Why tickets of an earlier generation were overtaken, kept after the source has recovered.
+  let latest: Reason = 'failures';
   let probing = false;
   let failures = 0;
   let strikes = 0;
@@ -83,6 +88,7 @@ export function createSourceState(clock: Clock): SourceState {
   }
 
   function suspend(reason: Reason, retryAfterMs: number | undefined): void {
+    latest = reason;
     const { baseMs, maxMs } = SUSPENSIONS[reason];
     // Requests that were already in flight extend a suspension without escalating it.
     const extending = suspended !== undefined && suspended.until > clock.now();
@@ -108,7 +114,13 @@ export function createSourceState(clock: Clock): SourceState {
       probing = true;
       return { generation, probe: true };
     },
-    isCurrent: (ticket) => ticket.generation === generation,
+    assertCurrent: (ticket) => {
+      if (ticket.generation === generation) return;
+      const wait = (suspended?.until ?? 0) - clock.now();
+      throw new ProviderError(SUSPENSIONS[latest].code, 'The source was suspended meanwhile', {
+        retry: retryHint(Math.max(wait, 1000)),
+      });
+    },
     settle: (ticket, impact, retryAfterMs) => {
       const current = ticket.generation === generation;
       if (current && ticket.probe) probing = false;

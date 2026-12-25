@@ -130,7 +130,7 @@ export function createGovernor(options: GovernorOptions): Governor {
         place.confirm();
         own.pacing = false;
         // Another call may have had the source suspended since this one was admitted.
-        if (!state.isCurrent(ticket)) state.check();
+        state.assertCurrent(ticket);
       },
     };
 
