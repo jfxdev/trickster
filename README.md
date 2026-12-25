@@ -1,0 +1,2 @@
+# trickster
+Ultimate torrent scrapper 
