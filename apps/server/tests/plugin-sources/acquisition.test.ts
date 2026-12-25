@@ -658,6 +658,47 @@ describe('ending an acquisition', () => {
     await expect(reasonOf(acquisition.preview(local(never)))).resolves.toBe('TIMEOUT');
   });
 
+  it('happens to a preview even while it looks into the store', async () => {
+    const controller = new AbortController();
+    const { acquisition } = await open({
+      wrap: (inner) => ({
+        ...inner,
+        status: () => {
+          controller.abort();
+          return inner.status();
+        },
+      }),
+    });
+    await expect(reasonOf(acquisition.preview(local(archive), controller))).resolves.toBe(
+      'CANCELLED',
+    );
+  });
+
+  it('happens to an upload that never lets go', async () => {
+    const { acquisition } = await open({ timeoutMs: 100 });
+    const empty = new Uint8Array();
+    const busy = local({
+      [Symbol.asyncIterator]: () => ({
+        next: () => Promise.resolve({ done: false, value: empty }),
+      }),
+    });
+    await expect(reasonOf(acquisition.preview(busy))).resolves.toBe('TIMEOUT');
+  });
+
+  it('is not needed for an upload that reuses its buffer', async () => {
+    const { acquisition } = await open();
+    async function* upload() {
+      const buffer = new Uint8Array(1);
+      for (const byte of archive) {
+        buffer[0] = byte;
+        yield await Promise.resolve(buffer);
+      }
+    }
+    await expect(
+      acquisition.preview(local(upload()), { expected: sha256Of(archive) }),
+    ).resolves.toMatchObject({ integrity: { expected: 'verified' } });
+  });
+
   it('reports an upload that breaks off or is too large, and stops reading it', async () => {
     const { acquisition } = await open();
     const stop = vi.fn(() => Promise.resolve({ done: true as const, value: undefined }));

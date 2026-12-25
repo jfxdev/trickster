@@ -92,17 +92,17 @@ The tar reader is written for this, and refuses more than an ordinary one:
 
 ### Limits
 
-| Bound                                  | Value                   |
-| -------------------------------------- | ----------------------- |
-| Description of a package or release    | 2 MiB                   |
-| Archive                                | 16 MiB                  |
-| Everything it expands to, used or not  | 64 MiB                  |
-| Entries                                | 1000                    |
-| `manifest.json`, `plugin.mjs`          | 128 KiB, 10 MiB         |
-| Redirects of a download                | 3                       |
-| Time, until the store takes over       | 2 minutes               |
-| Acquisitions at once; more are refused | 2                       |
-| Requests to each source                | 1 per second, 8 at once |
+| Bound                                  | Value                 |
+| -------------------------------------- | --------------------- |
+| Description of a package or release    | 2 MiB                 |
+| Archive                                | 16 MiB                |
+| Everything it expands to, used or not  | 64 MiB                |
+| Entries                                | 1000                  |
+| `manifest.json`, `plugin.mjs`          | 128 KiB, 10 MiB       |
+| Redirects of a download                | 3                     |
+| Time, until the store takes over       | 2 minutes             |
+| Acquisitions at once; more are refused | 2                     |
+| Requests to each source                | 1 per second, burst 8 |
 
 They are constants: the size of a plugin is limited anyway, and no operator has needed others yet. Expansion is
 a stream that stops at the limit, so a bomb costs no more memory than an ordinary archive.

@@ -83,20 +83,22 @@ and without credentials, so private packages and repositories have to be uploade
 
 These have the code `PLUGIN_ACQUISITION_FAILED`. The store has not been changed.
 
-| Reason                                  | What to do                                                                                     |
-| --------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `SELECTION_INVALID`                     | Name one exact version, tag or file, and no URL                                                |
-| `NOT_APPROVED`                          | Confirm the installation with the digest of the archive                                        |
-| `DIGEST_MISMATCH`                       | **Do not install it.** The archive is not the published or approved one. Ask the author        |
-| `INTEGRITY_MISSING`                     | npm has no SHA-512 digest of this version, which is probably very old. Ask for a new release   |
-| `NOT_FOUND`                             | Check the names. The source may be private, or have been renamed                               |
-| `ARCHIVE_INVALID`, `ARCHIVE_UNSAFE`     | The archive is damaged, or contains links or unsafe names. Ask the author                      |
-| `LAYOUT_INVALID`                        | It is not a Trickster plugin, or was not packed as described                                   |
-| `TOO_LARGE`                             | The archive exceeds 16 MiB, 64 MiB unpacked or 1000 entries, or the plugin its own limits      |
-| `RATE_LIMITED`, `SOURCE_REFUSED`        | Wait. GitHub allows 60 requests per hour and address                                           |
-| `SOURCE_UNAVAILABLE`, `TIMEOUT`, `BUSY` | Try again. Downloads take at most two minutes, two at a time                                   |
-| `SOURCE_INVALID`, `DESTINATION_REFUSED` | The source answered unexpectedly, or its name leads to a private address. Check the DNS server |
-| `CANCELLED`                             | The request was ended, or the server is stopping                                               |
+| Reason                                  | What to do                                                                                                                                                                                                          |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SELECTION_INVALID`                     | Name one exact version, tag or file, and no URL                                                                                                                                                                     |
+| `NOT_APPROVED`                          | Confirm the installation with the digest of the archive                                                                                                                                                             |
+| `DIGEST_MISMATCH`                       | **Do not install it.** The archive is not the published or approved one. Ask the author                                                                                                                             |
+| `INTEGRITY_MISSING`                     | npm has no SHA-512 digest of this version, which is probably very old. Ask for a new release                                                                                                                        |
+| `NOT_FOUND`                             | Check the names. The source may be private, or have been renamed                                                                                                                                                    |
+| `ARCHIVE_INVALID`, `ARCHIVE_UNSAFE`     | The archive is damaged, or contains links or unsafe names. Ask the author                                                                                                                                           |
+| `LAYOUT_INVALID`                        | It is not a Trickster plugin, or was not packed as described                                                                                                                                                        |
+| `TOO_LARGE`                             | The archive exceeds 16 MiB, 64 MiB unpacked or 1000 entries, or the plugin [its own limits](external-providers.md#install-a-plugin). If npm or GitHub describes it with more than 2 MiB, upload the archive instead |
+| `RATE_LIMITED`                          | Wait. GitHub allows 60 requests per hour and address                                                                                                                                                                |
+| `SOURCE_REFUSED`                        | The source denied access or asked for a challenge. GitHub also does this at its rate limit, so waiting may help. Otherwise get the archive in a way you are authorized to, and upload it                            |
+| `SOURCE_UNAVAILABLE`, `TIMEOUT`, `BUSY` | Try again. Downloads take at most two minutes, two at a time                                                                                                                                                        |
+| `SOURCE_INVALID`                        | The source answered unexpectedly. Try again later, or upload the archive                                                                                                                                            |
+| `DESTINATION_REFUSED`                   | The source led to a host other than those above, or a name to an address that is not public. Check the DNS server; if the file is kept elsewhere, upload it                                                         |
+| `CANCELLED`                             | The request was ended, or the server is stopping                                                                                                                                                                    |
 
 ## Errors
 

@@ -139,6 +139,10 @@ export function createPluginAcquisition(options: PluginAcquisitionOptions): Plug
       : new PluginAcquisitionError('TIMEOUT', 'the acquisition took too long');
   };
 
+  const assertWanted = (caller: AbortSignal | undefined): void => {
+    if (shutdown.signal.aborted || caller?.aborted === true) throw endOf(caller);
+  };
+
   /** Bounds a call in number and time. The bound ends where `finish` begins. */
   async function bounded<T>(
     selection: ArtifactSelection,
@@ -146,7 +150,7 @@ export function createPluginAcquisition(options: PluginAcquisitionOptions): Plug
     caller: AbortSignal | undefined,
     finish: (acquired: Acquired) => Promise<T>,
   ): Promise<T> {
-    if (shutdown.signal.aborted || caller?.aborted === true) throw endOf(caller);
+    assertWanted(caller);
     if (running.size >= MAX_CONCURRENT_ACQUISITIONS) {
       throw new PluginAcquisitionError('BUSY', 'other packages are being acquired');
     }
@@ -195,12 +199,11 @@ export function createPluginAcquisition(options: PluginAcquisitionOptions): Plug
       if (text !== undefined && expected === undefined) {
         throw new PluginAcquisitionError('SELECTION_INVALID', 'the expected digest is not one');
       }
-      return bounded(selection, expected, signal, async ({ report }) =>
-        Object.freeze({
-          ...report,
-          installation: installationOf(await manager.status(), report.plugin),
-        }),
-      );
+      return bounded(selection, expected, signal, async ({ report }) => {
+        const installation = installationOf(await manager.status(), report.plugin);
+        assertWanted(signal);
+        return Object.freeze({ ...report, installation });
+      });
     },
 
     async install(selection, approval, { signal } = {}) {

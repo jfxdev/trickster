@@ -103,6 +103,11 @@ describe('reading an archive', () => {
     ['a pipe', [{ name: 'x', type: '6' }], 'ARCHIVE_UNSAFE'],
     ['a sparse file', [attributes({ 'GNU.sparse.name': 'x' }), { name: 'x' }], 'ARCHIVE_UNSAFE'],
     ['the same file twice', [{ name: 'a' }, { name: './a' }], 'ARCHIVE_INVALID'],
+    ...['0x2', '2.0', '2e0', '', ' 2'].map((size): [string, readonly Entry[], string] => [
+      `a size written as "${size}"`,
+      [attributes({ size }), { name: 'x', content: 'xx' }],
+      'ARCHIVE_INVALID',
+    ]),
     ['two sizes', [attributes({ size: '1' }), { name: 'x', content: 'xx' }], 'ARCHIVE_INVALID'],
     [
       'two long names',
@@ -150,6 +155,13 @@ describe('reading an archive', () => {
     ['is empty', []],
     ['keeps them apart', [manifestEntry, { ...artifactEntry, name: 'plugin.mjs' }]],
     ['has two plugins', [...plugin, ...pluginEntries({}, '', '')]],
+    [
+      'puts a byte order mark before a name',
+      [
+        { ...manifestEntry, name: '\xef\xbb\xbfmanifest.json' },
+        { ...artifactEntry, name: 'plugin.mjs' },
+      ],
+    ],
     ['hides them deeper', pluginEntries({}, '', 'package/dist/')],
   ])('refuses one that %s', async (_name, entries) => {
     await expect(refusal(tgz(entries))).resolves.toMatchObject({ reason: 'LAYOUT_INVALID' });

@@ -62,7 +62,8 @@ const isZero = (bytes: Buffer): boolean => bytes.every((byte) => byte === 0);
 function text(bytes: Buffer): string {
   const end = bytes.indexOf(0);
   try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(
+    // A byte order mark is part of the name, as it is for other readers.
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
       end < 0 ? bytes : bytes.subarray(0, end),
     );
   } catch {
@@ -136,12 +137,15 @@ function parseAttributes(data: Buffer): Extension {
     rest = rest.subarray(length);
   }
   const name = attributes.get('path');
-  const size = attributes.get('size');
+  const size = attributes.get('size')?.toString('latin1');
   // `text` would end the name at a zero byte.
   if (name?.includes(0) === true) throw unsafe('the archive contains an unsafe name');
+  if (size !== undefined && !/^\d+$/.test(size)) {
+    throw invalid('the archive has malformed attributes');
+  }
   return {
     ...(name === undefined ? {} : { name: text(name) }),
-    ...(size === undefined ? {} : { size: Number(size.toString('latin1')) }),
+    ...(size === undefined ? {} : { size: Number(size) }),
   };
 }
 
