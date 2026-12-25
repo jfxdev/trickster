@@ -135,7 +135,10 @@ describe('shell', () => {
     const page = await openApp();
     for (const name of ['Overview', 'Providers', 'Plugins', 'Diagnostics', 'Discover']) {
       await page.click(name);
-      expect(document.title).toBe(`${name} · trickster.`);
+      // The page of the plugins is loaded when it is opened, which may take longer.
+      await vi.waitFor(() => {
+        expect(document.title).toBe(`${name} · trickster.`);
+      });
       expect(page.one('nav [aria-current="page"]').textContent.trim()).toBe(name);
     }
   });

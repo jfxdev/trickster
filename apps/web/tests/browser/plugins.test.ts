@@ -1,0 +1,250 @@
+import { createServer } from 'node:https';
+import { request as forward } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { createUiHarness, inPage, PHONE, signIn } from '../support/browser.js';
+import { API_KEY } from '../../../../tests/support/env.js';
+import { violations } from '../support/accessibility.js';
+import { livePluginLife } from '../support/plugin-life.js';
+import {
+  approveAndInstall,
+  archiveOf,
+  createPluginStage,
+  press,
+  previewFile,
+  previewNpm,
+} from '../support/plugins.js';
+
+const ui = await createUiHarness();
+const stage = await createPluginStage(ui);
+afterEach(async () => {
+  await ui.stop();
+  stage.reset();
+});
+afterAll(async () => {
+  await ui.close();
+  await stage.close();
+});
+
+describe('the life of a plugin', () => {
+  it('goes from npm over updates and a rollback to its removal', () => livePluginLife(stage));
+  it('is the same on a phone', () => livePluginLife(stage, PHONE));
+
+  it('can begin with a GitHub release', async () => {
+    stage.publishGithub();
+    const { page, complaints } = await stage.open();
+    await page.getByRole('main').getByRole('button', { name: 'Install', exact: true }).click();
+    await page.getByText('GitHub release', { exact: true }).click();
+    await page.getByLabel('Repository').fill('owner/plugin');
+    await page.getByLabel('Release tag').fill('v1.0.0');
+    await page.getByLabel('File of the release').fill('plugin.tgz');
+    await press(page, 'Preview');
+    await page.getByText('Integrity verified').waitFor();
+    await page.getByText('plugin.tgz of owner/plugin v1.0.0').waitFor();
+    await approveAndInstall(page);
+    expect(complaints).toEqual([]);
+  });
+});
+
+describe('what goes wrong', () => {
+  it('an archive that is not the expected one is not even shown', async () => {
+    stage.publishNpm();
+    const { page } = await stage.open();
+    await previewNpm(page, '0'.repeat(64));
+    await page.getByText('Do not install this archive').waitFor();
+    expect(await page.getByRole('checkbox').count()).toBe(0);
+  });
+
+  it('an archive that is replaced after the approval is not installed', async () => {
+    stage.publishNpm();
+    const { page } = await stage.open();
+    await previewNpm(page);
+    await page.getByRole('checkbox').check();
+    stage.publishNpm('1.0.0', 'replaced');
+    await press(page, 'Install');
+    await page.getByText('Do not install this archive').waitFor();
+    await press(page, 'Close');
+    await page.getByRole('button', { name: 'Refresh' }).click();
+    await page.getByText('No plugin is installed.').waitFor();
+  });
+
+  it('other content for an installed version cannot be approved', async () => {
+    stage.publishNpm();
+    const { page } = await stage.open();
+    await previewNpm(page);
+    await approveAndInstall(page);
+    await press(page, 'Close');
+    await page.getByRole('main').getByRole('button', { name: 'Install', exact: true }).click();
+    await previewFile(page, archiveOf('1.0.0', 'other'));
+    await page.getByText('This version is installed with other content').waitFor();
+    const install = page.getByRole('dialog').getByRole('button', { name: 'Install', exact: true });
+    expect(await install.count()).toBe(0);
+  });
+
+  it('a file that is no plugin is refused, and a source that has nothing says so', async () => {
+    const { page } = await stage.open();
+    await previewNpm(page);
+    await page.getByRole('alert').getByText('PACKAGE_NOT_FOUND').waitFor();
+    await previewFile(page, Buffer.from('not an archive'));
+    await page.getByRole('alert').getByText('ARCHIVE_INVALID').waitFor();
+  });
+});
+
+describe('the session', () => {
+  it('that ends during an installation leads to signing in, and nothing is installed', async () => {
+    stage.publishNpm();
+    const { page } = await stage.open();
+    await previewNpm(page);
+    await page.getByRole('checkbox').check();
+    await page.context().clearCookies();
+    await press(page, 'Install');
+    await page.getByLabel('Password').waitFor();
+    expect(await page.getByRole('dialog').count()).toBe(0);
+    await signIn(page);
+    await page.getByText('No plugin is installed.').waitFor();
+  });
+
+  it('is not enough to change plugins without the token of the page', async () => {
+    stage.publishNpm();
+    const { page } = await stage.open();
+    await previewNpm(page);
+    await approveAndInstall(page);
+    await press(page, 'Close');
+    const statuses = await inPage<number[]>(
+      page,
+      `Promise.all([
+        fetch('/ui/api/plugins/lantern/enable', { method: 'POST' }),
+        fetch('/ui/api/plugins/lantern', { method: 'DELETE' }),
+        fetch('/ui/api/plugin-previews/upload', { method: 'POST', body: new Blob(['x']) }),
+      ]).then((all) => all.map(({ status }) => status))`,
+    );
+    expect(statuses).toEqual([403, 403, 403]);
+    await page.getByRole('button', { name: 'Refresh' }).click();
+    await page.getByRole('list', { name: 'Installed plugins' }).getByText('Disabled').waitFor();
+  });
+
+  it('never brings the API key to the browser', async () => {
+    stage.publishNpm();
+    const { page } = await stage.open();
+    const bodies: string[] = [];
+    page.on('response', (response) => {
+      void response.text().then((text) => bodies.push(text));
+    });
+    await previewNpm(page);
+    await approveAndInstall(page);
+    await page.reload();
+    await page.getByRole('list', { name: 'Installed plugins' }).waitFor();
+    expect(bodies.length).toBeGreaterThan(3);
+    expect(bodies.join('\n')).not.toContain(API_KEY);
+    expect(await inPage(page, 'localStorage.length')).toBe(0);
+  });
+});
+
+describe('the connection', () => {
+  it('has to be encrypted unless the operator has decided otherwise', async () => {
+    const { open } = await ui.start({ env: { TRICKSTER_ALLOW_INSECURE_HTTP: 'false' } });
+    const { page } = await open();
+    await page.getByText('TLS_REQUIRED').waitFor();
+    expect(await page.getByLabel('Password').count()).toBe(0);
+  });
+
+  it('works through a proxy with TLS, where the cookie is for TLS only', async () => {
+    const { open } = await ui.start({
+      env: { TRICKSTER_ALLOW_INSECURE_HTTP: 'false', TRICKSTER_TRUSTED_PROXIES: '127.0.0.1' },
+    });
+    const { page, complaints } = await open('/ui/', { ignoreHTTPSErrors: true });
+    const backend = new URL(page.url());
+    const proxy = createServer(stage.network.identity, (request, response) => {
+      const headers = {
+        ...request.headers,
+        'x-forwarded-proto': 'https',
+        'x-forwarded-for': '192.0.2.7',
+      };
+      const { url, method } = request;
+      const passed = forward({ port: backend.port, path: url, method, headers }, (answer) => {
+        response.writeHead(answer.statusCode ?? 502, answer.headers);
+        answer.pipe(response);
+      });
+      request.pipe(passed);
+    });
+    await new Promise<void>((resolve) => proxy.listen(0, '127.0.0.1', resolve));
+    try {
+      complaints.length = 0;
+      const { port } = proxy.address() as AddressInfo;
+      await page.goto(`https://127.0.0.1:${String(port)}/ui/plugins`);
+      await signIn(page);
+      await page.getByRole('heading', { level: 1, name: 'Plugins' }).waitFor();
+      await page.getByRole('button', { name: 'Refresh' }).click();
+      const [cookie] = await page.context().cookies(`https://127.0.0.1:${String(port)}/ui/api/`);
+      expect(cookie).toMatchObject({ secure: true, httpOnly: true, sameSite: 'Strict' });
+      expect(complaints).toEqual([]);
+    } finally {
+      await page.close();
+      proxy.closeAllConnections();
+      proxy.close();
+    }
+  });
+});
+
+describe.each(['light', 'dark'] as const)('in the %s theme', (colorScheme) => {
+  it.each([
+    ['a wide window', { viewport: { width: 1280, height: 800 } }],
+    ['a phone', PHONE],
+  ])('managing plugins is accessible and fits on %s', async (_name, context) => {
+    stage.publishNpm();
+    const { page } = await stage.open({ colorScheme, ...context });
+    const check = async (where: string): Promise<void> => {
+      expect(await violations(page), where).toEqual([]);
+      const tooWide = `[document.documentElement, ...document.querySelectorAll('dialog, .panel')]
+        .some((element) => element.scrollWidth > element.clientWidth)`;
+      expect(await inPage(page, tooWide), `${where} is too wide`).toBe(false);
+    };
+    await check('Empty');
+    await page.getByRole('main').getByRole('button', { name: 'Install', exact: true }).click();
+    await press(page, 'Preview');
+    await check('Source, incomplete');
+    await press(page, 'Close');
+    await previewNpm(page);
+    await page.getByText('Publisher not verified').waitFor();
+    await check('Review');
+    await approveAndInstall(page);
+    await check('Installed');
+    await press(page, 'Open the plugin');
+    await page.getByRole('dialog', { name: 'lantern', exact: true }).waitFor();
+    await check('Details');
+    await press(page, 'Enable');
+    await check('Confirmation');
+    await press(page, 'Enable');
+    await page.getByText('lantern is enabled').waitFor();
+    await page.keyboard.press('Escape');
+    await check('Restart required');
+  });
+});
+
+describe('the keyboard', () => {
+  it('reaches everything, stays in the dialog and returns to where it was', async () => {
+    stage.publishNpm();
+    const { page } = await stage.open();
+    const install = page.getByRole('main').getByRole('button', { name: 'Install', exact: true });
+    await install.focus();
+    await page.keyboard.press('Enter');
+    const inDialog = "document.activeElement.closest('dialog') !== null";
+    expect(await inPage(page, inDialog)).toBe(true);
+    // Shortcuts of the page must not work behind the dialog.
+    await page.getByLabel('Package').focus();
+    await page.keyboard.type('@owner/plugin');
+    await page.keyboard.press('Tab');
+    await page.keyboard.type('1.0.0');
+    await page.keyboard.press('Enter');
+    await page.getByText('Publisher not verified').waitFor();
+    expect(await inPage(page, inDialog)).toBe(true);
+    await page.getByRole('checkbox').focus();
+    await page.keyboard.press('Space');
+    expect(await page.getByRole('checkbox').isChecked()).toBe(true);
+    await page.keyboard.press('Escape');
+    await page.getByRole('dialog').waitFor({ state: 'hidden' });
+    expect(
+      await install.evaluate((element) => element === element.ownerDocument.activeElement),
+    ).toBe(true);
+  });
+});

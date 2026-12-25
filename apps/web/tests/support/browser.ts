@@ -2,7 +2,13 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium, type Browser, type BrowserContextOptions, type Page } from 'playwright-core';
+import {
+  chromium,
+  webkit,
+  type Browser,
+  type BrowserContextOptions,
+  type Page,
+} from 'playwright-core';
 import { build } from 'vite';
 import { createApiHarness, type ApiOptions } from '../../../server/tests/support/api.js';
 import { PASSWORD } from '../../../../tests/support/env.js';
@@ -12,7 +18,7 @@ import { SOURCES } from './sources.js';
  * Builds the web UI as for production, serves it with the real server around fake providers, and opens it in
  * a real browser. Reports whatever the page complains about, which includes the content security policy.
  */
-export async function createUiHarness() {
+export async function createUiHarness(engine: 'chromium' | 'webkit' = 'chromium') {
   const directory = mkdtempSync(join(tmpdir(), 'trickster-ui-'));
   const harness = createApiHarness();
   let browser: Browser | undefined;
@@ -23,8 +29,11 @@ export async function createUiHarness() {
       logLevel: 'error',
       build: { outDir: directory, emptyOutDir: true },
     });
-    const executablePath = process.env['TRICKSTER_TEST_BROWSER'];
-    browser = await chromium.launch(executablePath === undefined ? {} : { executablePath });
+    const executablePath =
+      engine === 'chromium' ? process.env['TRICKSTER_TEST_BROWSER'] : undefined;
+    browser = await { chromium, webkit }[engine].launch(
+      executablePath === undefined ? {} : { executablePath },
+    );
   } catch (error) {
     rmSync(directory, { recursive: true, force: true });
     harness.remove();
@@ -44,6 +53,8 @@ export async function createUiHarness() {
       return {
         address,
         logs,
+        /** Ends the server and leaves the browser open. */
+        stop: () => application.stop(),
         open: async (path = '/ui/', context: BrowserContextOptions = {}) => {
           const opened = await ready.newContext({ reducedMotion: 'reduce', ...context });
           opened.setDefaultTimeout(5000);

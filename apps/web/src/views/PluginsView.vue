@@ -1,137 +1,234 @@
 <script setup lang="ts">
-import { fetchPlugins, type Plugin } from '../api/endpoints.js';
-import { formatBytes, formatTime } from '../app/format.js';
+import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue';
+import { fetchPlugins, type Plugin, type Plugins } from '../api/plugins.js';
 import { useLoad } from '../app/load.js';
-import type { Label } from '../app/labels.js';
 import EmptyState from '../components/EmptyState.vue';
 import ErrorNotice from '../components/ErrorNotice.vue';
 import NoticeBox from '../components/NoticeBox.vue';
+import PluginDetails from '../components/PluginDetails.vue';
+import PluginInstall from '../components/PluginInstall.vue';
+import PluginOperation from '../components/PluginOperation.vue';
+import SidePanel from '../components/SidePanel.vue';
 import StatusTag from '../components/StatusTag.vue';
+import { pluginErrorTitle } from '../plugins/errors.js';
+import { originOf, RESTART_TEXT, stateOf } from '../plugins/lifecycle.js';
+import type { Operation } from '../plugins/operations.js';
 
-const { data, error, isLoading, reload } = useLoad(fetchPlugins);
-type Version = Plugin['versions'][number];
+const { data, error, isLoading, reload, adopt } = useLoad(fetchPlugins);
 
-function labelOf({ enabled, activeVersion, pendingActivation }: Plugin): Label {
-  if (pendingActivation === null) return { text: 'State unknown', tone: 'warn' };
-  if (pendingActivation) {
-    return { text: enabled ? 'Starts with a restart' : 'Stops with a restart', tone: 'warn' };
-  }
-  return activeVersion === null
-    ? { text: 'Disabled', tone: 'neutral' }
-    : { text: 'Running', tone: 'ok' };
+// Draining ends by itself, within seconds. Everything else changes only when somebody does something.
+const POLL_MS = 1000;
+let timer: ReturnType<typeof setTimeout> | undefined;
+watch([data, error], ([now]) => {
+  clearTimeout(timer);
+  const all = [...(now?.plugins ?? []), ...(now?.removed ?? [])];
+  if (all.some(({ state }) => state === 'draining'))
+    timer = setTimeout(() => void reload(), POLL_MS);
+});
+onScopeDispose(() => {
+  clearTimeout(timer);
+});
+
+const chosenId = ref<string>();
+const isPanelOpen = ref(false);
+const chosen = computed(() => data.value?.plugins.find(({ id }) => id === chosenId.value));
+const operation = shallowRef<Operation>();
+/** What to install from: `null` for anything, or the plugin that should get another version. */
+const installing = shallowRef<Plugin | null>();
+/** What was done last. */
+const done = ref<string>();
+
+function open(id: string): void {
+  installing.value = undefined;
+  done.value = undefined;
+  chosenId.value = id;
+  isPanelOpen.value = true;
+}
+function install(plugin: Plugin | null): void {
+  done.value = undefined;
+  installing.value = plugin;
+}
+function finish(plugins: Plugins): void {
+  adopt(plugins);
+  done.value = operation.value?.done;
+  operation.value = undefined;
+  if (chosen.value === undefined) isPanelOpen.value = false;
+}
+// Refused because the page was out of date, for example. Shows what is there now.
+function dismiss(): void {
+  operation.value = undefined;
+  void reload();
 }
 
-function rolesOf(plugin: Plugin, { version }: Version): string {
-  const roles = [
-    ...(plugin.activeVersion === version ? ['running'] : []),
-    ...(plugin.desiredVersion === version ? ['chosen'] : []),
-    ...(plugin.previousVersion === version ? ['previous'] : []),
-  ];
-  return roles.join(', ');
-}
-
-function originOf({ source }: Version): string {
-  switch (source.type) {
-    case 'npm':
-      return `${source.package}@${source.version} from ${source.registry}`;
-    case 'github':
-      return `${source.asset} of ${source.repository} ${source.tag}`;
-    case 'local':
-      return 'Local package';
-  }
-}
+const sourceOf = ({ versions, desiredVersion }: Plugin) =>
+  versions.find(({ version }) => version === desiredVersion)?.source;
 </script>
 
 <template>
   <div class="page-head">
     <h1>Plugins</h1>
-    <button type="button" class="button" :disabled="isLoading" @click="reload">Refresh</button>
+    <div class="actions">
+      <button type="button" class="button" :disabled="isLoading" @click="reload">Refresh</button>
+      <button
+        v-if="data?.mode === 'managed'"
+        type="button"
+        class="button strong"
+        @click="install(null)"
+      >
+        Install
+      </button>
+    </div>
   </div>
   <div class="notices">
-    <NoticeBox title="Read-only for now">
-      Installing, updating, enabling and removing plugins is not available here yet, because the
-      server has no operation for it.
-    </NoticeBox>
+    <NoticeBox v-if="done && !isPanelOpen" tone="ok" :title="done" />
     <NoticeBox v-if="data?.restartRequired" tone="warn" title="Restart required">
-      What runs differs from what is chosen. Changes take effect when Trickster starts again.
+      What runs differs from what is chosen. {{ RESTART_TEXT }}
     </NoticeBox>
+    <ErrorNotice v-if="error" :error="error" :title="pluginErrorTitle(error.code)" />
   </div>
-  <ErrorNotice v-if="error" :error="error" />
-  <template v-else-if="data">
+  <template v-if="data">
     <EmptyState v-if="data.mode === 'manual'" title="You hold the cards.">
       Plugins come from the configuration file, not from the plugin store. The
       <RouterLink to="/providers">providers</RouterLink> show what was loaded.
     </EmptyState>
-    <EmptyState v-else-if="data.plugins.length === 0" title="Nothing in the store.">
-      No plugin is installed.
+    <EmptyState
+      v-else-if="data.plugins.length === 0 && data.removed.length === 0"
+      title="Nothing up here yet."
+    >
+      No plugin is installed. Trickster comes without any, and has no catalog. You choose one from
+      npm, a GitHub release or a file.
     </EmptyState>
-    <article v-for="plugin in data.plugins" :key="plugin.id" class="section">
-      <header>
-        <h2 class="mono">{{ plugin.id }}</h2>
-        <StatusTag :label="labelOf(plugin)" />
-      </header>
-      <div v-for="version in plugin.versions" :key="version.version" class="version">
-        <h3>
-          <span class="mono">{{ version.version }}</span>
-          <span class="muted">{{ rolesOf(plugin, version) }}</span>
-          <StatusTag
-            v-if="!version.compatible"
-            :label="{ text: 'Does not fit this server', tone: 'danger' }"
-          />
-        </h3>
-        <dl class="facts">
-          <dt>Origin</dt>
-          <dd class="wrap">{{ originOf(version) }}</dd>
-          <dt>Installed</dt>
-          <dd>{{ formatTime(version.installedAt) }}, {{ formatBytes(version.sizeBytes) }}</dd>
-          <dt>Needs SDK</dt>
-          <dd class="mono">{{ version.sdk }}</dd>
-          <dt>Code SHA-256</dt>
-          <dd class="mono wrap">{{ version.artifactSha256 }}</dd>
-          <dt>Manifest SHA-256</dt>
-          <dd class="mono wrap">{{ version.manifestSha256 }}</dd>
-        </dl>
-      </div>
-    </article>
+    <ul v-if="data.plugins.length > 0" class="list" aria-label="Installed plugins">
+      <li v-for="plugin in data.plugins" :key="plugin.id">
+        <button type="button" class="row" @click="open(plugin.id)">
+          <span class="name mono wrap">{{ plugin.id }}</span>
+          <span class="origin muted wrap">
+            {{ originOf(sourceOf(plugin) ?? { type: 'local' }) }}
+          </span>
+          <span class="versions mono">
+            <template v-if="plugin.activeVersion && plugin.activeVersion !== plugin.desiredVersion">
+              <span class="sr-only">Loaded is </span>{{ plugin.activeVersion }}
+              <span aria-hidden="true">→</span><span class="sr-only">, chosen is </span>
+            </template>
+            {{ plugin.desiredVersion }}
+          </span>
+          <span class="state"><StatusTag :label="stateOf(plugin)" /></span>
+        </button>
+      </li>
+    </ul>
     <section v-if="data.removed.length > 0" class="section">
-      <h2>Removed, but running until the restart</h2>
+      <h2>Removed, but loaded until the restart</h2>
       <ul>
         <li v-for="plugin in data.removed" :key="plugin.id" class="mono">
-          {{ plugin.id }} {{ plugin.version }}
+          {{ plugin.id }} {{ plugin.version }} <StatusTag :label="stateOf(plugin)" />
         </li>
       </ul>
     </section>
   </template>
-  <p v-else class="muted">Asking the server…</p>
+  <p v-else-if="!error" class="muted">Asking the server…</p>
   <p class="section muted text">
-    A plugin runs inside the server and is not sandboxed. Install only code that you trust, for
-    sources that you may use.
+    Installed plugins run as trusted code inside the Trickster process and are not sandboxed.
+    Install only code that you trust, for sources that you may use.
   </p>
+
+  <SidePanel v-model:visible="isPanelOpen" :title="chosenId ?? ''">
+    <NoticeBox v-if="done" tone="ok" :title="done" />
+    <PluginDetails
+      v-if="chosen"
+      :plugin="chosen"
+      @ask="operation = $event"
+      @update="install(chosen)"
+    />
+  </SidePanel>
+  <PluginOperation
+    v-if="operation"
+    :key="operation.title"
+    :operation="operation"
+    @close="dismiss"
+    @done="finish"
+  />
+  <PluginInstall
+    v-if="installing !== undefined"
+    :source="installing ? sourceOf(installing) : undefined"
+    @close="installing = undefined"
+    @installed="adopt"
+    @open="open"
+  />
 </template>
 
 <style scoped>
+.actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
 .notices {
   display: grid;
   gap: var(--space-2);
   margin-bottom: var(--space-4);
 }
 
-header,
-h3 {
-  display: flex;
-  flex-wrap: wrap;
+.notices:empty {
+  display: none;
+}
+
+.list > li {
+  border-top: 1px solid var(--border);
+}
+
+.list {
+  margin-bottom: var(--space-4);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) 9rem 12.5rem;
   align-items: baseline;
   gap: 0 var(--space-3);
+  width: 100%;
+  min-height: 2.75rem;
+  padding: var(--space-2);
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
 }
 
-h3 {
-  margin-bottom: var(--space-1);
-  font-size: var(--text-sm);
-  font-weight: 400;
+.row:hover {
+  background: var(--surface-hover);
 }
 
-.version {
-  padding-top: var(--space-3);
+.row:focus-visible {
+  outline-offset: -2px;
+}
+
+.name {
+  font-weight: 600;
+}
+
+.origin,
+.versions,
+.state {
   font-size: var(--text-sm);
+}
+
+@media (width < 44rem) {
+  .row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-inline: 0;
+  }
+
+  .origin {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+
+  .versions {
+    grid-row: 3;
+  }
+
+  .state {
+    grid-area: 1 / 2;
+  }
 }
 </style>

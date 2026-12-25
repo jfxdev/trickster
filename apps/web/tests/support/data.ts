@@ -1,13 +1,13 @@
 import type {
   ApiErrorBody,
-  PluginsResponseDto,
   ReleaseDto,
   ResolutionDto,
   SearchResponseDto,
   ServiceStatusDto,
   SessionStateDto,
 } from '@trickster/server/contract';
-import type { Plugin, Provider, ProviderReport } from '../../src/api/endpoints.js';
+import type { Provider, ProviderReport } from '../../src/api/endpoints.js';
+import type { Plugin, Plugins, Preview } from '../../src/api/plugins.js';
 
 // Complete answers of the server, so that a test names only what it is about.
 
@@ -122,12 +122,16 @@ export const pluginVersion = (version: string, more: Partial<Version> = {}): Ver
   artifactSha256: 'c'.repeat(64),
   sizeBytes: 12_300,
   installedAt: '2026-01-01T10:00:00.000Z',
+  integrity: { published: 'absent', limitations: ['UPLOADED'] },
+  publisher: { identity: 'unverified', limitations: ['UPLOADED'] },
   ...more,
 });
 
 export const plugin = (id: string, more: Partial<Plugin> = {}): Plugin => ({
   id,
   enabled: true,
+  state: 'active',
+  activeCalls: 0,
   desiredVersion: '1.0.0',
   previousVersion: null,
   activeVersion: '1.0.0',
@@ -136,11 +140,51 @@ export const plugin = (id: string, more: Partial<Plugin> = {}): Plugin => ({
   ...more,
 });
 
-export const plugins = (more: Partial<PluginsResponseDto> = {}): PluginsResponseDto => ({
+export const plugins = (more: Partial<Plugins> = {}): Plugins => ({
   mode: 'managed',
   restartRequired: false,
   plugins: [],
   removed: [],
+  ...more,
+});
+
+export const preview = ({
+  version = '1.0.0',
+  ...more
+}: Partial<Preview> & { version?: string } = {}): Preview => ({
+  source: {
+    type: 'npm',
+    registry: 'registry.npmjs.org',
+    package: '@scope/one',
+    version,
+    integrity: 'sha512-x',
+  },
+  archive: { bytes: 2000, unpackedBytes: 8000, entries: 3 },
+  installation: 'new',
+  plugin: {
+    id: 'one',
+    version,
+    sdk: '^0.2.0',
+    categories: ['movie'],
+    transports: ['http'],
+    allowedHosts: ['source.example'],
+    maintainers: [{ name: 'Ada Example', contact: null }],
+    deprecation: null,
+    manifestSha256: 'b'.repeat(64),
+    artifactSha256: 'c'.repeat(64),
+  },
+  integrity: {
+    sha256: 'e'.repeat(64),
+    sha512: 'sha512-x',
+    published: 'verified',
+    expected: 'absent',
+    limitations: [],
+  },
+  publisher: {
+    identity: 'unverified',
+    limitations: ['NPM_SIGNATURE_NOT_CHECKED', 'NPM_PROVENANCE_NOT_CHECKED'],
+  },
+  approval: { status: 'required', archiveDigest: `sha256:${'e'.repeat(64)}` },
   ...more,
 });
 
