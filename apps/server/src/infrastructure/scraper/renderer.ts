@@ -7,12 +7,16 @@ import type { BrowserPool } from './browser-pool.js';
 import type { Dialer } from './dialer.js';
 import { openEgressProxy, type EgressProxy } from './egress-proxy.js';
 import { failureOf } from './outcome.js';
-import { isAllowedUrl, targetUrl } from './target.js';
+import { isAllowedUrl, isReadMethod, targetUrl } from './target.js';
+import type { TlsIdentity } from './tls-identity.js';
 import { PolicyViolation } from './violation.js';
 
 export interface RendererOptions {
   readonly pool: BrowserPool;
   readonly dialer: Dialer;
+  readonly identity: TlsIdentity;
+  /** Replaces the system certificate authorities. For tests only. */
+  readonly ca?: string | undefined;
   readonly blocker: AdBlocker;
   readonly clock: Clock;
   readonly userAgent: string;
@@ -42,9 +46,8 @@ const DISABLE_PEER_APIS = `for (const name of
 const REFUSAL_WAIT_MS = 2000;
 
 interface Traffic {
-  /** Requests the page asked for, and how many of them were let through. */
+  /** Requests the page was seen to ask for. The proxy has its own count, which is complete. */
   requests: number;
-  sent: number;
   bytes: number;
   ads: number;
   denied: number;
@@ -59,16 +62,14 @@ function tooLarge(): SourceFailure {
 }
 
 export function createRenderer(options: RendererOptions): Renderer {
-  const { pool, dialer, blocker, clock, userAgent } = options;
+  const { pool, dialer, identity, ca, blocker, clock, userAgent } = options;
   const { maxResponseBytes, maxRequests, maxBytes } = options;
 
-  const tooMany = () =>
-    new SourceFailure('UNAVAILABLE', 'The page made too many requests', { impact: 'failure' });
   const escaped = () => new PolicyViolation('The page led to a destination that is not allowed');
 
-  function end(context: BrowserContext, traffic: Traffic, reason: Error): void {
+  function end(context: BrowserContext | undefined, traffic: Traffic, reason: Error): void {
     traffic.ending ??= reason;
-    void context.close().catch(() => undefined);
+    void context?.close().catch(() => undefined);
   }
 
   function judge(response: Response, text: string): SourceFailure | undefined {
@@ -95,7 +96,7 @@ export function createRenderer(options: RendererOptions): Renderer {
     const type = request.resourceType();
     const topNavigation = request.isNavigationRequest() && request.frame().parentFrame() === null;
 
-    if (!isAllowedUrl(url, call.allowedHosts)) {
+    if (!isAllowedUrl(url, call.allowedHosts) || !isReadMethod(request.method())) {
       traffic.denied += 1;
     } else if (UNNEEDED_TYPES.has(type) || (traffic.requests += 1) > maxRequests) {
       // Not counted as ads or refusals.
@@ -105,7 +106,6 @@ export function createRenderer(options: RendererOptions): Renderer {
     ) {
       traffic.ads += 1;
     } else {
-      traffic.sent += 1;
       await route.continue();
       return;
     }
@@ -129,11 +129,7 @@ export function createRenderer(options: RendererOptions): Renderer {
       request.isNavigationRequest() && request.frame() === page.mainFrame();
     page.on('request', (request) => {
       // Unlike routing, this also reports each redirect.
-      if (request.redirectedFrom() !== null) {
-        traffic.requests += 1;
-        traffic.sent += 1;
-        if (traffic.sent > maxRequests) end(context, traffic, tooMany());
-      }
+      if (request.redirectedFrom() !== null) traffic.requests += 1;
       if (!isTopDocument(request)) return;
       if (isAllowedUrl(new URL(request.url()), call.allowedHosts)) return;
       // What is left of the page is not what was asked for, so the render ends here.
@@ -150,12 +146,12 @@ export function createRenderer(options: RendererOptions): Renderer {
         if (refused !== undefined) end(context, traffic, refused);
       });
     });
-    // Counts decoded bytes, which the proxy cannot see inside its tunnels.
+    // Counts decoded bytes: the proxy passes on what the source sent, still compressed.
     const session = await context.newCDPSession(page);
     await session.send('Network.enable');
     session.on('Network.dataReceived', ({ dataLength }) => {
       traffic.bytes += dataLength;
-      if (traffic.bytes > maxBytes) void context.close().catch(() => undefined);
+      if (traffic.bytes > maxBytes) end(context, traffic, tooLarge());
     });
     return page;
   }
@@ -164,9 +160,8 @@ export function createRenderer(options: RendererOptions): Renderer {
   function explain(error: unknown, traffic: Traffic, proxy: EgressProxy): Error {
     if (traffic.ending !== undefined) return traffic.ending;
     if (error instanceof Error && error.name === 'ProviderError') return error;
-    if (traffic.bytes > maxBytes || proxy.exceeded) return tooLarge();
     // The first navigation can only be refused for the address its host resolves to.
-    if (proxy.denied.length > 0 && traffic.document === undefined) {
+    if (proxy.denied > 0 && traffic.document === undefined) {
       return new PolicyViolation('The page led to an address that is not allowed');
     }
     return new SourceFailure('UNAVAILABLE', 'The page could not be loaded', {
@@ -218,38 +213,44 @@ export function createRenderer(options: RendererOptions): Renderer {
 
   return async (request, call) => {
     const url = targetUrl(request.host, request.path, request.query);
-    await call.pace(request.host);
-    const proxy = await openEgressProxy({
-      dialer,
-      allowedHosts: call.allowedHosts,
-      maxBytes,
-      signal: call.signal,
-    });
     const traffic: Traffic = {
       requests: 0,
-      sent: 0,
       bytes: 0,
       ads: 0,
       denied: 0,
       ending: undefined,
       document: undefined,
     };
+    let opened: BrowserContext | undefined;
+    const proxy = await openEgressProxy({
+      dialer,
+      identity,
+      ca,
+      allowedHosts: call.allowedHosts,
+      maxRequests,
+      maxBytes,
+      signal: call.signal,
+      admit: (host, signal) => call.pace(host, signal),
+      onExhausted: (reason) => {
+        end(opened, traffic, reason);
+      },
+    });
     try {
       return await pool.withContext(
         {
-          proxy: { server: proxy.url },
+          proxy: proxy.access(),
           userAgent,
           serviceWorkers: 'block',
           acceptDownloads: false,
         },
         call.signal,
         async (context) => {
+          opened = context;
           try {
             const page = await prepare(context, traffic, call);
             const rendered = await load(page, url, request, traffic, call);
             // Either may have happened after the page had loaded.
             if (traffic.ending !== undefined) throw traffic.ending;
-            if (traffic.bytes > maxBytes || proxy.exceeded) throw tooLarge();
             return rendered;
           } catch (error) {
             throw explain(error, traffic, proxy);
@@ -257,7 +258,7 @@ export function createRenderer(options: RendererOptions): Renderer {
         },
       );
     } finally {
-      call.onBlocked({ ads: traffic.ads, denied: traffic.denied + proxy.denied.length });
+      call.onBlocked({ ads: traffic.ads, denied: traffic.denied + proxy.denied });
       await proxy.close();
     }
   };

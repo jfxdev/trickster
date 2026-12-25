@@ -12,7 +12,7 @@ afterEach(async () => {
 });
 
 function start(options: Partial<Parameters<typeof createBrowserPool>[0]> = {}): BrowserPool {
-  const pool = createBrowserPool({ env: process.env, ...options });
+  const pool = createBrowserPool({ env: process.env, trustedKey: 'pin', ...options });
   pools.push(pool);
   return pool;
 }

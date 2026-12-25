@@ -23,15 +23,14 @@ import { createDialer, systemNetworkIo, type NetworkIo } from './dialer.js';
 import { loadFilterLists } from './filter-lists.js';
 import { createHttpClient } from './http-client.js';
 import { createRenderer } from './renderer.js';
+import { createTlsIdentity } from './tls-identity.js';
 import { PolicyViolation } from './violation.js';
 
 /** Substitutes for the operating system, used by tests. Nothing in the configuration sets them. */
 export interface NetworkOverrides {
   readonly io?: NetworkIo;
-  /** Certificate authority of fixture servers, for HTTP requests. */
+  /** Certificate authority of fixture servers, for both transports. */
   readonly ca?: string;
-  /** Extra browser switches, such as trust in a fixture certificate. */
-  readonly browserArgs?: readonly string[];
   readonly filterDirectory?: URL;
 }
 
@@ -78,9 +77,10 @@ export function createNetworkRuntime(options: NetworkRuntimeOptions): NetworkRun
     });
   }
   const dialer = createDialer(options.io ?? systemNetworkIo);
+  const identity = createTlsIdentity();
   const pool = createBrowserPool({
     env,
-    ...(options.browserArgs === undefined ? {} : { args: options.browserArgs }),
+    trustedKey: identity.pin,
     onLaunchFailure: (error) => {
       logger.error('the browser could not be started', { reason: error.message.slice(0, 500) });
     },
@@ -96,6 +96,8 @@ export function createNetworkRuntime(options: NetworkRuntimeOptions): NetworkRun
   const render = createRenderer({
     pool,
     dialer,
+    identity,
+    ca,
     blocker: createAdBlocker(lists),
     clock,
     userAgent: USER_AGENT,
@@ -150,7 +152,8 @@ export function createNetworkRuntime(options: NetworkRuntimeOptions): NetworkRun
         reporting(providerId, () => {
           active();
           const request = accept(renderRequestSchema, input, manifest, 'browser');
-          return governor.run({ ...base, kind: 'browser', idempotent: true }, (attempt) =>
+          // A page may do anything between two reads, so a render is never repeated.
+          return governor.run({ ...base, kind: 'browser', idempotent: false }, (attempt) =>
             render(request, {
               ...attempt,
               allowedHosts,

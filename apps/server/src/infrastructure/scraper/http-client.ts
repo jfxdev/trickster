@@ -1,8 +1,7 @@
-import { request as sendRequest, type IncomingHttpHeaders, type IncomingMessage } from 'node:http';
+import type { IncomingHttpHeaders, IncomingMessage } from 'node:http';
 import type { Socket } from 'node:net';
 import { Writable, type Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { connect as connectTls } from 'node:tls';
 import { createBrotliDecompress, createGunzip, createInflate } from 'node:zlib';
 import {
   MAX_SCRAPER_BODY_BYTES,
@@ -15,6 +14,7 @@ import {
 import { SourceFailure } from '../../application/network/failure.js';
 import type { Attempt } from '../../application/network/governor.js';
 import type { Dialer } from './dialer.js';
+import { exchange as sendOver } from './exchange.js';
 import { failureOf } from './outcome.js';
 import { isAllowedUrl, targetUrl } from './target.js';
 import { PolicyViolation } from './violation.js';
@@ -135,24 +135,12 @@ export function createHttpClient(options: HttpClientOptions): HttpClient {
   function send(socket: Socket, exchange: Exchange, signal: AbortSignal): Promise<IncomingMessage> {
     const { url, method, headers, body } = exchange;
     const host = url.hostname;
-    const tls = connectTls({
+    return sendOver(
       socket,
-      servername: host,
-      // Explicit, so that no environment setting can turn verification off.
-      rejectUnauthorized: true,
-      minVersion: 'TLSv1.2',
-      ALPNProtocols: ['http/1.1'],
-      ...(ca === undefined ? {} : { ca }),
-    });
-    // The request reports the failure; this keeps one that outlives it from going unhandled.
-    tls.on('error', () => undefined);
-    return new Promise((resolve, reject) => {
-      const outgoing = sendRequest({
-        createConnection: () => tls,
+      {
         host,
         method,
         path: `${url.pathname}${url.search}`,
-        signal,
         headers: {
           host,
           'user-agent': userAgent,
@@ -164,15 +152,10 @@ export function createHttpClient(options: HttpClientOptions): HttpClient {
             ? {}
             : { 'content-type': body.type, 'content-length': body.bytes.byteLength }),
         },
-      });
-      outgoing.on('response', resolve);
-      outgoing.on('error', reject);
-      outgoing.on('upgrade', (_response, upgraded) => {
-        upgraded.destroy();
-        reject(new Error('The source tried to switch protocols'));
-      });
-      outgoing.end(body?.bytes);
-    });
+        body: body?.bytes,
+      },
+      { signal, ca },
+    );
   }
 
   /** Where a redirect leads, or a refusal. */
