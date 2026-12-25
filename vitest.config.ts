@@ -1,0 +1,37 @@
+import { readdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { defineConfig } from 'vitest/config';
+
+const source = (path: string): string => fileURLToPath(new URL(path, import.meta.url));
+
+// Every metric must reach this globally and in each listed package.
+const gate = { statements: 80, branches: 80, functions: 80, lines: 80 };
+const providers = readdirSync(source('providers'), { withFileTypes: true })
+  .filter((entry) => entry.isDirectory())
+  .map((entry) => `providers/${entry.name}/src/**`);
+const packages = ['apps/server/src/**', 'packages/sdk/src/**', 'packages/provider-testing/src/**'];
+
+export default defineConfig({
+  resolve: {
+    // Tests run against sources, so coverage is attributed to them.
+    alias: {
+      '@trickster/sdk': source('packages/sdk/src/index.ts'),
+      '@trickster/provider-testing': source('packages/provider-testing/src/index.ts'),
+      '@trickster/provider-mock': source('providers/mock/src/index.ts'),
+      '@trickster/server': source('apps/server/src/index.ts'),
+    },
+  },
+  test: {
+    include: ['{apps,packages,providers}/*/tests/**/*.test.ts', 'tests/**/*.test.ts'],
+    testTimeout: 15_000,
+    coverage: {
+      provider: 'v8',
+      include: ['{apps,packages,providers}/*/src/**/*.ts'],
+      reporter: ['text', 'json-summary'],
+      thresholds: {
+        ...gate,
+        ...Object.fromEntries([...packages, ...providers].map((glob) => [glob, gate])),
+      },
+    },
+  },
+});

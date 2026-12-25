@@ -1,0 +1,91 @@
+import { fileURLToPath } from 'node:url';
+import { ESLint } from 'eslint';
+import { describe, expect, it } from 'vitest';
+
+const eslint = new ESLint({ cwd: fileURLToPath(new URL('../..', import.meta.url)) });
+const BOUNDARY_RULES = new Set([
+  'local/boundaries',
+  'no-restricted-globals',
+  'no-eval',
+  'no-new-func',
+]);
+
+/** Lints `code` as if it replaced an existing file, and returns the boundary rules it breaks. */
+async function broken(filePath: string, code: string): Promise<string[]> {
+  const [result] = await eslint.lintText(code, { filePath });
+  expect(result?.fatalErrorCount).toBe(0);
+  return (result?.messages ?? []).flatMap((message) =>
+    message.ruleId !== null && BOUNDARY_RULES.has(message.ruleId) ? [message.ruleId] : [],
+  );
+}
+
+const PROVIDER = 'providers/mock/src/provider.ts';
+
+describe('provider boundary', () => {
+  it.each([
+    ['a Node built-in', "import 'node:fs';"],
+    ['the server', "import '@trickster/server';"],
+    ['server sources by path', "import '../../../apps/server/src/composition-root.js';"],
+    ['another provider', "import '../../other/src/index.js';"],
+    ['an SDK deep path', "import '@trickster/sdk/dist/errors.js';"],
+    ['the testing toolkit at runtime', "import '@trickster/provider-testing';"],
+    ['a network client', "import 'undici';"],
+    ['a re-export', "export * from 'fastify';"],
+    ['a named re-export', "export { x } from 'redis';"],
+    ['a type import', "export type T = import('@trickster/server').Application;"],
+    ['require syntax', "import fs = require('node:fs');\nexport { fs };"],
+    ['dynamic import', "export const load = () => import('@trickster/sdk');"],
+  ])('forbids %s', async (_name, code) => {
+    await expect(broken(PROVIDER, code)).resolves.toContain('local/boundaries');
+  });
+
+  it.each([
+    ['process', 'export const x = process.env;', 'no-restricted-globals'],
+    ['fetch', "export const x = () => fetch('https://a.example');", 'no-restricted-globals'],
+    ['timers', 'setInterval(() => undefined, 1);', 'no-restricted-globals'],
+    ['the global object', 'export const x = globalThis;', 'no-restricted-globals'],
+    ['eval', "eval('1');", 'no-eval'],
+    ['Function', "export const x = new Function('return 1');", 'no-new-func'],
+  ])('forbids %s', async (_name, code, rule) => {
+    await expect(broken(PROVIDER, code)).resolves.toContain(rule);
+  });
+
+  it('allows the SDK, a parsing library and local files', async () => {
+    const code = "import '@trickster/sdk';\nimport 'zod';\nimport './manifest.js';";
+    await expect(broken(PROVIDER, code)).resolves.toEqual([]);
+  });
+
+  it('restricts provider tests too', async () => {
+    await expect(
+      broken('providers/mock/tests/provider.test.ts', "import '@trickster/server';"),
+    ).resolves.toEqual(['local/boundaries']);
+  });
+});
+
+describe('layer boundaries', () => {
+  it.each([
+    ['SDK', 'packages/sdk/src/text.ts', "import 'fastify';"],
+    ['SDK', 'packages/sdk/src/text.ts', "import 'node:fs';"],
+    ['toolkit', 'packages/provider-testing/src/fakes.ts', "import '@trickster/server';"],
+    ['domain', 'apps/server/src/domain/errors.ts', "import '../infrastructure/config.js';"],
+    ['application', 'apps/server/src/application/ports.ts', "import 'fastify';"],
+    [
+      'application',
+      'apps/server/src/application/ports.ts',
+      "import '../infrastructure/logger.js';",
+    ],
+    ['API', 'apps/server/src/api/errors.ts', "import '../infrastructure/logger.js';"],
+    ['core', 'apps/server/src/application/ports.ts', "import '@trickster/provider-mock';"],
+    ['wiring', 'apps/server/src/run.ts', "import '@trickster/provider-mock';"],
+  ])('constrains the %s layer in %s', async (_layer, file, code) => {
+    await expect(broken(file, code)).resolves.toContain('local/boundaries');
+  });
+
+  it('lets only the composition root register a provider package', async () => {
+    const root = 'apps/server/src/composition-root.ts';
+    await expect(broken(root, "import '@trickster/provider-mock';")).resolves.toEqual([]);
+    await expect(broken(root, "import '@trickster/provider-testing';")).resolves.toEqual([
+      'local/boundaries',
+    ]);
+  });
+});
