@@ -69,6 +69,7 @@ describe('looksSensitive', () => {
     'token=abc',
     'Bearer abcdefghijklmnop1234',
     'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.c2ln',
+    'id-eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.c2ln',
   ])('recognizes %s', (text) => {
     expect(looksSensitive(text)).toBe(true);
     expect(looksSensitive({ a: [null, { b: text }] })).toBe(true);
@@ -85,7 +86,8 @@ describe('looksSensitive', () => {
   });
 
   it('stays fast on hostile text', () => {
-    const texts = ['a.'.repeat(5000), 'a://'.repeat(2500), 'eyJ'.repeat(3000), '&key'.repeat(2500)];
+    const parts = ['a.', 'a://', 'eyJ', 'eyJ-', '-', 'eyJa.', '&key', 'basic ', 'basic\t\t'];
+    const texts = parts.map((part) => part.repeat(Math.floor(65_536 / part.length)));
     const startedAt = performance.now();
     expect(looksSensitive(texts)).toBe(false);
     expect(performance.now() - startedAt).toBeLessThan(500);

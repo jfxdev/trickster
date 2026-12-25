@@ -220,6 +220,38 @@ describe('bounds', () => {
     expect(pages.flatMap(names)).toHaveLength(120);
   });
 
+  it('counts what it returns, not the average of a page', async () => {
+    // Every provider has the same 50 large releases first, then 50 small ones.
+    const uneven = (id: string): FakeProvider => ({
+      manifest: { id },
+      search: () => ({
+        items: refs(`${id}-`, 100).map((ref, index) =>
+          fakeRelease(ref, {
+            infoHash: index.toString(16).padStart(40, '0'),
+            provenance: { infoHash: 'source' },
+            ...(index < 50 && {
+              metadata: {
+                name: ref,
+                description: '€'.repeat(5000),
+                bio: '€'.repeat(5000),
+                releaseDate: null,
+                attributes: {},
+              },
+            }),
+          }),
+        ),
+      }),
+    });
+    const { search } = createHarness({ providers: refs('p', 8).map(uneven) });
+    const first = await search(sized(50));
+    const bytes = Buffer.byteLength(JSON.stringify(first.items));
+    expect(first.items.length).toBeLessThan(50);
+    expect(bytes).toBeGreaterThan(4 * 1024 * 1024);
+    expect(bytes).toBeLessThan(4.2 * 1024 * 1024);
+    const second = await search({ ...sized(50), cursor: first.nextCursor ?? '' });
+    expect(second.items.length).toBeGreaterThan(0);
+  });
+
   it('holds a limited amount of data, and leaves the other providers to the next page', async () => {
     const { search, executor } = createHarness({ providers: refs('p', 30).map(large) });
     const first = await search(sized(25));

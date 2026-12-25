@@ -90,6 +90,9 @@ export function createRedisStore(options: RedisStoreOptions): RedisStore {
         client.set(KEY_PREFIX + key, value, { expiration: { type: 'PX', value: milliseconds } }),
       );
     },
+    delete: async (key: string) => {
+      await attempt(() => client.del(KEY_PREFIX + key));
+    },
     close: () => {
       if (client.isOpen) client.destroy();
     },

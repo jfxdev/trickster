@@ -1,5 +1,6 @@
 import { createFakeClock } from '@trickster/provider-testing';
 import {
+  ATTRIBUTE_LIMITS,
   releaseCandidateSchema,
   searchPageSchema,
   searchQuerySchema,
@@ -64,6 +65,21 @@ describe('normalization', () => {
       languages: 'pt_br',
       quality: 1080,
     });
+  });
+
+  it('keeps the spelling of the source if another one would exceed the size limit', () => {
+    const quality = '4K';
+    const filler = Object.fromEntries(
+      Array.from({ length: 8 }, (_, index) => [`t${String(index)}`, 'x'.repeat(2000)]),
+    );
+    const size = Buffer.byteLength(JSON.stringify({ ...filler, last: '', quality }));
+    const full = { ...filler, last: 'x'.repeat(ATTRIBUTE_LIMITS.maxBytes - size), quality };
+    expect(normalized('movie', full)).toEqual(full);
+    const { last, ...rest } = full;
+    expect(normalized('movie', { ...rest, last: last.slice(3) })).toHaveProperty(
+      'quality',
+      '2160p',
+    );
   });
 
   it('keeps known metadata, invents none and drops empty provenance', () => {
@@ -140,6 +156,12 @@ describe('filters for fields a provider does not support', () => {
     [{ language: 'pt' }, { languages: ['pt-PT'] }, true],
     [{ language: 'pt-BR' }, { languages: ['pt-PT'] }, false],
     [{ language: 'pt-BR' }, { languages: ['en'] }, false],
+    [{ language: 'zh-Hant' }, { languages: ['zh-Hant-TW'] }, true],
+    [{ language: 'zh-TW' }, { languages: ['zh-Hant'] }, true],
+    [{ language: 'zh-Hant-TW' }, { languages: ['zh-TW'] }, true],
+    [{ language: 'zh-Hans' }, { languages: ['zh-Hant-TW'] }, false],
+    [{ language: 'zh-Hant-HK' }, { languages: ['zh-Hant-TW'] }, false],
+    [{ language: 'es-419' }, { languages: ['es-ES'] }, false],
     [{ language: 'pt-BR' }, { languages: [] }, true],
     [{ language: 'pt-BR' }, {}, true],
     [{ category: 'movie', year: 2021 }, { season: 9 }, true],

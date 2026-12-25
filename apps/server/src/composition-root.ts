@@ -132,7 +132,14 @@ export async function createApplication(options: ApplicationOptions): Promise<Ap
     isReady: () => ready,
     ...(options.routes === undefined ? {} : { routes: options.routes }),
   });
-  await app.ready();
+  try {
+    await app.ready();
+  } catch (error) {
+    // Nobody gets an application to stop, so what has been started must end here.
+    searching.refuse();
+    searching.dispose();
+    throw error;
+  }
 
   return Object.freeze({
     app,

@@ -140,12 +140,22 @@ describe('caching search pages', () => {
   });
 
   it('works without a working store, and ignores damaged entries', async () => {
-    const none = { get: () => Promise.resolve(undefined), set: () => Promise.resolve() };
+    const none = {
+      get: () => Promise.resolve(undefined),
+      set: () => Promise.resolve(),
+      delete: () => Promise.resolve(),
+    };
     const damaged = {
       ...none,
-      get: () => Promise.resolve('{"freshUntil":9e15,"value":{"page":{"items":[{}]},"bytes":1}}'),
+      get: () =>
+        Promise.resolve(
+          '{"storedAt":9e15,"freshUntil":9e15,"value":{"page":{"items":[{}]},"bytes":1}}',
+        ),
     };
-    const empty = { ...none, get: () => Promise.resolve('{"freshUntil":9e15,"value":null}') };
+    const empty = {
+      ...none,
+      get: () => Promise.resolve('{"storedAt":9e15,"freshUntil":9e15,"value":null}'),
+    };
     for (const store of [none, damaged, empty]) {
       const { search } = createHarness({ providers: [one()], store });
       expect(names(await search())).toEqual(['x']);

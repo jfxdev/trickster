@@ -1,4 +1,5 @@
 import {
+  ATTRIBUTE_LIMITS,
   provenanceOf,
   type Category,
   type JsonObject,
@@ -60,9 +61,15 @@ const RULES: Readonly<Record<Category, Rules>> = {
   game: COMMON,
 };
 
+const encoder = new TextEncoder();
+
+/** UTF-8 size of a value as JSON. */
+export const jsonSize = (value: unknown): number =>
+  encoder.encode(JSON.stringify(value)).byteLength;
+
 function normalizeAttributes(category: Category, attributes: JsonObject): JsonObject {
   const rules = RULES[category];
-  return Object.freeze(
+  const normalized = Object.freeze(
     Object.fromEntries(
       Object.entries(attributes).map(([key, value]) => {
         const rule = Object.hasOwn(rules, key) ? rules[key] : undefined;
@@ -70,6 +77,11 @@ function normalizeAttributes(category: Category, attributes: JsonObject): JsonOb
       }),
     ),
   );
+  // `2160p` is longer than `4K`. What the SDK would refuse later is not worth the nicer spelling.
+  return normalized['quality'] !== attributes['quality'] &&
+    jsonSize(normalized) > ATTRIBUTE_LIMITS.maxBytes
+    ? attributes
+    : normalized;
 }
 
 /** Drops entries that say what a missing entry says too. A provider may send any number of them. */
@@ -98,12 +110,11 @@ export function normalizeCandidate(candidate: ReleaseCandidate): ReleaseCandidat
 
 /** `undefined` for a page that exceeds its size limit. Stops at the first release too many. */
 export function normalizePage(page: SearchPage, maxBytes = MAX_PAGE_BYTES): SizedPage | undefined {
-  const encoder = new TextEncoder();
   const items: ReleaseCandidate[] = [];
   let bytes = 0;
   for (const candidate of page.items) {
     const item = normalizeCandidate(candidate);
-    bytes += encoder.encode(JSON.stringify(item)).byteLength;
+    bytes += jsonSize(item);
     if (bytes > maxBytes) return undefined;
     items.push(item);
   }

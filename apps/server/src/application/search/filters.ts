@@ -6,12 +6,22 @@ import {
   type SearchQuery,
 } from '@trickster/sdk';
 
+/** Language, script and region of a tag. Only a script has four letters. */
+function subtags(tag: string) {
+  const [language, ...rest] = tag.toLowerCase().split('-');
+  return {
+    language,
+    script: rest.find((part) => part.length === 4),
+    region: rest.find((part) => part.length !== 4),
+  };
+}
+
 /** Whether two tags can mean the same language. `pt` fits both `pt-BR` and `pt-PT`. */
 function sameLanguage(left: string, right: string): boolean {
-  const [language, ...one] = left.toLowerCase().split('-');
-  const [other, ...two] = right.toLowerCase().split('-');
-  if (language !== other) return false;
-  return one.length === 0 || two.length === 0 || one.join('-') === two.join('-');
+  const [one, two] = [subtags(left), subtags(right)];
+  const agree = (part: 'script' | 'region') =>
+    one[part] === undefined || two[part] === undefined || one[part] === two[part];
+  return one.language === two.language && agree('script') && agree('region');
 }
 
 function yearOf({ category, metadata }: ReleaseCandidate): number | undefined {

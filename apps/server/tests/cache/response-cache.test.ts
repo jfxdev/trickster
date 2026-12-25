@@ -115,6 +115,47 @@ describe('response cache', () => {
     },
   );
 
+  it.each(['ACCESS_DENIED', 'CHALLENGE_REQUIRED'] as const)(
+    'forgets the expired value on %s, for later failures too',
+    async (code) => {
+      const { load, clock } = setup();
+      await load(() => Promise.resolve(found('old')));
+      clock.advance(1000);
+      await load(() => Promise.resolve(failed(code)));
+      await expect(load(() => Promise.resolve(failed('UNAVAILABLE')))).resolves.toMatchObject({
+        ok: false,
+        error: { code: 'UNAVAILABLE' },
+      });
+    },
+  );
+
+  it('does not fall back to a value that became too old during the request', async () => {
+    const { load, clock } = setup();
+    await load(() => Promise.resolve(found('old')));
+    clock.advance(1499);
+    const fetch = () => {
+      clock.advance(1);
+      return Promise.resolve(failed('UNAVAILABLE'));
+    };
+    await expect(load(fetch)).resolves.toMatchObject({ ok: false });
+  });
+
+  it('applies the current lifetime to values stored under another one', async () => {
+    const { load, clock } = setup();
+    const fetch = () => Promise.resolve(failed('UNAVAILABLE'));
+    const lifetime = (freshMs: number, staleMs: number) => ({
+      lifetime: () => ({ freshMs, staleMs }),
+    });
+    await load(() => Promise.resolve(found('old')));
+    clock.advance(100);
+    await expect(load(fetch, lifetime(0, 500))).resolves.toMatchObject({ ok: false });
+    await expect(load(fetch, lifetime(100, 0))).resolves.toMatchObject({ ok: false });
+    await expect(load(fetch, lifetime(100, 500))).resolves.toHaveProperty('stale');
+    await expect(load(fetch, lifetime(5000, 0))).resolves.toMatchObject({ origin: 'cache' });
+    clock.advance(900);
+    await expect(load(fetch, lifetime(5000, 0))).resolves.toMatchObject({ ok: false });
+  });
+
   it('caches neither failures, nor refused values, nor values without a lifetime', async () => {
     const { load, store } = setup();
     await load(() => Promise.resolve(failed('ACCESS_DENIED')));
@@ -123,17 +164,20 @@ describe('response cache', () => {
     expect(store.stats().entries).toBe(0);
   });
 
-  it.each(['not json', 'null', '{"value":1,"freshUntil":9e15}', '{"value":"x"}'])(
-    'treats the stored text %s as a miss',
-    async (text) => {
-      const { load, store } = setup();
-      await store.set('k', text, 1000);
-      await expect(load(() => Promise.resolve(found('new')))).resolves.toMatchObject({
-        value: 'new',
-        origin: 'source',
-      });
-    },
-  );
+  it.each([
+    'not json',
+    'null',
+    '{"value":1,"storedAt":9e15,"freshUntil":9e15}',
+    '{"value":"x","freshUntil":9e15}',
+    '{"value":"x"}',
+  ])('treats the stored text %s as a miss', async (text) => {
+    const { load, store } = setup();
+    await store.set('k', text, 1000);
+    await expect(load(() => Promise.resolve(found('new')))).resolves.toMatchObject({
+      value: 'new',
+      origin: 'source',
+    });
+  });
 
   it('answers a stampede with one request', async () => {
     const { load } = setup();

@@ -31,7 +31,8 @@ fields themselves).
 | `UNAVAILABLE`                                         | The service is stopping                                         |
 | `CANCELLED`                                           | `signal` was aborted                                            |
 
-`application.health.check(id, signal)` probes a provider, at most once in 30 seconds.
+`application.health.check(id, signal)` probes a provider. A successful probe is cached for up to
+`healthTtlSeconds`, or less if the provider asks for less; a failed one is not cached.
 `application.counters.snapshot()` returns totals since startup for searches, provider calls, the cache and
 truncated pagination.
 

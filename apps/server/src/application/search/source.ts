@@ -34,14 +34,11 @@ interface CurrentPage {
   readonly items: readonly ReleaseCandidate[];
   readonly next: string | undefined;
   readonly stale: boolean;
-  /** Average size of an item. */
-  readonly itemBytes: number;
 }
 
 export interface Taken {
   readonly candidate: ReleaseCandidate;
   readonly stale: boolean;
-  readonly bytes: number;
 }
 
 /** The releases of one provider within one search, read page by page. */
@@ -121,7 +118,6 @@ export class Source {
       items: page.items,
       next: page.nextCursor,
       stale: loaded.stale !== undefined,
-      itemBytes: bytes / Math.max(1, page.items.length),
     };
     this.#turn();
     return bytes;
@@ -134,7 +130,7 @@ export class Source {
     if (page === undefined || candidate === undefined) return undefined;
     this.#at = { ...this.#at, offset: this.#at.offset + 1, position: this.#at.position + 1 };
     this.#turn();
-    return { candidate, stale: page.stale, bytes: page.itemBytes };
+    return { candidate, stale: page.stale };
   }
 
   /** Moves on to the next page once the current one has been used up. */

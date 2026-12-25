@@ -1,5 +1,6 @@
 import { provenanceOf, type Release, type ReleaseCandidate, type ReleaseRef } from '@trickster/sdk';
 import type { ProviderIdentity } from '../execution/provider-executor.js';
+import { jsonSize } from './normalize.js';
 import type { SearchResult, SourceRelease } from './result.js';
 import type { Taken } from './source.js';
 
@@ -43,6 +44,7 @@ export class Collector {
     return this.#items.size;
   }
 
+  /** Size of the items, alternatives included. */
   get bytes(): number {
     return this.#bytes;
   }
@@ -57,7 +59,7 @@ export class Collector {
   }
 
   /** Returns whether the release becomes part of the response. */
-  add({ id, version }: ProviderIdentity, { candidate, stale, bytes }: Taken): boolean {
+  add({ id, version }: ProviderIdentity, { candidate, stale }: Taken): boolean {
     const identity = this.#options.digest(identityOf({ id, version }, candidate));
     if (this.#before.has(identity)) {
       this.#duplicates += 1;
@@ -79,7 +81,7 @@ export class Collector {
     const found: SourceRelease = Object.freeze({ release, provider, ref, stale });
     if (same === undefined) this.#items.set(identity, { first: found, alternatives: [] });
     else same.alternatives.push(found);
-    this.#bytes += bytes;
+    this.#bytes += jsonSize(found);
     return true;
   }
 

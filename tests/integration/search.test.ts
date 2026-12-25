@@ -159,6 +159,23 @@ describe('with Redis', () => {
     await redis.stop();
   });
 
+  it('leaves no connection behind when the service cannot start', async () => {
+    const redis = await startFakeRedis();
+    await expect(
+      createApplication({
+        env: { ...ENV, TRICKSTER_REDIS_URL: redis.url },
+        loader: staticProviderLoader([]),
+        logDestination: captureLogs().destination,
+        routes: (_app, _options, done) => {
+          done(new Error('broken routes'));
+        },
+      }),
+    ).rejects.toThrow('broken routes');
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(redis.connections()).toBe(0);
+    await redis.stop();
+  });
+
   it('keeps searching and caching when Redis goes away', async () => {
     const redis = await startFakeRedis();
     const { search, logs, requests, application } = await start({

@@ -49,18 +49,18 @@ cursor, at 4 MiB.
 
 ### Cache
 
-| Aspect          | Decision                                                                                                          |
-| --------------- | ----------------------------------------------------------------------------------------------------------------- |
-| What            | Normalized pages of one provider, and health results. Never a merged response                                     |
-| Key             | Provider ID and version, and a keyed digest of configuration, query, locale and cursor                            |
-| Lifetime        | Searches 5 min, empty pages 30 s, health 30 s, up to 10% less at random. A provider may ask for less, not more    |
-| Stampedes       | Identical requests share one call. It is cancelled only when nobody waits for it any more                         |
-| Stale-if-error  | For 10 min after expiry, if the source is `RATE_LIMITED`, `UNAVAILABLE` or timed out. Labelled `stale`            |
-| Never stale     | After `ACCESS_DENIED` or `CHALLENGE_REQUIRED` the source has withdrawn its answer; a broken provider must be seen |
-| Never stored    | Errors, and pages that seem to contain a credential or a signed URL                                               |
-| Local store     | LRU, at most 128 MiB (estimated) and 10,000 entries                                                               |
-| `context.cache` | One eighth of that budget, separate for each provider and version, never in Redis                                 |
-| Invalidation    | A new provider version or configuration changes the key. Old entries expire                                       |
+| Aspect          | Decision                                                                                                           |
+| --------------- | ------------------------------------------------------------------------------------------------------------------ |
+| What            | Normalized pages of one provider, and health results. Never a merged response                                      |
+| Key             | Provider ID and version, and a keyed digest of configuration, query, locale and cursor                             |
+| Lifetime        | Searches 5 min, empty pages 30 s, health 30 s, up to 10% less at random. A provider may ask for less, not more     |
+| Stampedes       | Identical requests share one call. It is cancelled only when nobody waits for it any more                          |
+| Stale-if-error  | For 10 min after expiry, if the source is `RATE_LIMITED`, `UNAVAILABLE` or timed out. Labelled `stale`             |
+| Withdrawn       | After `ACCESS_DENIED` or `CHALLENGE_REQUIRED` the older answer is deleted. Behind a broken provider it is not used |
+| Never stored    | Errors, and pages that seem to contain a credential or a signed URL                                                |
+| Local store     | LRU, at most 128 MiB (estimated) and 10,000 entries                                                                |
+| `context.cache` | One eighth of that budget, separate for each provider and version, never in Redis                                  |
+| Invalidation    | A new provider version or configuration changes the key. Shorter lifetimes also apply to what is already stored    |
 
 The key is hashed because keys show up in the tools of a shared store. The detection of credentials is a
 heuristic: a mistake in one direction costs a request, but a secret in an unusual form is not recognized.

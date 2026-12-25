@@ -55,6 +55,8 @@ export async function startFakeRedis({ port = 0, rejectsPassword = false } = {})
         if (refusing) return `-OOM out of memory${END}`;
         values.set(key, value);
         return `+OK${END}`;
+      case 'DEL':
+        return `:${values.delete(key) ? '1' : '0'}${END}`;
       default:
         return `-ERR unknown command${END}`;
     }
@@ -82,6 +84,7 @@ export async function startFakeRedis({ port = 0, rejectsPassword = false } = {})
     port: address.port,
     values,
     commands,
+    connections: () => sockets.size,
     /** Accepts commands but never answers. */
     silence: () => {
       silent = true;

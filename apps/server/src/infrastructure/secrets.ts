@@ -48,7 +48,9 @@ function isRedisUrl(value: string): boolean {
   if (value.length > 2048 || !URL.canParse(value)) return false;
   const { protocol, hostname, pathname, search, hash, username, password } = new URL(value);
   try {
-    decodeURIComponent(username + password);
+    // One by one, as the client does.
+    decodeURIComponent(username);
+    decodeURIComponent(password);
   } catch {
     return false;
   }

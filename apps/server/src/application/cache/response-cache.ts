@@ -7,14 +7,16 @@ import type { CacheStore } from './cache-store.js';
 /** Expiries are brought forward by up to this share, so that they do not all fall together. */
 const JITTER = 0.1;
 
-/**
- * Failures an older answer may stand in for. A source that denies access or asks for a challenge has
- * withdrawn its answer, and a broken provider must be seen.
- */
+/** Failures an older answer may stand in for. A broken provider, for one, must be seen. */
 const STALE_IF: ReadonlySet<ExecutionErrorCode> = new Set([
   'RATE_LIMITED',
   'TIMEOUT',
   'UNAVAILABLE',
+]);
+/** With these a source withdraws its earlier answer. */
+const WITHDRAWN_BY: ReadonlySet<ExecutionErrorCode> = new Set([
+  'ACCESS_DENIED',
+  'CHALLENGE_REQUIRED',
 ]);
 
 export type Fetched<T> =
@@ -34,8 +36,9 @@ export type Loaded<T> =
   | { readonly ok: false; readonly error: ExecutionFailure; readonly coalesced: boolean };
 
 export interface Lifetime {
-  /** Zero or less keeps the value out of the cache. */
+  /** Zero or less keeps the value out of the cache, and one already in it unused. */
   readonly freshMs: number;
+  /** How long after that the value may stand in for a source that fails. */
   readonly staleMs: number;
 }
 
@@ -43,6 +46,7 @@ export interface LoadRequest<T> {
   readonly key: string;
   /** Ends the wait of this caller alone. */
   readonly signal: AbortSignal;
+  /** Also applies to a value that was stored while another lifetime was in force. */
   lifetime(value: T): Lifetime;
   /** `signal` aborts once no caller is waiting any more. Bounds its own time. */
   fetch(signal: AbortSignal): Promise<Fetched<T>>;
@@ -76,7 +80,7 @@ type Settled<T> =
 interface FlightState<T> {
   readonly abandon: AbortController;
   /** An expired value, once the store has returned one. */
-  expired: { readonly value: T } | undefined;
+  expired: { readonly value: T; readonly staleUntil: number } | undefined;
   waiting: number;
 }
 
@@ -111,8 +115,8 @@ export function createResponseCache<T>(options: ResponseCacheOptions<T>): Respon
   const { store, clock, random, encode, decode } = options;
   const flights = new Map<string, Flight<T>>();
 
-  async function lookUp(key: string) {
-    const text = await store.get(key);
+  async function lookUp(request: LoadRequest<T>) {
+    const text = await store.get(request.key);
     if (text === undefined) return undefined;
     let entry: unknown;
     try {
@@ -121,10 +125,15 @@ export function createResponseCache<T>(options: ResponseCacheOptions<T>): Respon
       return undefined;
     }
     if (typeof entry !== 'object' || entry === null) return undefined;
-    const { freshUntil, value: stored } = entry as JsonObject;
+    const { storedAt, freshUntil: chosen, value: stored } = entry as JsonObject;
     const value = decode(stored);
-    if (value === undefined || typeof freshUntil !== 'number') return undefined;
-    return { value, fresh: clock.now() < freshUntil };
+    if (value === undefined || typeof storedAt !== 'number' || typeof chosen !== 'number') {
+      return undefined;
+    }
+    const { freshMs, staleMs } = request.lifetime(value);
+    if (freshMs <= 0) return undefined;
+    const freshUntil = Math.min(chosen, storedAt + freshMs);
+    return { value, fresh: clock.now() < freshUntil, staleUntil: freshUntil + staleMs };
   }
 
   async function keep(key: string, value: T, { freshMs, staleMs }: Lifetime): Promise<void> {
@@ -132,13 +141,14 @@ export function createResponseCache<T>(options: ResponseCacheOptions<T>): Respon
     const text = encode(value);
     if (text === undefined) return;
     const fresh = Math.ceil(freshMs * (1 - JITTER * random()));
-    const freshUntil = String(clock.now() + fresh);
-    await store.set(key, `{"freshUntil":${freshUntil},"value":${text}}`, fresh + staleMs);
+    const now = clock.now();
+    const times = `"storedAt":${String(now)},"freshUntil":${String(now + fresh)}`;
+    await store.set(key, `{${times},"value":${text}}`, fresh + staleMs);
   }
 
   async function settle(request: LoadRequest<T>, flight: FlightState<T>): Promise<Settled<T>> {
     const { signal } = flight.abandon;
-    const found = await lookUp(request.key);
+    const found = await lookUp(request);
     if (found?.fresh === true) return { ok: true, value: found.value, origin: 'cache' };
     flight.expired = found;
     if (signal.aborted) return { ok: false, error: failure('CANCELLED') };
@@ -149,11 +159,16 @@ export function createResponseCache<T>(options: ResponseCacheOptions<T>): Respon
       await keep(request.key, value, request.lifetime(value));
       return { ok: true, value, origin: 'source' };
     }
+    if (found !== undefined && WITHDRAWN_BY.has(fetched.error.code)) {
+      flight.expired = undefined;
+      await store.delete(request.key);
+    }
     return fallBack(flight, fetched.error);
   }
 
   function fallBack({ expired }: FlightState<T>, error: ExecutionFailure): Settled<T> {
-    if (expired === undefined || !STALE_IF.has(error.code)) return { ok: false, error };
+    const usable = expired !== undefined && clock.now() < expired.staleUntil;
+    if (!usable || !STALE_IF.has(error.code)) return { ok: false, error };
     return { ok: true, value: expired.value, origin: 'cache', stale: error };
   }
 

@@ -10,5 +10,8 @@ export function createTieredStore(local: CacheStore, shared: CacheStore): CacheS
     set: async (key: string, value: string, ttlMs: number) => {
       await Promise.all([local.set(key, value, ttlMs), shared.set(key, value, ttlMs)]);
     },
+    delete: async (key: string) => {
+      await Promise.all([local.delete(key), shared.delete(key)]);
+    },
   });
 }
