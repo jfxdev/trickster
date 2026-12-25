@@ -4,7 +4,9 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const [image, reportFile] = process.argv.slice(2);
@@ -12,6 +14,7 @@ assert.ok(image, 'Usage: container-smoke.mjs <image> [report.json]');
 
 const path = (name) => fileURLToPath(new URL(`../${name}`, import.meta.url));
 const PROBE = readFileSync(path('tests/container/browser-probe.mjs'), 'utf8');
+const ADMIN_PROBE = readFileSync(path('tests/container/admin-probe.mjs'), 'utf8');
 const PORT = process.env.SMOKE_PORT ?? '18080';
 const password = randomBytes(18).toString('base64url');
 const apiKey = randomBytes(32).toString('hex');
@@ -22,6 +25,8 @@ const env = {
   TRICKSTER_PASSWORD: password,
   TRICKSTER_API_KEY: apiKey,
   TRICKSTER_HTTP_PORT: PORT,
+  // There is no proxy with TLS here. That operators are refused without is checked with the plugin store.
+  TRICKSTER_ALLOW_INSECURE_HTTP: 'true',
 };
 
 function docker(args, { input, status = 0 } = {}) {
@@ -281,7 +286,41 @@ function failsClosed() {
   assert.match(result.error ?? 'the browser started', /browser is not available/);
 }
 
-/** In managed mode and with one volume: a second server must not start, and a killed one must not be in the way. */
+/** A plugin that does nothing, packed as its author would. In Base64. */
+function syntheticPlugin() {
+  const manifest = JSON.stringify({
+    manifestVersion: 1,
+    id: 'smoke',
+    version: '1.0.0',
+    sdk: '^0.2.0',
+    categories: ['movie'],
+    capabilities: { transports: ['http'], pagination: { mode: 'none' }, searchFields: [] },
+    allowedHosts: ['source.example'],
+    ratePolicy: { requestsPerSecond: 1, burst: 1, maxConcurrency: 1 },
+    cachePolicy: { searchTtlSeconds: 60, emptyTtlSeconds: 10, healthTtlSeconds: 10 },
+    configSchema: { type: 'object', additionalProperties: false },
+    maintainers: [{ name: 'Nobody' }],
+  });
+  const directory = mkdtempSync(join(tmpdir(), 'trickster-smoke-'));
+  try {
+    writeFileSync(join(directory, 'manifest.json'), manifest);
+    writeFileSync(
+      join(directory, 'plugin.mjs'),
+      `export default { manifest: ${manifest}, search() {}, resolve() {}, health() {} };`,
+    );
+    const files = ['manifest.json', 'plugin.mjs'];
+    const packed = spawnSync('tar', ['-czf', '-', '-C', directory, ...files]);
+    assert.equal(packed.status, 0, 'the plugin could not be packed');
+    return packed.stdout.toString('base64');
+  } finally {
+    rmSync(directory, { recursive: true });
+  }
+}
+
+/**
+ * In managed mode and with one volume: a second server must not start, and a killed one must not be in the way. What
+ * the operator installs through the first is what the next one runs.
+ */
 async function ownsItsStore() {
   const volume = `${project}-store`;
   const options = [
@@ -294,6 +333,7 @@ async function ownsItsStore() {
     '--env=TRICKSTER_PASSWORD',
     '--env=TRICKSTER_API_KEY',
     '--env=TRICKSTER_PLUGIN_MODE=managed',
+    '--env=TRICKSTER_TRUSTED_PROXIES=127.0.0.1',
   ];
   const ready = "const r = await fetch('http://127.0.0.1:8080/readyz'); process.exit(r.ok ? 0 : 1)";
   const starts = async (name) => {
@@ -305,13 +345,27 @@ async function ownsItsStore() {
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
   };
+  const archive = syntheticPlugin();
+  const administer = (name, phase) => {
+    const variables = ['-e', `PROBE_PHASE=${phase}`, '-e', `PROBE_ARCHIVE=${archive}`];
+    docker(['exec', '-i', ...variables, name, 'node', '--input-type=module', '-'], {
+      input: ADMIN_PROBE,
+    });
+  };
   const names = [`${volume}-1`, `${volume}-2`];
   try {
     await starts(names[0]);
     const second = docker(['run', '--rm', ...options, image], { status: 1 }).output;
     assert.match(second, /STORE_BUSY/);
+    administer(names[0], 'install');
     docker(['kill', names[0]]);
     await starts(names[1]);
+    administer(names[1], 'use');
+    for (const name of names) {
+      const { output } = docker(['logs', name]);
+      assert.match(output, /administrative operation/);
+      for (const secret of [password, apiKey]) assert.equal(output.includes(secret), false);
+    }
   } finally {
     docker(['rm', '--force', ...names], { status: null });
     docker(['volume', 'rm', volume], { status: null });
@@ -352,7 +406,7 @@ try {
   await check('runs unprivileged on a read-only file system', isConfined);
   await check('Chromium runs inside its sandbox', sandboxWorks);
   await check('Chromium does not start without its sandbox', failsClosed);
-  await check('one server owns the plugin store', ownsItsStore);
+  await check('one server owns the plugin store, and the operator fills it over TLS', ownsItsStore);
   await check('stops cleanly and keeps /data', stops);
   console.log(JSON.stringify(report, null, 2));
   if (reportFile) writeFileSync(reportFile, `${JSON.stringify(report, null, 2)}\n`);

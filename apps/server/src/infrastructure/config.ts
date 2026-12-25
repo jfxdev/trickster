@@ -149,6 +149,7 @@ const fileSchema = z.strictObject({
       port: portSchema.optional(),
       publicUrl: publicUrlSchema.optional(),
       trustedProxies: proxiesSchema.optional(),
+      allowInsecureHttp: z.boolean().optional(),
     })
     .default({}),
   api: limitsSchema(API_CEILINGS),
@@ -192,8 +193,10 @@ export interface ServerSettings {
   readonly port: number;
   /** Where clients reach the service, without a slash at the end. */
   readonly publicUrl: string | undefined;
-  /** Reverse proxies whose statement about the address of a client is believed. */
+  /** Reverse proxies whose statements about the address of a client and its use of TLS are believed. */
   readonly trustedProxies: readonly string[];
+  /** Lets the operator in without TLS. The password and the session can then be read on the way. */
+  readonly allowInsecureHttp: boolean;
 }
 
 export interface Settings {
@@ -285,6 +288,7 @@ export function loadSettings(env: NodeJS.ProcessEnv): Settings {
     fromEnvironment(env, 'TRICKSTER_PLUGIN_MODE', modeSchema) ?? file.plugins.mode ?? 'manual';
   if (mode === 'managed') assertSingleSource(plugins, file.providers);
   const digits = (value: string) => (/^\d+$/.test(value) ? Number(value) : value);
+  const flag = (value: string) => (value === 'true' ? true : value === 'false' ? false : value);
   const list = (value: string) => value.split(',').map((item) => item.trim());
   return {
     server: {
@@ -296,6 +300,10 @@ export function loadSettings(env: NodeJS.ProcessEnv): Settings {
         fromEnvironment(env, 'TRICKSTER_TRUSTED_PROXIES', proxiesSchema, list) ??
         file.server.trustedProxies ??
         [],
+      allowInsecureHttp:
+        fromEnvironment(env, 'TRICKSTER_ALLOW_INSECURE_HTTP', z.boolean(), flag) ??
+        file.server.allowInsecureHttp ??
+        false,
     },
     api: withDefaults(DEFAULT_API, file.api),
     logging: {

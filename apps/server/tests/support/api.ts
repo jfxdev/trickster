@@ -63,7 +63,7 @@ function providerOf(source: FakeSource): Provider {
 
 export interface ApiOptions extends Pick<
   ApplicationOptions,
-  'routes' | 'adminRoutes' | 'uiDirectory'
+  'routes' | 'adminRoutes' | 'uiDirectory' | 'network'
 > {
   readonly sources?: readonly FakeSource[];
   readonly env?: NodeJS.ProcessEnv;

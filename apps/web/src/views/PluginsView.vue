@@ -12,7 +12,6 @@ const { data, error, isLoading, reload } = useLoad(fetchPlugins);
 type Version = Plugin['versions'][number];
 
 function labelOf({ enabled, activeVersion, pendingActivation }: Plugin): Label {
-  if (pendingActivation === null) return { text: 'State unknown', tone: 'warn' };
   if (pendingActivation) {
     return { text: enabled ? 'Starts with a restart' : 'Stops with a restart', tone: 'warn' };
   }
@@ -49,8 +48,8 @@ function originOf({ source }: Version): string {
   </div>
   <div class="notices">
     <NoticeBox title="Read-only for now">
-      Installing, updating, enabling and removing plugins is not available here yet, because the
-      server has no operation for it.
+      Installing, updating, enabling and removing plugins is not available here yet. The server's
+      administrative API can do it.
     </NoticeBox>
     <NoticeBox v-if="data?.restartRequired" tone="warn" title="Restart required">
       What runs differs from what is chosen. Changes take effect when Trickster starts again.

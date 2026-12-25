@@ -1,6 +1,7 @@
 # ADR 021: Sessions for the web UI
 
 Status: accepted (issue #39). Extends [ADR 018](018-http-api.md), which had no session, because there was no UI.
+[ADR 023](023-administrative-api.md) adds plugin management and requires TLS.
 
 ## Context
 
@@ -27,10 +28,11 @@ There is one operator, one process and no database.
 
 `HttpOnly; SameSite=Strict`, and:
 
-- **`Secure` if the browser came over TLS.** The server speaks plain HTTP and cannot see that itself. It looks at the
-  `Origin` of the sign-in, and else at `TRICKSTER_PUBLIC_URL`. The browser writes that header, so a wrong one only
-  affects whoever sends it. A cookie that is always `Secure` would make signing in over plain HTTP on a home network fail
-  without any explanation. The UI warns there instead, before the password is typed.
+- **`Secure` if the browser came over TLS,** which is always so unless `TRICKSTER_ALLOW_INSECURE_HTTP` is set (ADR 023).
+  A trusted proxy says so in `X-Forwarded-Proto`. Else the server looks at the `Origin` of the sign-in, and then at
+  `TRICKSTER_PUBLIC_URL`. The browser writes `Origin`, so a wrong one only affects whoever sends it. A cookie that is
+  always `Secure` would make signing in over plain HTTP fail without any explanation, where the operator has allowed it.
+  The UI warns there, before the password is typed.
 - **No `Path`.** The browser then takes the directory of the endpoint, `…/ui/api`, including whatever a proxy has put
   before it. The cookie is not sent to `/api`, `/docs`, `/admin` or `/torznab`.
 - No `Max-Age`, so it ends with the browser.
@@ -74,8 +76,8 @@ public document returns it.
 
 - Several replicas would need sticky sessions or a shared store. The MVP has one replica.
 - `/docs` still asks for the password itself, because the session is not valid there.
-- #12 can offer its operations to the UI by mounting its routes below `/ui/api`, as version 1 does. `/admin` stays
-  with HTTP Basic for scripts, and has to solve CSRF for browsers itself (ADR 018).
+- The operations of #12 are mounted below `/ui/api`, as version 1 is. `/admin` stays with HTTP Basic for scripts, and has a
+  protection against CSRF of its own (ADR 023).
 - Whoever can run a script in the page can act as the operator until the page is closed, but cannot take the session
   along. The content security policy of ADR 020 is there to prevent the first.
 

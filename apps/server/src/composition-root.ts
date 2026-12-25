@@ -218,14 +218,16 @@ async function assemble(
       clock,
       logger: root,
       isReady: () => ready,
+      admin: {
+        managed:
+          plugins === undefined || acquisition === undefined ? undefined : { plugins, acquisition },
+      },
       ui:
         assets === undefined
           ? undefined
           : {
               assets,
               version: SERVER_VERSION,
-              pluginMode: settings.pluginStore.mode,
-              plugins: async () => plugins?.status(),
             },
       ...(options.routes === undefined ? {} : { routes: options.routes }),
       ...(options.adminRoutes === undefined ? {} : { adminRoutes: options.adminRoutes }),

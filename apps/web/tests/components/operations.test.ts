@@ -142,7 +142,7 @@ describe('plugins', () => {
     };
     server.routes['GET plugins'] = plugins({
       restartRequired: true,
-      removed: [{ id: 'gone', version: '3.0.0' }],
+      removed: [{ id: 'gone', version: '3.0.0', state: 'stopped', activeCalls: 0 }],
       plugins: [
         plugin('one', { versions: [pluginVersion('1.0.0', { source: npm })] }),
         plugin('two', {
@@ -156,11 +156,10 @@ describe('plugins', () => {
         }),
         plugin('three', { enabled: false, pendingActivation: true }),
         plugin('four', { enabled: false, activeVersion: null }),
-        plugin('five', { pendingActivation: null }),
       ],
     });
     const page = await openApp('/plugins');
-    const [one, two, three, four, five] = page
+    const [one, two, three, four] = page
       .all('article')
       .map((element) => element.textContent.replaceAll(/\s+/g, ' '));
     expect(one).toContain('Running');
@@ -171,7 +170,6 @@ describe('plugins', () => {
     expect(two).toContain('running, previous');
     expect(three).toContain('Stops with a restart');
     expect(four).toContain('Disabled');
-    expect(five).toContain('State unknown');
     expect(page.text()).toContain('Restart required');
     expect(page.text()).toContain('gone 3.0.0');
     expect(page.text()).toContain('is not sandboxed');

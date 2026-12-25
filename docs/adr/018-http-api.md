@@ -1,6 +1,7 @@
 # ADR 018: HTTP API, authentication and Torznab
 
-Status: accepted (issue #7). Extended by [ADR 021](021-operator-sessions.md) for the web UI
+Status: accepted (issue #7). Extended by [ADR 021](021-operator-sessions.md) for the web UI, and by
+[ADR 023](023-administrative-api.md) for `/admin` and TLS
 
 ## Context
 
@@ -37,8 +38,9 @@ It validates, calls one service and maps the result. Search, ranking, identity a
 - Comparisons take constant time. Wrong attempts are counted by address. Missing credentials are not counted, because
   browsers ask first without.
 - Only the operator scope sends `WWW-Authenticate`, so a browser never asks for a password for the API.
-- **`/admin` exists and is empty.** #12 adds its routes through `adminRoutes`. Because browsers repeat Basic
-  credentials on their own, whatever changes state there needs protection against CSRF. That is up to #12.
+- **`/admin/v1` manages plugins** (ADR 023). Because browsers repeat Basic credentials on their own, whatever changes state
+  there needs a header against CSRF.
+- **The operator scope needs TLS** unless the operator turns that off (ADR 023).
 
 ### Admission
 
@@ -91,7 +93,7 @@ only harmless ASCII characters. Trickster opens no address from an artifact.
 
 - Links start with the configured public URL. `Host` and forwarded headers never take part. Without a configured URL the
   address the server listens on is used if it is a fixed one, else Torznab searches fail with an explanation.
-- `X-Forwarded-For` is believed only from configured addresses or networks. Names, numbers of hops and `/0` are refused,
+- `X-Forwarded-For` and `X-Forwarded-Proto` are believed only from configured addresses or networks. Names, numbers of hops and `/0` are refused,
   because they trust more than one would think.
 
 ## Alternatives
