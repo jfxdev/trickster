@@ -40,10 +40,12 @@ export interface CacheFactory {
 
 export type ProviderLoggerFactory = (providerId: string) => Logger;
 
-/** Fingerprints of content, as lower-case hexadecimal. */
+/** Fingerprints of content, as lower-case hexadecimal unless named otherwise. */
 export interface ContentHasher {
   sha1(bytes: Uint8Array): string;
   sha256(bytes: Uint8Array): string;
+  /** The same as `sha256`, as 32 bytes. Fast for short input. */
+  readonly sha256Bytes: (bytes: Uint8Array) => Uint8Array;
 }
 
 /** Keyed cryptography. The keys stay in the infrastructure. */
@@ -54,4 +56,12 @@ export interface TokenSealer {
   open(token: string): string | undefined;
   /** A stable fingerprint, 43 characters long, that does not reveal the text. */
   digest(text: string): string;
+}
+
+/** A keyed fingerprint. Only this service can compute one, and nobody can turn it back. */
+export interface KeyedDigest {
+  /** 64 lower-case hexadecimal characters. */
+  of(text: string): string;
+  /** Whether `candidate` is the digest of `text`. Takes the same time whatever the answer. */
+  matches(text: string, candidate: string): boolean;
 }

@@ -1,5 +1,6 @@
 import type { Clock, Logger, ReleaseRef } from '@trickster/sdk';
 import { KNOWN_RELEASES_SHARE, PROVIDER_CACHE_SHARE } from './application/cache/settings.js';
+import { createReleaseGuid } from './application/identity/release-guid.js';
 import { createIdentityLedger } from './application/identity/verified-identities.js';
 import type { Instrumentation } from './application/instrumentation.js';
 import type { ProviderIdentity } from './application/execution/provider-executor.js';
@@ -75,7 +76,15 @@ export function createSearchRuntime(options: SearchRuntimeOptions): SearchRuntim
   const keyOf = ({ id, version }: ProviderIdentity, ref: ReleaseRef) =>
     sealer.digest(JSON.stringify(['release', id, version, ref]));
   const identities = createIdentityLedger({ clock, keyOf });
-  const { resolution, publish } = createResolutionRuntime({ ...options, identities, keyOf });
+  // Its own key too, so that a GUID, which clients keep, matches nothing else.
+  const guidKey = secrets.apiKey.deriveKey('release-guid');
+  const guidOf = createReleaseGuid(createTokenSealer({ encryption: guidKey, digest: guidKey }));
+  const { resolution, publish } = createResolutionRuntime({
+    ...options,
+    identities,
+    guidOf,
+    keyOf,
+  });
   const shared = {
     calls,
     store,
@@ -94,6 +103,7 @@ export function createSearchRuntime(options: SearchRuntimeOptions): SearchRuntim
     priorityOf: (providerId) => settings.providers[providerId]?.priority ?? 0,
     identities,
     releaseId: publish,
+    guidOf,
   });
 
   return Object.freeze({

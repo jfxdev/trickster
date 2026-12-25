@@ -224,8 +224,7 @@ describe('identities', () => {
       ['a', '1'],
       ['b', '2'],
     ] as const) {
-      const verified = { infoHash: HASH, basis: 'torrent' } as const;
-      identities.record({ id, version: '1.0.0' }, releaseRef(ref), verified);
+      identities.record({ id, version: '1.0.0' }, releaseRef(ref), { v1: HASH, v2: null });
     }
     const { items } = await search();
     expect(items).toHaveLength(1);

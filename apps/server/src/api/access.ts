@@ -1,0 +1,111 @@
+import type { FastifyReply, FastifyRequest, onRequestAsyncHookHandler } from 'fastify';
+import type { AdmissionControl } from '../application/admission/admission.js';
+import type { Problem } from './errors.js';
+import type { FailureThrottle } from './failure-throttle.js';
+
+/** Compares in constant time. */
+export interface CredentialVerifier {
+  matches(candidate: string): boolean;
+}
+
+/** Reports a problem in the format of the endpoint. */
+export type ProblemSender = (reply: FastifyReply, problem: Problem) => FastifyReply;
+
+/** The only name for operator access. There are no users. */
+export const OPERATOR = 'admin';
+
+export interface CredentialOptions {
+  /** One for each kind of credential, so that wrong passwords do not lock out the API. */
+  readonly throttle: FailureThrottle;
+  /**
+   * Whether the request proves that it may pass. `missing` is not counted as an attempt, because browsers and
+   * many clients first ask without credentials.
+   */
+  readonly check: (request: FastifyRequest) => 'valid' | 'wrong' | 'missing';
+  readonly message: string;
+  readonly send: ProblemSender;
+  /** For browsers, to ask for credentials. */
+  readonly challenge?: string;
+}
+
+/** Lets only requests with valid credentials pass. Runs before anything of the request is read. */
+export function requireCredential(options: CredentialOptions): onRequestAsyncHookHandler {
+  const { throttle, check, message, send, challenge } = options;
+  return async (request, reply) => {
+    const wait = throttle.retryAfter(request.ip);
+    if (wait > 0) {
+      return send(reply, {
+        status: 429,
+        code: 'TOO_MANY_REQUESTS',
+        message: 'Too many failed attempts',
+        retryAfterMs: wait * 1000,
+      });
+    }
+    const verdict = check(request);
+    if (verdict === 'valid') return;
+    if (verdict === 'wrong') throttle.recordFailure(request.ip);
+    if (challenge !== undefined) reply.header('www-authenticate', challenge);
+    return send(reply, { status: 401, code: 'UNAUTHORIZED', message });
+  };
+}
+
+export function checkApiKey(apiKey: CredentialVerifier, presented: unknown) {
+  if (presented === undefined) return 'missing';
+  return typeof presented === 'string' && apiKey.matches(presented) ? 'valid' : 'wrong';
+}
+
+/** HTTP Basic (RFC 7617) with the fixed name `admin`. */
+export function checkPassword(password: CredentialVerifier, authorization: string | undefined) {
+  if (authorization === undefined) return 'missing';
+  const [, encoded] = /^basic +([A-Za-z0-9+/]+={0,2})$/i.exec(authorization) ?? [];
+  if (encoded === undefined) return 'wrong';
+  const text = Buffer.from(encoded, 'base64').toString('utf8');
+  const end = text.indexOf(':');
+  // The name is no secret, but the password is always compared, so that nothing shows which one was wrong.
+  const matches = password.matches(text.slice(end + 1));
+  return matches && end >= 0 && text.slice(0, end) === OPERATOR ? 'valid' : 'wrong';
+}
+
+/** Runs once the connection is done with this response, whether it was sent or not. */
+function onClose({ raw }: FastifyReply, work: () => void): void {
+  // The client may have gone while an earlier hook was running.
+  if (raw.destroyed) work();
+  else raw.once('close', work);
+}
+
+/** Takes a place among the requests in progress, and gives it back when the connection is done with it. */
+export function admitRequests(
+  admission: AdmissionControl,
+  send: ProblemSender,
+): onRequestAsyncHookHandler {
+  return async (_request, reply) => {
+    const place = admission.admit();
+    if (place.admitted) {
+      onClose(reply, () => {
+        place.release();
+      });
+      return;
+    }
+    const { reason, retryAfterMs } = place;
+    return send(
+      reply,
+      reason === 'rate'
+        ? { status: 429, code: 'TOO_MANY_REQUESTS', message: 'Too many requests', retryAfterMs }
+        : { status: 503, code: 'OVERLOADED', message: 'Too many requests at once', retryAfterMs },
+    );
+  };
+}
+
+/**
+ * Aborts when the client has gone before it got its answer. `request.signal` of Fastify is not used, because it
+ * follows the stream of the request, which already closes once a body has been read.
+ */
+export function clientSignal(reply: FastifyReply): AbortSignal {
+  const controller = new AbortController();
+  onClose(reply, () => {
+    if (!reply.raw.writableFinished) {
+      controller.abort(new DOMException('The client has gone', 'AbortError'));
+    }
+  });
+  return controller.signal;
+}

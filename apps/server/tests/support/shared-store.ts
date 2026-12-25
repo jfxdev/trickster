@@ -46,6 +46,11 @@ export function createFakeShared() {
       session += 1;
     },
     snapshot: () => new Map(values),
+    /** Another server takes over with an earlier state, and the client does not notice. */
+    failOver: (snapshot: ReadonlyMap<string, string>) => {
+      values.clear();
+      for (const [key, value] of snapshot) values.set(key, value);
+    },
     /** Whether deletions work. Reads do in any case, as with a replica that is read-only. */
     allowDeletes: (allowed: boolean) => {
       deletes = allowed;

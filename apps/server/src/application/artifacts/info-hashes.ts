@@ -13,6 +13,11 @@ export function includesHash({ v1, v2 }: InfoHashes, infoHash: string): boolean 
   return infoHash === v1 || infoHash === v2;
 }
 
+/** Whether every hash that `some` names is one of `all`. */
+export function areIncluded(some: InfoHashes, all: InfoHashes): boolean {
+  return (some.v1 === null || some.v1 === all.v1) && (some.v2 === null || some.v2 === all.v2);
+}
+
 /** The one to use where there is room for one only. */
 export function mainHash(hashes: InfoHashes): string {
   return hashes.v1 === null ? hashes.v2 : hashes.v1;

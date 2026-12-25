@@ -7,7 +7,8 @@ import type { Relevance } from '../ranking/ranker.js';
 /**
  * How far it is known what a release is.
  *
- * - `verified`: this application has examined the artifact that the release leads to.
+ * - `verified`: this application has examined the torrent metadata that the release leads to, but no
+ *   payload.
  * - `declared`: the source states an info hash, which nobody has checked. `release.provenance` tells
  *   whether the provider read or guessed it. It proves nothing, least of all that two releases are equal.
  * - `unknown`: there is no info hash.
@@ -19,6 +20,12 @@ export type ReleaseIdentity =
 
 /** A release as one provider described it. */
 export interface SourceRelease {
+  /**
+   * Recognizes this release in other responses, unlike `release.id`, which differs in each. It cannot be
+   * resolved and does not identify content. Every alternative has its own. See ADR 017.
+   */
+  readonly guid: string;
+  /** Its `id` is what can be resolved, for a limited time. */
   readonly release: Release;
   readonly provider: ProviderIdentity;
   /**

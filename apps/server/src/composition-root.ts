@@ -1,11 +1,12 @@
 import type { Clock } from '@trickster/sdk';
 import type { FastifyPluginCallback } from 'fastify';
 import type { DestinationStream } from 'pino';
-import { buildApp } from './api/app.js';
-import { createFailureThrottle } from './api/failure-throttle.js';
+import type { buildApp } from './api/app.js';
+import { createApi } from './api-composition.js';
 import { createProviderCaches } from './application/cache/provider-caches.js';
 import { PROVIDER_CACHE_SHARE } from './application/cache/settings.js';
 import { createCounters, type Counters } from './application/instrumentation.js';
+import { createRefusalLog, noticeRefusals } from './application/execution/refusals.js';
 import type { SourceStatus } from './application/network/governor.js';
 import type { ProviderLoader, ScraperFactory } from './application/ports.js';
 import type { PluginManager } from './application/plugins/plugin-manager.js';
@@ -49,7 +50,10 @@ export interface ApplicationOptions {
   readonly network?: NetworkOverrides;
   readonly clock?: Clock;
   readonly logDestination?: DestinationStream;
+  /** More routes under `/api`, behind the API key. */
   readonly routes?: FastifyPluginCallback;
+  /** Routes under `/admin`, behind the operator password. */
+  readonly adminRoutes?: FastifyPluginCallback;
 }
 
 export interface Application {
@@ -133,10 +137,14 @@ export async function createApplication(options: ApplicationOptions): Promise<Ap
     maxBytes: Math.floor(settings.cache.maxBytes * PROVIDER_CACHE_SHARE),
     maxEntries: settings.cache.maxEntries,
   });
+  const refusals = createRefusalLog();
   const contexts: ContextDependencies = {
     clock,
     logger: providerLogger,
-    scrapers: options.scrapers ?? (network as NonNullable<typeof network>).scrapers,
+    scrapers: noticeRefusals(
+      options.scrapers ?? (network as NonNullable<typeof network>).scrapers,
+      refusals,
+    ),
     caches: createProviderCaches(providerStore, providerLogger),
   };
   const executor = createInProcessExecutor({ registration, contexts });
@@ -145,6 +153,7 @@ export async function createApplication(options: ApplicationOptions): Promise<Ap
     executor,
     clock,
     instrumentation: counters,
+    refusals,
     limits: settings.search,
   });
 
@@ -174,12 +183,20 @@ export async function createApplication(options: ApplicationOptions): Promise<Ap
   let ready = true;
   let app: ReturnType<typeof buildApp>;
   try {
-    app = buildApp({
+    app = createApi({
+      services: {
+        search: searching.search,
+        resolution: searching.resolution,
+        providers: () => calls.providers(),
+        sources,
+      },
+      settings,
+      secrets,
+      clock,
       logger: root,
-      apiKey: secrets.apiKey,
-      throttle: createFailureThrottle(clock),
       isReady: () => ready,
       ...(options.routes === undefined ? {} : { routes: options.routes }),
+      ...(options.adminRoutes === undefined ? {} : { adminRoutes: options.adminRoutes }),
     });
     await app.ready();
   } catch (error) {
@@ -201,7 +218,7 @@ export async function createApplication(options: ApplicationOptions): Promise<Ap
     plugins,
     counters,
     sources,
-    start: () => app.listen(settings.server),
+    start: () => app.listen({ host: settings.server.host, port: settings.server.port }),
     stop: async () => {
       ready = false;
       searching.refuse();

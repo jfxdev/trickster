@@ -42,7 +42,9 @@ async function start({ yaml = PROVIDERS, env = {}, sampleFails = false } = {}) {
         return createFixtureScraper({
           manifest,
           signal,
-          routes: (mock ? scenarios : sampleScenarios).search.routes,
+          routes: ['search', 'resolve'].flatMap(
+            (name) => (mock ? scenarios : sampleScenarios)[name as 'search' | 'resolve'].routes,
+          ),
           ...(!mock && sampleFails
             ? { failWith: new ProviderError('CHALLENGE_REQUIRED', 'private detail') }
             : {}),
@@ -163,13 +165,29 @@ describe('with Redis', () => {
     expect(entries.length).toBeGreaterThan(0);
     for (const [key, value] of entries) {
       expect(key).toMatch(
-        /^trickster:[\w-]{12}\.1\.0:search:1:(?:mock:0\.2\.0|sample:1\.0\.0):[\w-]{43}$/,
+        /^trickster:[\w-]{12}\.1\.0:search:1:(?:mock:0\.2\.0|sample:1\.0\.0):0:[\w-]{43}$/,
       );
       expect(value).toMatch(/^[\w-]+$/);
       expect(Buffer.from(value, 'base64url').toString('latin1')).not.toMatch(/Reel|Lighthouse/);
     }
     expect(new Set(entries.map(([key]) => key.split(':')[1])).size).toBe(2);
     expect(before.logs.text() + after.logs.text()).not.toContain('hunter2');
+    await redis.stop();
+  });
+
+  it('never sees an artifact or anything about a resolution', async () => {
+    const redis = await startFakeRedis();
+    const { application, logs, search } = await start({ env: { TRICKSTER_REDIS_URL: redis.url } });
+    await connected(logs);
+    const { items } = await search();
+    const before = new Map(redis.values);
+    for (const { release } of items) {
+      const outcome = await application.resolution.resolve(release.id, {
+        signal: new AbortController().signal,
+      });
+      expect(outcome.ok).toBe(true);
+    }
+    expect(new Map(redis.values)).toEqual(before);
     await redis.stop();
   });
 

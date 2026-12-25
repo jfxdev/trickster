@@ -6,8 +6,8 @@
   "categories": ["movie"],
   "capabilities": {
     "transports": ["http"],
-    "pagination": { "mode": "none" },
-    "searchFields": []
+    "pagination": { "mode": "cursor", "maxPageSize": 2 },
+    "searchFields": ["year"]
   },
   "allowedHosts": ["files.external.example"],
   "ratePolicy": { "requestsPerSecond": 1, "burst": 1, "maxConcurrency": 1 },

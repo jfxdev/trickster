@@ -45,10 +45,11 @@ export interface LoadRequest<T> {
   /** Also applies to a value that was stored while another lifetime was in force. */
   lifetime(value: T): Lifetime;
   /**
-   * When the source last refused its content, whatever it was asked for, in epoch milliseconds. A
-   * value from before that no longer stands in for a failure.
+   * Whether the source has refused its content since this request was made, whatever it was asked for.
+   * From then on no older value is used, and an answer that was on its way is not kept. The key must
+   * tell requests from before a refusal apart from later ones.
    */
-  refusedAt?(): number | undefined;
+  withdrawn?(): boolean;
   /** `signal` aborts once no caller is waiting any more. Bounds its own time. */
   fetch(signal: AbortSignal): Promise<Fetched<T>>;
 }
@@ -87,9 +88,8 @@ type Settled<T> =
 interface FlightState<T> {
   readonly abandon: AbortController;
   /** An expired value, once the store has returned one. */
-  expired:
-    { readonly value: T; readonly storedAt: number; readonly staleUntil: number } | undefined;
-  readonly refusedAt: () => number | undefined;
+  expired: { readonly value: T; readonly staleUntil: number } | undefined;
+  readonly withdrawn: () => boolean;
   waiting: number;
 }
 
@@ -143,7 +143,7 @@ export function createResponseCache<T>(options: ResponseCacheOptions<T>): Respon
     if (freshMs <= 0) return undefined;
     const freshUntil = Math.min(chosen, storedAt + freshMs);
     const fresh = clock.now() < freshUntil;
-    return { value, storedAt, fresh, staleUntil: freshUntil + staleMs };
+    return { value, fresh, staleUntil: freshUntil + staleMs };
   }
 
   async function keep(key: string, value: T, { freshMs, staleMs }: Lifetime): Promise<void> {
@@ -163,14 +163,16 @@ export function createResponseCache<T>(options: ResponseCacheOptions<T>): Respon
   async function settle(request: LoadRequest<T>, flight: FlightState<T>): Promise<Settled<T>> {
     const { signal } = flight.abandon;
     const found = await lookUp(request);
-    if (found?.fresh === true) return { ok: true, value: found.value, origin: 'cache' };
+    if (found?.fresh === true && !flight.withdrawn()) {
+      return { ok: true, value: found.value, origin: 'cache' };
+    }
     flight.expired = found;
     if (signal.aborted) return { ok: false, error: failure('CANCELLED') };
 
     const fetched = await request.fetch(signal);
     if (fetched.ok) {
       const { value } = fetched;
-      await keep(request.key, value, request.lifetime(value));
+      if (!flight.withdrawn()) await keep(request.key, value, request.lifetime(value));
       return { ok: true, value, origin: 'source' };
     }
     if (REFUSALS.has(fetched.error.code)) {
@@ -183,10 +185,7 @@ export function createResponseCache<T>(options: ResponseCacheOptions<T>): Respon
 
   function fallBack(flight: FlightState<T>, error: ExecutionFailure): Settled<T> {
     const { expired } = flight;
-    const usable =
-      expired !== undefined &&
-      clock.now() < expired.staleUntil &&
-      expired.storedAt > (flight.refusedAt() ?? -Infinity);
+    const usable = expired !== undefined && clock.now() < expired.staleUntil && !flight.withdrawn();
     if (!usable || !STALE_IF.has(error.code)) return { ok: false, error };
     return { ok: true, value: expired.value, origin: 'cache', stale: error };
   }
@@ -195,7 +194,7 @@ export function createResponseCache<T>(options: ResponseCacheOptions<T>): Respon
     const state: FlightState<T> = {
       abandon: new AbortController(),
       expired: undefined,
-      refusedAt: () => request.refusedAt?.(),
+      withdrawn: () => request.withdrawn?.() ?? false,
       waiting: 0,
     };
     const result = settle(request, state).catch((): Settled<T> => ({

@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { inspect } from 'node:util';
 import { afterAll, describe, expect, it } from 'vitest';
+import { API_CEILINGS, DEFAULT_API } from '../src/application/admission/settings.js';
 import { CACHE_CEILINGS, DEFAULT_CACHE } from '../src/application/cache/settings.js';
 import { DEFAULT_LIMITS, LIMIT_CEILINGS } from '../src/application/network/limits.js';
 import {
@@ -145,7 +146,8 @@ describe('ranking weights', () => {
 describe('settings', () => {
   it('has safe defaults', () => {
     expect(loadSettings({})).toEqual({
-      server: { host: '127.0.0.1', port: 8080 },
+      server: { host: '127.0.0.1', port: 8080, publicUrl: undefined, trustedProxies: [] },
+      api: DEFAULT_API,
       logging: { level: 'info' },
       scraper: DEFAULT_LIMITS,
       search: DEFAULT_SEARCH,
@@ -172,7 +174,8 @@ describe('settings', () => {
       ].join('\n'),
     );
     expect(loadSettings(env)).toEqual({
-      server: { host: '0.0.0.0', port: 9000 },
+      server: { host: '0.0.0.0', port: 9000, publicUrl: undefined, trustedProxies: [] },
+      api: DEFAULT_API,
       logging: { level: 'debug' },
       scraper: DEFAULT_LIMITS,
       search: DEFAULT_SEARCH,
@@ -192,8 +195,59 @@ describe('settings', () => {
       TRICKSTER_PORT: '1234',
       TRICKSTER_LOG_LEVEL: 'warn',
     });
-    expect(overridden.server).toEqual({ host: '::1', port: 1234 });
+    expect(overridden.server).toMatchObject({ host: '::1', port: 1234 });
     expect(overridden.logging.level).toBe('warn');
+  });
+
+  it('reads how clients and proxies reach the service, and the environment wins', () => {
+    const env = file(
+      'proxy.yaml',
+      'version: 1\nserver: { publicUrl: "https://a.example/x/", trustedProxies: [10.0.0.0/8, "::1"] }',
+    );
+    expect(loadSettings(env).server).toMatchObject({
+      publicUrl: 'https://a.example/x',
+      trustedProxies: ['10.0.0.0/8', '::1'],
+    });
+    const overridden = loadSettings({
+      ...env,
+      TRICKSTER_PUBLIC_URL: 'http://192.0.2.1:8080',
+      TRICKSTER_TRUSTED_PROXIES: ' 172.18.0.2, fd00::/8 ',
+    });
+    expect(overridden.server).toMatchObject({
+      publicUrl: 'http://192.0.2.1:8080',
+      trustedProxies: ['172.18.0.2', 'fd00::/8'],
+    });
+  });
+
+  it.each([
+    'a.example',
+    'ftp://a.example',
+    'javascript:alert(1)',
+    'https://user:hunter2@a.example',
+    'https://a.example/?key=hunter2',
+    'https://a.example/#x',
+    'https://a.example/a b',
+  ])('rejects the public URL %s without repeating it', (url) => {
+    const load = () => loadSettings({ TRICKSTER_PUBLIC_URL: url });
+    expect(load).toThrow('TRICKSTER_PUBLIC_URL');
+    expect(load).not.toThrow('hunter2');
+  });
+
+  it.each(['true', '*', '1', 'proxy.example', 'loopback', '0.0.0.0/0', '::/0', '10.0.0.0/33'])(
+    'rejects %s as a trusted proxy',
+    (proxy) => {
+      expect(() => loadSettings({ TRICKSTER_TRUSTED_PROXIES: proxy })).toThrow(
+        'TRICKSTER_TRUSTED_PROXIES',
+      );
+    },
+  );
+
+  it.each(Object.entries<number>({ ...API_CEILINGS }))('bounds api.%s', (name, ceiling: number) => {
+    const read = (value: number) =>
+      loadSettings(file('api.yaml', `version: 1\napi: { ${name}: ${String(value)} }`)).api;
+    expect(read(ceiling)).toEqual({ ...DEFAULT_API, [name]: ceiling });
+    expect(() => read(ceiling + 1)).toThrow(`api.${name}`);
+    expect(() => read(0)).toThrow(`api.${name}`);
   });
 
   it('bounds how long the ID of a release can be resolved', () => {

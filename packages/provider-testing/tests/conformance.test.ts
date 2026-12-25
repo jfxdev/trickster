@@ -64,6 +64,16 @@ describe('the conformance kit detects violations', () => {
     expect(found.join('\n')).toContain(message);
   });
 
+  it('flags references that differ although the source answers the same', async () => {
+    let count = 0;
+    const search = mapPage((page) => ({
+      items: page.items.map((item) => ({ ...item, ref: `sample:${String((count += 1))}` })),
+    }));
+    await expect(failures(sampleProvider({ search }))).resolves.toEqual([
+      'a repeated search returns the same references: the source answered the same, but the references differ',
+    ]);
+  });
+
   it('flags swallowed errors and ignored cancellation', async () => {
     const search: Provider['search'] = async (query, context) => {
       try {

@@ -64,7 +64,14 @@ function policyFor(file) {
       case 'api':
         return {
           layer: 'API',
-          bare: [/^@trickster\/sdk$/, /^fastify$/, /^zod$/, /^node:crypto$/],
+          bare: [
+            /^@trickster\/sdk$/,
+            /^fastify$/,
+            /^zod$/,
+            /^node:crypto$/,
+            // Only one file describes and documents the API.
+            ...(rest[1] === 'docs.ts' ? [/^@fastify\/swagger(-ui)?$/] : []),
+          ],
           within: inside('domain', 'application', 'api'),
         };
       default: {

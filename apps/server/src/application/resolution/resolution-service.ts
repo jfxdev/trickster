@@ -1,11 +1,12 @@
 import type { Artifact, Clock, Logger } from '@trickster/sdk';
-import { includesHash, mainHash, type InfoHashes } from '../artifacts/info-hashes.js';
+import { areIncluded, includesHash, mainHash, type InfoHashes } from '../artifacts/info-hashes.js';
 import { readMagnet } from '../artifacts/magnet.js';
 import { ArtifactProblem } from '../artifacts/problem.js';
 import { inspectTorrent } from '../artifacts/torrent.js';
 import type { CacheStore } from '../cache/cache-store.js';
 import { createResponseCache } from '../cache/response-cache.js';
 import { failure as executionFailure } from '../execution/failure.js';
+import type { ReleaseGuid } from '../identity/release-guid.js';
 import type { IdentityLedger } from '../identity/verified-identities.js';
 import type { Instrumentation } from '../instrumentation.js';
 import { isTimeout } from '../network/failure.js';
@@ -24,10 +25,11 @@ import type {
 } from './result.js';
 
 export interface ResolutionServiceOptions {
-  readonly calls: Pick<ProviderCalls, 'resolve'>;
+  readonly calls: Pick<ProviderCalls, 'resolve' | 'refusals'>;
   readonly references: Pick<ReferenceCodec, 'open'>;
   readonly known: Pick<KnownReleases, 'recall'>;
   readonly identities: IdentityLedger;
+  readonly guidOf: ReleaseGuid;
   readonly hasher: ContentHasher;
   readonly clock: Clock;
   readonly logger: Logger;
@@ -90,7 +92,8 @@ const NOWHERE: CacheStore = {
 export function createResolutionService(
   options: ResolutionServiceOptions,
 ): ArtifactResolutionService {
-  const { calls, references, known, identities, hasher, clock, logger, instrumentation } = options;
+  const { calls, references, known, identities, guidOf } = options;
+  const { hasher, clock, logger, instrumentation } = options;
   // Only for sharing one call among everybody who waits for the same thing.
   const flights = createResponseCache<Inspected>({
     store: NOWHERE,
@@ -130,18 +133,27 @@ export function createResolutionService(
     }
   }
 
+  /** Tells the ledger what the reference leads to now. */
   function identify(
-    { infoHash: expected }: ReleaseReference,
+    { provider, ref, infoHash: expected }: ReleaseReference,
     { type, infoHash: declared }: Artifact,
     infoHashes: InfoHashes,
   ): Exclude<ReleaseIdentity, { status: 'unknown' }> {
-    // Both declarations have been checked. One of them is preferred, so that search recognizes it.
-    const infoHash = expected ?? declared ?? mainHash(infoHashes);
-    return Object.freeze(
-      type === 'torrent'
-        ? { status: 'verified', infoHash, basis: 'torrent' }
-        : { status: 'declared', infoHash },
-    );
+    if (type === 'torrent') {
+      return Object.freeze({
+        status: 'verified',
+        ...identities.record(provider, ref, infoHashes),
+      });
+    }
+    const verified = identities.find(provider, ref);
+    // The reference leads somewhere else by now, though this proves nothing about where.
+    if (verified !== undefined && !areIncluded(infoHashes, verified.infoHashes)) {
+      identities.forget(provider, ref);
+    }
+    return Object.freeze({
+      status: 'declared',
+      infoHash: expected ?? declared ?? mainHash(infoHashes),
+    });
   }
 
   async function run(
@@ -151,7 +163,8 @@ export function createResolutionService(
   ): Promise<ResolvedArtifact> {
     const { provider, ref } = reference;
     const loaded = await flights.load({
-      key: JSON.stringify([provider.id, provider.version, ref]),
+      // With the count, so that nobody joins a call from before a refusal.
+      key: JSON.stringify([provider.id, provider.version, calls.refusals(provider), ref]),
       signal,
       lifetime: () => ({ freshMs: 0, staleMs: 0 }),
       fetch: async (shared) => {
@@ -180,8 +193,8 @@ export function createResolutionService(
     const { metadata, provenance, conflicts, omitted } = mergeMetadata(before, artifact);
     // The declaration of the search is kept if the provider did not repeat it.
     const infoHash = artifact.infoHash ?? reference.infoHash;
-    const source = artifact.infoHash === null ? before : artifact;
-    const origin = infoHash === null ? undefined : source?.provenance['infoHash'];
+    const origin =
+      artifact.infoHash === null ? reference.infoHashOrigin : artifact.provenance['infoHash'];
     const described = {
       metadata,
       infoHash,
@@ -191,16 +204,8 @@ export function createResolutionService(
       }),
     };
     const identity = identify(reference, artifact, infoHashes);
-    if (identity.status === 'verified') {
-      identities.record(provider, ref, identity);
-    } else {
-      const verified = identities.find(provider, ref)?.infoHash;
-      // The reference leads somewhere else by now, though this proves nothing about where.
-      if (verified !== undefined && !includesHash(infoHashes, verified)) {
-        identities.forget(provider, ref);
-      }
-    }
     return Object.freeze({
+      guid: guidOf(provider, ref),
       provider,
       artifact: Object.freeze(
         artifact.type === 'torrent'
@@ -210,6 +215,7 @@ export function createResolutionService(
       ),
       identity,
       infoHashes,
+      searchMetadata: before === undefined ? 'unavailable' : 'merged',
       conflicts,
       omitted,
     });

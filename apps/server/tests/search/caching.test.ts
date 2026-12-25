@@ -1,8 +1,8 @@
 import { createFakeClock } from '@trickster/provider-testing';
-import { ProviderError, releaseRef } from '@trickster/sdk';
+import { ProviderError, releaseRef, searchQuerySchema } from '@trickster/sdk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryStore } from '../../src/infrastructure/cache/memory-store.js';
-import { fakeRelease, type FakeProvider } from '../../../../tests/support/fake-executor.js';
+import { after, fakeRelease, type FakeProvider } from '../../../../tests/support/fake-executor.js';
 import { createHarness, MOVIE, names, page } from '../support/search.js';
 
 beforeEach(() => {
@@ -146,6 +146,81 @@ describe('caching search pages', () => {
       expect(counts()['cache/search/a/stale'] ?? 0).toBe(0);
     },
   );
+
+  describe('around a refusal', () => {
+    const denied = () => {
+      throw new ProviderError('ACCESS_DENIED', 'no');
+    };
+    const A = { id: 'a', version: '1.0.0' };
+    const { signal } = new AbortController();
+
+    it('withdraws pages that are still fresh, for good', async () => {
+      const { search, calls, executor } = createHarness({
+        providers: [{ ...one(), health: denied }],
+      });
+      await search();
+      await search();
+      expect(executor.calls).toHaveLength(1);
+      await calls.health(A, signal);
+      await search();
+      expect(executor.calls).toHaveLength(3);
+      // What the source says from now on is kept again.
+      await search();
+      expect(executor.calls).toHaveLength(3);
+    });
+
+    it('leaves the pages of other sources alone', async () => {
+      const { search, calls, executor } = createHarness({
+        providers: [{ ...one(), health: denied }, { ...one({ id: 'b' }) }],
+      });
+      await search();
+      await calls.health(A, signal);
+      await search();
+      expect(executor.calls.map(({ id }) => id)).toEqual(['a', 'b', 'a', 'a']);
+    });
+
+    it('neither keeps nor shares a page that was on its way', async () => {
+      const { search, calls, executor } = createHarness({
+        providers: [
+          { manifest: { id: 'a' }, search: () => after(100, () => page(['x'])), health: denied },
+        ],
+      });
+      const running = search();
+      await vi.advanceTimersByTimeAsync(10);
+      await calls.health(A, signal);
+      const later = search();
+      await vi.advanceTimersByTimeAsync(10);
+      // The later search does not wait for an answer that has been withdrawn.
+      const searches = () => executor.calls.filter(({ request }) => request.operation === 'search');
+      expect(searches()).toHaveLength(2);
+      await vi.advanceTimersByTimeAsync(100);
+      // Whoever asked before still gets it.
+      expect((await Promise.all([running, later])).map(names)).toEqual([['x'], ['x']]);
+      await search();
+      expect(searches()).toHaveLength(2);
+    });
+
+    it('also withdraws what the source said about its health', async () => {
+      const { calls, health, executor } = createHarness({
+        providers: [
+          {
+            ...one({}, denied),
+            health: () => ({ status: 'healthy', checkedAt: Date.now() }),
+          },
+        ],
+      });
+      await health.check('a', signal);
+      await health.check('a', signal);
+      expect(executor.calls).toHaveLength(1);
+      await calls.search(A, searchQuerySchema.parse(MOVIE), signal);
+      await health.check('a', signal);
+      expect(executor.calls.map(({ request }) => request.operation)).toEqual([
+        'health',
+        'search',
+        'health',
+      ]);
+    });
+  });
 
   it('does not keep pages with signed URLs or credentials', async () => {
     const release = fakeRelease('x', {

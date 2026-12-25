@@ -4,10 +4,9 @@ A standalone, API-first discovery and torrent metadata resolution service for **
 distribution sources. It returns normalized release descriptions and validated artifact
 references; it never transfers payloads.
 
-> **Status:** early development. The provider contract, registry, conformance toolkit, a secured
-> HTTP skeleton, the shared scraper, plugin loading from a local directory, search and resolution exist,
-> and a container image can be built locally. Search and resolution have no HTTP endpoint yet, and there is
-> no official release. See epic #1.
+> **Status:** early development. The provider contract, registry, conformance toolkit, the shared scraper,
+> plugin loading from a local directory, search, resolution, the REST API and Torznab exist, and a container
+> image can be built locally. There is no official release. See epic #1.
 
 Trickster ships no real source integrations. Providers are independently maintained plugins, and
 you are responsible for being authorized to use the sources they access. **Plugins run inside the
@@ -31,12 +30,15 @@ pnpm start
 curl http://127.0.0.1:8080/healthz
 ```
 
-| Endpoint                      | Access                                       |
-| ----------------------------- | -------------------------------------------- |
-| `GET /healthz`, `GET /readyz` | Public                                       |
-| `/api/*`                      | `X-API-Key` header. No routes yet (issue #7) |
+| Endpoint                      | Access                                                                 |
+| ----------------------------- | ---------------------------------------------------------------------- |
+| `GET /healthz`, `GET /readyz` | Public                                                                 |
+| `/api/v1/*`                   | `X-API-Key` header. See the [REST API](docs/api.md)                    |
+| `/torznab/api`                | The same key, or `apikey` in the query. See [Torznab](docs/torznab.md) |
+| `/docs`, `/openapi.json`      | HTTP Basic: `admin` and `TRICKSTER_PASSWORD`                           |
 
-Put TLS in front of the service. Rotate a secret by changing it and restarting.
+Put TLS in front of the service: [Behind a reverse proxy](docs/reverse-proxy.md). Rotate a secret by changing it and
+restarting. A new API key also gives every release a new GUID.
 
 ### In a container
 
@@ -51,18 +53,20 @@ for third-party terms.
 
 ## Configuration
 
-| Variable                | Default     | Notes                                                                                  |
-| ----------------------- | ----------- | -------------------------------------------------------------------------------------- |
-| `TRICKSTER_PASSWORD`    | required    | At least 12 characters; reserved for operator access                                   |
-| `TRICKSTER_API_KEY`     | required    | At least 32 characters, no spaces; different from the password                         |
-| `TRICKSTER_HOST`        | `127.0.0.1` |                                                                                        |
-| `TRICKSTER_PORT`        | `8080`      |                                                                                        |
-| `TRICKSTER_LOG_LEVEL`   | `info`      | `fatal`, `error`, `warn`, `info`, `debug`, `silent`                                    |
-| `TRICKSTER_CONFIG_FILE` | none        | Optional YAML file                                                                     |
-| `TRICKSTER_PLUGIN_DIR`  | none        | Absolute path of the plugin directory; may be read-only                                |
-| `TRICKSTER_PLUGIN_MODE` | `manual`    | `managed` uses the plugin store instead: [Managing plugins](docs/plugin-management.md) |
-| `TRICKSTER_DATA_DIR`    | `/data`     | Absolute path of the persistent directory; only used in managed mode                   |
-| `TRICKSTER_REDIS_URL`   | none        | Optional cache for what exceeds memory: [Searching](docs/search.md)                    |
+| Variable                    | Default     | Notes                                                                                                |
+| --------------------------- | ----------- | ---------------------------------------------------------------------------------------------------- |
+| `TRICKSTER_PASSWORD`        | required    | At least 12 characters; for the documentation and administration                                     |
+| `TRICKSTER_API_KEY`         | required    | At least 32 characters, no spaces; different from the password                                       |
+| `TRICKSTER_HOST`            | `127.0.0.1` |                                                                                                      |
+| `TRICKSTER_PORT`            | `8080`      |                                                                                                      |
+| `TRICKSTER_PUBLIC_URL`      | see notes   | Where clients reach the service. Needed for Torznab links unless `TRICKSTER_HOST` is a fixed address |
+| `TRICKSTER_TRUSTED_PROXIES` | none        | Reverse proxies that may state a client's address: [Behind a reverse proxy](docs/reverse-proxy.md)   |
+| `TRICKSTER_LOG_LEVEL`       | `info`      | `fatal`, `error`, `warn`, `info`, `debug`, `silent`                                                  |
+| `TRICKSTER_CONFIG_FILE`     | none        | Optional YAML file                                                                                   |
+| `TRICKSTER_PLUGIN_DIR`      | none        | Absolute path of the plugin directory; may be read-only                                              |
+| `TRICKSTER_PLUGIN_MODE`     | `manual`    | `managed` uses the plugin store instead: [Managing plugins](docs/plugin-management.md)               |
+| `TRICKSTER_DATA_DIR`        | `/data`     | Absolute path of the persistent directory; only used in managed mode                                 |
+| `TRICKSTER_REDIS_URL`       | none        | Optional cache for what exceeds memory: [Searching](docs/search.md)                                  |
 
 Environment variables override the file. Unknown keys are rejected.
 
@@ -70,6 +74,7 @@ Environment variables override the file. Unknown keys are rejected.
 version: 1
 server: { host: 127.0.0.1, port: 8080 }
 logging: { level: info }
+api: { requestsPerMinute: 300, maxConcurrentRequests: 32 }
 plugins:
   directory: /plugins # or TRICKSTER_PLUGIN_DIR
   allow: # only plugins listed here are read
@@ -118,8 +123,9 @@ scraper: { requestsPerSecond: 0.5, browserContexts: 1 }
 A source that rate limits, refuses or challenges is left alone for a cooldown period. That does not
 affect `/healthz` or `/readyz`.
 
-Ten wrong API keys from one address within a minute block that address for the rest of the minute.
-Behind a reverse proxy all clients share one address, so this blocks everyone.
+Ten wrong API keys or passwords from one address within a minute block that address for the rest of the
+minute. Behind a reverse proxy all clients share one address unless you
+[name the proxy](docs/reverse-proxy.md).
 
 ## Write a provider
 
@@ -163,14 +169,16 @@ manifest and publish a new version; remove it after the announced date.
 | `pnpm format:check`            | Formatting                                                                                     |
 | `pnpm check:deps`              | Dependency graph, exact versions, no install scripts                                           |
 | `pnpm test:coverage`           | Tests with 80% gates, globally and per package                                                 |
-| `pnpm test:pack`               | External plugin against the packed SDK (run `pnpm build` first)                                |
+| `pnpm test:pack`               | External plugin against the packed SDK, up to a resolved artifact (run `pnpm build` first)     |
 | `pnpm check:*`                 | Also `licenses`, `packages`, `browser` and `release`, see [supply chain](docs/supply-chain.md) |
 | `pnpm bench:search`            | Measure the search fan-out (run `pnpm build` first)                                            |
 | `pnpm bench:ranking`           | Measure the ranking (run `pnpm build` first)                                                   |
+| `pnpm bench:artifacts`         | Measure the checks of artifacts (run `pnpm build` first)                                       |
 | `pnpm container:smoke <image>` | Run and inspect a built container image                                                        |
 
 Tests run offline, but need the Chromium build above, `openssl` and a non-root user. `test:pack` installs packages, so it needs the registry or a warm pnpm store.
 
 Layout and dependency rules are in [ADR 001](docs/adr/001-monorepo.md); the other decisions are in
-[`docs/adr`](docs/adr). [Running providers](docs/provider-execution.md) explains how server code calls a
+[`docs/adr`](docs/adr). [Acceptance](docs/acceptance.md) maps requirements to tests.
+[Running providers](docs/provider-execution.md) explains how server code calls a
 provider. MIT licensed.

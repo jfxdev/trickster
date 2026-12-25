@@ -1,3 +1,4 @@
+export * from './application/admission/settings.js';
 export * from './application/cache/cache-store.js';
 export * from './application/cache/response-cache.js';
 export * from './application/cache/settings.js';

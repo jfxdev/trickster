@@ -1,4 +1,4 @@
-import type { Category, Clock, ReleaseCandidate, ReleaseRef } from '@trickster/sdk';
+import type { Category, Clock, Provenance, ReleaseCandidate, ReleaseRef } from '@trickster/sdk';
 import type { ProviderIdentity } from '../execution/provider-executor.js';
 import type { TokenSealer } from '../ports.js';
 
@@ -7,7 +7,7 @@ const PURPOSE = 'release-reference';
 /** Raised when the content below changes, so that references of another server are refused. */
 const FORMAT = 1;
 /** The SDK's limit for the ID of a release. */
-const MAX_LENGTH = 4096;
+export const MAX_REFERENCE_LENGTH = 4096;
 
 /** What a public release ID stands for. */
 export interface ReleaseReference {
@@ -17,6 +17,8 @@ export interface ReleaseReference {
   readonly category: Category;
   /** Declared by the source when the release was found. */
   readonly infoHash: string | null;
+  /** Absent if it is unknown. */
+  readonly infoHashOrigin?: Provenance;
 }
 
 interface Header {
@@ -27,13 +29,15 @@ interface Header {
   readonly version: string;
   readonly category: Category;
   readonly infoHash: string | null;
+  /** Added later, so an older reference may lack it. */
+  readonly infoHashOrigin?: Provenance;
 }
 
 export interface ReferenceCodec {
   /** Issues a public ID, which neither reveals the reference nor can be altered. */
   issue(
     provider: ProviderIdentity,
-    release: Pick<ReleaseCandidate, 'ref' | 'category' | 'infoHash'>,
+    release: Pick<ReleaseCandidate, 'ref' | 'category' | 'infoHash' | 'provenance'>,
   ): string;
   open(releaseId: string): ReleaseReference | 'INVALID_REFERENCE' | 'EXPIRED_REFERENCE';
 }
@@ -48,7 +52,8 @@ export interface ReferenceCodecOptions {
 export function createReferenceCodec(options: ReferenceCodecOptions): ReferenceCodec {
   const { sealer, clock, ttlSeconds } = options;
   return Object.freeze<ReferenceCodec>({
-    issue: ({ id, version }, { ref, category, infoHash }) => {
+    issue: ({ id, version }, { ref, category, infoHash, provenance }) => {
+      const origin = provenance['infoHash'];
       const header: Header = {
         purpose: PURPOSE,
         format: FORMAT,
@@ -57,22 +62,21 @@ export function createReferenceCodec(options: ReferenceCodecOptions): ReferenceC
         version,
         category,
         infoHash,
+        ...(origin === undefined ? {} : { infoHashOrigin: origin }),
       };
       // The reference is printable ASCII. As JSON it could take twice the space, which is limited.
       return sealer.seal(`${JSON.stringify(header)}\n${ref}`);
     },
     open: (releaseId) => {
-      if (releaseId.length > MAX_LENGTH) return 'INVALID_REFERENCE';
+      if (releaseId.length > MAX_REFERENCE_LENGTH) return 'INVALID_REFERENCE';
       const [, header, ref] = /^(\{.*\})\n(.+)$/.exec(sealer.open(releaseId) ?? '') ?? [];
       if (header === undefined || ref === undefined) return 'INVALID_REFERENCE';
       // Only this service can have written it, but another version of it may have.
-      const { purpose, format, expiresAt, id, version, category, infoHash } = JSON.parse(
-        header,
-      ) as Header;
+      const { purpose, format, expiresAt, id, version, ...declared } = JSON.parse(header) as Header;
       if (purpose !== PURPOSE || format !== FORMAT) return 'INVALID_REFERENCE';
       if (clock.now() >= expiresAt) return 'EXPIRED_REFERENCE';
       const provider = Object.freeze({ id, version });
-      return Object.freeze({ provider, ref: ref as ReleaseRef, category, infoHash });
+      return Object.freeze({ provider, ref: ref as ReleaseRef, ...declared });
     },
   });
 }

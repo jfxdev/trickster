@@ -74,7 +74,8 @@ describe('API key authentication', () => {
   it('accepts only the API key', async () => {
     const { get } = await start();
     await expect(get('/api/v1/providers', PASSWORD)).resolves.toMatchObject({ statusCode: 401 });
-    await expect(get('/api/v1/providers', API_KEY)).resolves.toMatchObject({ statusCode: 404 });
+    await expect(get('/api/v1/providers', API_KEY)).resolves.toMatchObject({ statusCode: 200 });
+    await expect(get('/api/x', API_KEY)).resolves.toMatchObject({ statusCode: 404 });
     await expect(get(`/api/v1/providers?apikey=${API_KEY}`)).resolves.toMatchObject({
       statusCode: 401,
     });

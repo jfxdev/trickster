@@ -27,8 +27,9 @@ overrides:
   '@trickster/sdk': file:/path/to/tarballs/trickster-sdk-<version>.tgz
 ```
 
-[`tests/external-consumer`](../tests/external-consumer) is a complete, minimal example that CI builds
-outside the workspace. [`providers/mock`](../providers/mock) shows pagination, parsing and fixtures.
+[`tests/external-consumer`](../tests/external-consumer) is a complete example that CI builds outside the
+workspace and takes from a search to a verified artifact. [`providers/mock`](../providers/mock) shows more
+kinds of content and tests.
 
 ```text
 manifest.json     plain data, shipped next to the bundle
@@ -58,6 +59,11 @@ The [SDK reference](../packages/sdk/README.md) describes the manifest, data and 
   values up to 256 KiB, for at most a day, and gone after a restart or a new version.
 - Keep unknown values `null`. Report rate limits, refusals and challenges; never work around them.
 - Reject references and cursors you did not issue.
+- **Use the same reference for the same release,** in every search and in every version of the plugin, for example
+  its number at the source. Clients recognize releases by what the server derives from your ID and the reference
+  ([ADR 017](adr/017-release-identity.md)). Leave out whatever changes: positions, times, session IDs. If the form
+  of your references has to change, all of your releases look new once, so mention it in the release notes.
+- Return from `resolve` everything that `search` said about the release. The server may have forgotten it.
 - Return from `resolve` a magnet link or the torrent metadata itself, byte for byte as the source has it.
   What is malformed, or does not have the info hash you declared, is refused. See
   [Resolving releases](resolution.md).
@@ -127,7 +133,8 @@ used by operators yet.
 Mount the directory read-only; the server never writes to it. Symbolic links below it are refused.
 Plugins that are not listed are ignored.
 
-To update, install the new version, change the digests and restart. To keep the old one for a
+To update, install the new version, change the digests and restart. IDs that clients got for the former version can
+no longer be resolved; a new search gives new ones, with the same GUIDs. To keep the old one for a
 rollback, give each version its own `path`, such as `external/1.1.0`. To stop using a plugin, set
 `enabled: false`; to remove it, delete both entries.
 

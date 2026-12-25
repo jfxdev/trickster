@@ -220,6 +220,16 @@ export function providerChecks(
     check('search returns a valid page', async () => {
       await firstRelease();
     }),
+    check('a repeated search returns the same references', async () => {
+      const query = parseQuery(scenarios.search.query);
+      const { routes } = scenarios.search;
+      const refs = async () => (await search(query, fake({ routes }))).items.map(({ ref }) => ref);
+      // Clients recognize a release by what the server derives from its reference.
+      ensure(
+        isDeepStrictEqual(await refs(), await refs()),
+        'the source answered the same, but the references differ',
+      );
+    }),
     check('an empty result is an empty page', async () => {
       const page = await search(
         parseQuery(scenarios.empty.query),

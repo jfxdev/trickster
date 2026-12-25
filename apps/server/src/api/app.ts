@@ -1,32 +1,97 @@
 import { randomUUID } from 'node:crypto';
+import type { Clock } from '@trickster/sdk';
 import Fastify, {
   LogController,
   type FastifyBaseLogger,
   type FastifyPluginCallback,
 } from 'fastify';
-import { sendError, type ApiErrorCode } from './errors.js';
-import type { FailureThrottle } from './failure-throttle.js';
-
-export interface ApiKeyVerifier {
-  matches(candidate: string): boolean;
-}
+import { createAdmissionControl } from '../application/admission/admission.js';
+import type { ApiSettings } from '../application/admission/settings.js';
+import { MAX_REFERENCE_LENGTH } from '../application/resolution/reference.js';
+import {
+  admitRequests,
+  checkApiKey,
+  checkPassword,
+  requireCredential,
+  type CredentialVerifier,
+} from './access.js';
+import { describeRoutes, serveDocs } from './docs.js';
+import { INTERNAL_PROBLEM, problemOf, requestProblem, sendProblem } from './errors.js';
+import { createFailureThrottle } from './failure-throttle.js';
+import type { ApiLimits, ApiServices } from './services.js';
+import { sendTorznabProblem } from './torznab/errors.js';
+import { createTorznabRoutes } from './torznab/routes.js';
+import { SCHEMAS } from './v1/dto.js';
+import { createV1Routes } from './v1/routes.js';
 
 export interface AppOptions {
   readonly logger: FastifyBaseLogger;
-  readonly apiKey: ApiKeyVerifier;
-  readonly throttle: FailureThrottle;
+  readonly clock: Clock;
+  readonly apiKey: CredentialVerifier;
+  readonly password: CredentialVerifier;
+  readonly services: ApiServices;
+  readonly settings: ApiSettings;
+  readonly limits: ApiLimits;
+  /** Where clients reach the service. Never taken from a request. */
+  readonly publicUrl: string | undefined;
+  /** Peers whose `X-Forwarded-For` is believed. */
+  readonly trustedProxies: readonly string[];
   readonly isReady: () => boolean;
-  /** Protected routes, mounted under `/api`. */
+  /** More routes for the holder of the API key, mounted under `/api`. */
   readonly routes?: FastifyPluginCallback;
+  /** Routes for the operator, mounted under `/admin`. */
+  readonly adminRoutes?: FastifyPluginCallback;
 }
 
-const CLIENT_ERRORS: Readonly<Record<number, ApiErrorCode>> = {
-  413: 'PAYLOAD_TOO_LARGE',
-  415: 'UNSUPPORTED_MEDIA_TYPE',
-};
+const CHALLENGE = 'Basic realm="Trickster", charset="UTF-8"';
+const NOT_FOUND = { status: 404, code: 'NOT_FOUND', message: 'No such resource' } as const;
+
+const statusSchema = (...values: string[]) => ({
+  type: 'object',
+  required: ['status'],
+  properties: { status: { type: 'string', enum: values } },
+});
+
+const probes =
+  (isReady: () => boolean): FastifyPluginCallback =>
+  (app, _options, done) => {
+    app.get(
+      '/healthz',
+      {
+        schema: {
+          operationId: 'liveness',
+          tags: ['Service'],
+          summary: 'Whether the process answers',
+          response: { 200: { description: 'It does', ...statusSchema('ok') } },
+        },
+      },
+      () => ({ status: 'ok' }),
+    );
+    app.get(
+      '/readyz',
+      {
+        schema: {
+          operationId: 'readiness',
+          tags: ['Service'],
+          summary: 'Whether the service accepts work',
+          description:
+            'Does not depend on the sources: a source that fails is no reason to restart.',
+          response: {
+            200: { description: 'It does', ...statusSchema('ready') },
+            503: { description: 'It is stopping', ...statusSchema('not_ready') },
+          },
+        },
+      },
+      async (_request, reply) => {
+        if (isReady()) return { status: 'ready' };
+        return reply.code(503).send({ status: 'not_ready' });
+      },
+    );
+    done();
+  };
 
 export function buildApp(options: AppOptions) {
-  const { apiKey, throttle, isReady, routes } = options;
+  const { clock, apiKey, password, services, limits, publicUrl, trustedProxies } = options;
   const app = Fastify({
     loggerInstance: options.logger,
     // Fastify's request logging includes query strings; a safe line is logged below instead.
@@ -38,13 +103,28 @@ export function buildApp(options: AppOptions) {
     requestTimeout: 30_000,
     requestIdHeader: false,
     genReqId: () => randomUUID(),
+    // Decides `request.ip`, by which failed attempts are counted.
+    trustProxy: trustedProxies.length === 0 ? false : [...trustedProxies],
+    routerOptions: { maxParamLength: MAX_REFERENCE_LENGTH },
+    // Requests are taken as they are or refused, and never adjusted to fit.
+    ajv: { customOptions: { coerceTypes: false, removeAdditional: false, useDefaults: false } },
     frameworkErrors: (_error, request, reply) => {
-      void sendError(reply, 400, 'BAD_REQUEST', `Malformed request (${request.method})`);
+      void sendProblem(reply, {
+        status: 400,
+        code: 'BAD_REQUEST',
+        message: `Malformed request (${request.method})`,
+      });
     },
   });
+  for (const schema of SCHEMAS) app.addSchema(schema);
 
   app.addHook('onRequest', async (_request, reply) => {
-    reply.header('cache-control', 'no-store').header('x-content-type-options', 'nosniff');
+    reply
+      .header('cache-control', 'no-store')
+      .header('x-content-type-options', 'nosniff')
+      // Addresses may contain an API key or a release ID.
+      .header('referrer-policy', 'no-referrer')
+      .header('content-security-policy', "default-src 'none'; frame-ancestors 'none'");
   });
   app.addHook('onResponse', async (request, reply) => {
     request.log.info(
@@ -58,46 +138,74 @@ export function buildApp(options: AppOptions) {
     );
   });
 
-  app.setErrorHandler((error: Error & { statusCode?: number }, request, reply) => {
-    const status = error.statusCode ?? 500;
-    if (status >= 400 && status < 500) {
-      const code = CLIENT_ERRORS[status] ?? 'BAD_REQUEST';
-      return sendError(reply, status, code, 'The request was rejected');
-    }
+  app.setErrorHandler((error: Error, request, reply) => {
+    const problem = problemOf(error) ?? requestProblem(error);
+    if (problem !== undefined) return sendProblem(reply, problem);
     request.log.error({ errorName: error.name }, 'request failed');
-    return sendError(reply, 500, 'INTERNAL', 'Internal error');
+    return sendProblem(reply, INTERNAL_PROBLEM);
   });
-  app.setNotFoundHandler((_request, reply) =>
-    sendError(reply, 404, 'NOT_FOUND', 'No such resource'),
-  );
+  app.setNotFoundHandler((_request, reply) => sendProblem(reply, NOT_FOUND));
 
-  app.get('/healthz', () => ({ status: 'ok' }));
-  app.get('/readyz', async (_request, reply) => {
-    if (isReady()) return { status: 'ready' };
-    return reply.code(503).send({ status: 'not_ready' });
+  const admission = createAdmissionControl(clock, options.settings);
+  // Shared by REST and Torznab, because they accept the same key.
+  const keyThrottle = createFailureThrottle(clock);
+  const requireApiKey = requireCredential({
+    throttle: keyThrottle,
+    check: (request) => checkApiKey(apiKey, request.headers['x-api-key']),
+    message: 'A valid API key is required',
+    send: sendProblem,
+  });
+  const requireOperator = requireCredential({
+    throttle: createFailureThrottle(clock),
+    check: (request) => checkPassword(password, request.headers.authorization),
+    message: 'The operator password is required',
+    send: sendProblem,
+    challenge: CHALLENGE,
   });
 
-  // Authentication is bound to this scope, so it cannot be bypassed by how a path is spelled.
-  void app.register(
-    async (api) => {
-      api.addHook('onRequest', async (request, reply) => {
-        const wait = throttle.retryAfter(request.ip);
-        if (wait > 0) {
-          reply.header('retry-after', wait);
-          return sendError(reply, 429, 'TOO_MANY_REQUESTS', 'Too many failed attempts');
-        }
-        const presented = request.headers['x-api-key'];
-        if (typeof presented === 'string' && apiKey.matches(presented)) return;
-        if (presented !== undefined) throttle.recordFailure(request.ip);
-        return sendError(reply, 401, 'UNAUTHORIZED', 'A valid API key is required');
-      });
-      api.setNotFoundHandler((_request, reply) =>
-        sendError(reply, 404, 'NOT_FOUND', 'No such resource'),
+  // Credentials are bound to scopes, so they cannot be bypassed by how a path is spelled.
+  void app.register(async (root) => {
+    await describeRoutes(root, publicUrl);
+    await root.register(probes(options.isReady));
+
+    await root.register(
+      async (api) => {
+        api.addHook('onRequest', requireApiKey);
+        api.addHook('onRequest', admitRequests(admission, sendProblem));
+        api.setNotFoundHandler((_request, reply) => sendProblem(reply, NOT_FOUND));
+        await api.register(createV1Routes(services), { prefix: '/v1' });
+        if (options.routes !== undefined) await api.register(options.routes);
+      },
+      { prefix: '/api' },
+    );
+
+    await root.register(
+      createTorznabRoutes({
+        services,
+        limits,
+        clock,
+        apiKey,
+        publicUrl,
+        authenticate: (check, message) =>
+          requireCredential({ throttle: keyThrottle, check, message, send: sendTorznabProblem }),
+        admit: admitRequests(admission, sendTorznabProblem),
+      }),
+      { prefix: '/torznab' },
+    );
+
+    await root.register(async (operator) => {
+      operator.addHook('onRequest', requireOperator);
+      await serveDocs(operator);
+      await operator.register(
+        async (admin) => {
+          // Also for paths that do not exist, so that nobody can find out which do.
+          admin.setNotFoundHandler((_request, reply) => sendProblem(reply, NOT_FOUND));
+          if (options.adminRoutes !== undefined) await admin.register(options.adminRoutes);
+        },
+        { prefix: '/admin' },
       );
-      if (routes !== undefined) await api.register(routes);
-    },
-    { prefix: '/api' },
-  );
+    });
+  });
 
   return app;
 }

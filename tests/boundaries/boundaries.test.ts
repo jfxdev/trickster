@@ -105,6 +105,22 @@ describe('layer boundaries', () => {
     },
   );
 
+  it.each(['@fastify/swagger', '@fastify/swagger-ui'])(
+    'lets only the API documentation import %s',
+    async (library) => {
+      const code = `import '${library}';`;
+      await expect(broken('apps/server/src/api/docs.ts', code)).resolves.toEqual([]);
+      for (const file of [
+        'apps/server/src/api/app.ts',
+        'apps/server/src/api-composition.ts',
+        'apps/server/src/application/ports.ts',
+        PROVIDER,
+      ]) {
+        await expect(broken(file, code)).resolves.toEqual(['local/boundaries']);
+      }
+    },
+  );
+
   it('lets only the shared cache import a Redis client', async () => {
     const code = "import '@redis/client';";
     const cache = 'apps/server/src/infrastructure/cache/redis-store.ts';

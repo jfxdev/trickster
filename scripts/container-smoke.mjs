@@ -136,6 +136,32 @@ async function answers() {
   assert.equal((await get('/api/none', { 'x-api-key': `${apiKey}x` })).status, 401);
   assert.equal((await get('/api/none', { 'x-api-key': password })).status, 401);
   assert.equal((await get('/api/none', { 'x-api-key': apiKey })).status, 404);
+
+  const key = { 'x-api-key': apiKey };
+  assert.deepEqual(await (await get('/api/v1/providers', key)).json(), { providers: [] });
+  const caps = await get(`/torznab/api?t=caps&apikey=${apiKey}`);
+  assert.match(await caps.text(), /<caps>.*<search available="no"/s);
+}
+
+/** The documentation must come out of the image completely, and only for the operator. */
+async function documentsItself() {
+  const basic = (secret) => ({
+    authorization: `Basic ${Buffer.from(`admin:${secret}`).toString('base64')}`,
+  });
+  const operator = basic(password);
+  assert.equal((await get('/docs')).status, 401);
+  assert.equal((await get('/openapi.json', basic(apiKey))).status, 401);
+  assert.equal((await get('/openapi.json', { 'x-api-key': apiKey })).status, 401);
+  const { paths } = await (await get('/openapi.json', operator)).json();
+  assert.ok(paths['/api/v1/search']);
+
+  const page = await (await get('/docs', operator)).text();
+  const assets = [...page.matchAll(/(?:src|href)="([^"]+)"/g)].map(([, url]) => url);
+  assert.ok(assets.length > 4, 'the page has no assets');
+  for (const url of assets) {
+    assert.match(url, /^\/docs\//);
+    assert.equal((await get(url, operator)).status, 200, `${url} is missing`);
+  }
 }
 
 function isConfined() {
@@ -160,6 +186,7 @@ function isConfined() {
   ]);
   assert.equal(providers.stdout, '', 'the image contains a provider');
   assert.match(inside(['cat', '/licenses/licensing.md']).stdout, /The EasyList authors/);
+  assert.match(inside(['cat', '/licenses/swagger-ui/NOTICE']).stdout, /SmartBear/);
   const setuid = inside(['find', '/usr', '-perm', '/6000', '-type', 'f']).stdout;
   assert.equal(setuid, '', 'the image contains setuid programs');
 }
@@ -220,6 +247,7 @@ try {
   await check('missing and invalid configuration is refused', rejectsConfiguration);
   await check('starts and becomes healthy', startService);
   await check('health, readiness and API key', answers);
+  await check('documentation for the operator, from local files', documentsItself);
   await check('runs unprivileged on a read-only file system', isConfined);
   await check('Chromium runs inside its sandbox', sandboxWorks);
   await check('Chromium does not start without its sandbox', failsClosed);
