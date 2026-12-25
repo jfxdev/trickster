@@ -116,3 +116,31 @@ Default one replica with in-memory scheduler/cache. Optional Redis for shared ca
 
 ## Operational acceptance
 Measure queue depth/wait, rate-limit rejects, cache hit/miss/stale/eviction, upstream 429/challenges, breaker state, page counts and cancellation; bounded labels, no raw queries or secrets. Test fake-clock throttling, burst fairness, cache stampede, Redis failure, cursor loops, overload, challenge cooldown and recovery, shutdown and resource bounds. Document tuning and incident runbook; retain 80% coverage gates.
+
+## Final architecture decisions and MVP scope
+### Issue #1
+Freeze MVP as a single-replica API-first modular monolith. No UI, mandatory database, broker, dynamic plugins, LLM parsing or distributed runtime. Search profiles are optional post-MVP; keep explicit query filters in MVP. Record ADRs 001 monorepo, 002 SDK, 003 scraper lifecycle, 004 cache/throttling, 005 pagination, 006 security, 007 config/persistence, 008 compatibility, 009 normalization. Each owning issue delivers its ADR before implementation; record alternatives, tradeoffs and consequences.
+
+### Issue #2
+Define discriminated movie/series/game metadata, field-level provenance (source/inferred/unknown), explicit unknown values and runtime validation. Define provider lifecycle states healthy/degraded/rate-limited/blocked/unavailable/disabled, separate operational state from health probes. Version config schema and SDK; document deprecation/migration. ADRs 001, 002, 008, 009. Validate package dependency allowlist, prohibit remote code and unauthorized install scripts.
+
+### Issue #3
+Bound HTTP concurrency (initial 8), browser instances (1), contexts (2), queue (100), decoded HTML response (5 MiB), navigation and response bytes, redirect count and operation deadlines. Enforce network restrictions across redirects, subresources and DNS resolution; avoid unbounded decompression. Separate source health from service liveness. ADR 003 and 006. Defaults are benchmark hypotheses, not guarantees.
+
+### Issue #4
+Implement normalized category-specific metadata and provenance without inventing values; deterministic dedup only on verified identity, preserve source provenance. Support provider enable/disable and priority with fair scheduling; never starve lower-priority sources. Cache memory budget initial 128 MiB, bound entries and bytes. ADR 004 and 005. Search profiles deferred; explicit filters remain supported.
+
+### Issue #5
+Document restart semantics for opaque release references and cursors: either survive using configured stable signing keys and required state, or explicitly expire with typed error; never silently resolve to another source. Avoid persistent credentials or signed URLs. Test key rotation/expiry and authorization scope.
+
+### Issue #6
+Provider maintenance lifecycle: owner/maintainer metadata, fixture provenance and licensing, deterministic parser regression tests, distinguish parser drift from network errors, optional authorized live smoke tests, disable/deprecate/remove workflow and migration notes. No raw sensitive HTML in logs or fixtures. Provider template includes manifest, docs and conformance suite.
+
+### Issue #7
+Expose provider operational status separately from service liveness/readiness; upstream failure alone must not restart the container. Document stable API error codes and compatibility, config redaction, bounded payloads and API schema. No admin mutation endpoints or hot reload in MVP.
+
+### Issue #8
+ADR 007: config precedence application defaults < manifest defaults < mounted config < environment overrides, immutable safety ceilings; support secret files/Docker secrets, reject invalid config at startup. Stateless default: cache, sessions and in-flight work disposable; no mandatory DB. Document restart behavior, initial 2 GiB container RAM budget, nonroot sandbox, resource limits and graceful drain. CI supply-chain gates: lockfile, dependency/license scanning, SBOM, restricted install scripts, dependency allowlist, CODEOWNERS where maintainers are known; no remote code execution.
+
+### Issue #9
+Acceptance: validate resource budgets on representative low-power hardware or document benchmark environment and limitations; test restart, disabled/deprecated providers, parser drift, config precedence, redaction, dependency boundaries, resource exhaustion and health separation. Runbook for source changes, cooldown, rollback, upgrade and config migration. Release checklist requires ADRs, coverage gates, offline conformance, image smoke test and documented known limitations.
