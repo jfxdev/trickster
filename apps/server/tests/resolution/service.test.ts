@@ -409,7 +409,7 @@ describe('sharing, cancellation and limits', () => {
 
   it('lets nobody join a call of a provider that is leaving service, but finishes it', async () => {
     let finish = (): void => undefined;
-    const { calls, publish, resolve, executor } = createResolutionHarness([
+    const { publish, resolve, executor } = createResolutionHarness([
       {
         resolve: () =>
           new Promise((done) => {
@@ -424,7 +424,7 @@ describe('sharing, cancellation and limits', () => {
     await vi.waitFor(() => {
       expect(executor.calls).toHaveLength(1);
     });
-    const drained = calls.drain('sample');
+    const drained = executor.drain('sample', 1000);
     await expect(resolve(id)).resolves.toMatchObject({
       ok: false,
       error: { code: 'PROVIDER_STOPPED' },

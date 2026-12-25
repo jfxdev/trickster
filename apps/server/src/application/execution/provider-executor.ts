@@ -24,6 +24,12 @@ export const EXECUTION_ERROR_CODES = [
 
 export type ExecutionErrorCode = (typeof EXECUTION_ERROR_CODES)[number];
 
+/**
+ * How long running calls may go on once their provider, or the service, is to stop. Leaves room for the
+ * browser to close within the process's shutdown limit.
+ */
+export const DRAIN_GRACE_MS = 5000;
+
 /** Names exactly one provider release. A `ProviderManifest` is one too. */
 export interface ProviderIdentity {
   readonly id: string;

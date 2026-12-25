@@ -164,11 +164,11 @@ describe('states', () => {
   });
 
   it('say so if the plugin that should run is unknown to the executor', async () => {
-    const { store, calls, logger } = await serving();
+    const { store, runtime, logger } = await serving();
     const manager = createPluginManager({
       store,
       active: [running()],
-      calls: { ...calls, providers: () => [] },
+      runtime: { ...runtime, providers: () => [] },
       limits: DEFAULT_PLUGIN_STORE,
       hasher: contentHasher,
       clock: data.clock,
@@ -384,7 +384,7 @@ describe('leaving service', () => {
 describe('a change that fails', () => {
   const failing = async (before: boolean, reason: 'DISK_FULL' | 'STORE_UNAVAILABLE') => {
     const opened = await serving();
-    const { store, calls, logger } = opened;
+    const { store, calls, runtime, logger } = opened;
     const manager = createPluginManager({
       store: {
         ...store,
@@ -394,7 +394,7 @@ describe('a change that fails', () => {
         },
       },
       active: [running()],
-      calls,
+      runtime,
       limits: DEFAULT_PLUGIN_STORE,
       hasher: contentHasher,
       clock: data.clock,

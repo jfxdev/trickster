@@ -90,7 +90,8 @@ before if none runs. It cannot be removed. Nothing is ever rolled back without a
 
 ### Draining
 
-After the commit, and before the command returns, the manager calls `ProviderCalls.drain`:
+After the commit, and before the command returns, the manager drains the provider in the executor. It gets this ability through a port of
+its own (`PluginRuntime`), so that nothing else in the application can stop a provider:
 
 - New calls are refused with `PROVIDER_STOPPED`, and so are those that still wait for a slot.
 - Running ones may finish for five seconds (`DRAIN_GRACE_MS`, the same as at shutdown) and then end with

@@ -7,16 +7,13 @@ import { createApi } from './api-composition.js';
 import { createProviderCaches } from './application/cache/provider-caches.js';
 import { PROVIDER_CACHE_SHARE } from './application/cache/settings.js';
 import { createCounters, type Counters } from './application/instrumentation.js';
+import { DRAIN_GRACE_MS } from './application/execution/provider-executor.js';
 import { createRefusalLog, noticeRefusals } from './application/execution/refusals.js';
 import type { SourceStatus } from './application/network/governor.js';
 import type { ProviderLoader, ScraperFactory } from './application/ports.js';
 import type { PluginAcquisition } from './application/plugins/acquisition/plugin-acquisition.js';
 import type { PluginManager } from './application/plugins/plugin-manager.js';
-import {
-  createProviderCalls,
-  DRAIN_GRACE_MS,
-  type ProviderCalls,
-} from './application/provider-calls.js';
+import { createProviderCalls, type ProviderCalls } from './application/provider-calls.js';
 import type { ContextDependencies } from './application/provider-context.js';
 import type { ProviderHealthService } from './application/provider-health.js';
 import { registerProviders, type ProviderRegistry } from './application/provider-registry.js';
@@ -166,7 +163,10 @@ async function assemble(
     refusals,
     limits: settings.search,
   });
-  const plugins = startup.manage(calls);
+  const plugins = startup.manage({
+    providers: () => executor.providers(),
+    drain: (id) => executor.drain(id, DRAIN_GRACE_MS),
+  });
   const acquisition =
     plugins === undefined
       ? undefined
