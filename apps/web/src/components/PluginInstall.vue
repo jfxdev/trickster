@@ -311,7 +311,7 @@ const choose = (event: Event): void => {
         </button>
       </template>
       <template v-else>
-        <button type="button" class="button" @click="emit('close')">Close</button>
+        <button type="button" class="button" @click="emit('close')">Done</button>
         <button
           v-if="installed"
           type="button"

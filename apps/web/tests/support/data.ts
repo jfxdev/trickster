@@ -167,11 +167,13 @@ export const preview = ({
     sdk: '^0.2.0',
     categories: ['movie'],
     transports: ['http'],
+    httpMethods: ['GET'],
     allowedHosts: ['source.example'],
     maintainers: [{ name: 'Ada Example', contact: null }],
     deprecation: null,
     manifestSha256: 'b'.repeat(64),
     artifactSha256: 'c'.repeat(64),
+    sizeBytes: 8000,
   },
   integrity: {
     sha256: 'e'.repeat(64),

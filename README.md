@@ -31,6 +31,7 @@ pnpm --filter @trickster/server exec playwright-core install chromium-headless-s
 pnpm filters:fetch   # optional: full ad and tracker lists
 export TRICKSTER_PASSWORD="$(openssl rand -base64 24)"
 export TRICKSTER_API_KEY="$(openssl rand -hex 32)"
+export TRICKSTER_ALLOW_INSECURE_HTTP=true   # only while nobody but this machine connects
 pnpm start
 curl http://127.0.0.1:8080/healthz
 ```
@@ -43,9 +44,11 @@ Then open <http://127.0.0.1:8080/> for the [web UI](docs/web-ui.md), and sign in
 | `/api/v1/*`                   | `X-API-Key` header. See the [REST API](docs/api.md)                    |
 | `/torznab/api`                | The same key, or `apikey` in the query. See [Torznab](docs/torznab.md) |
 | `/docs`, `/openapi.json`      | HTTP Basic: `admin` and `TRICKSTER_PASSWORD`                           |
+| `/admin/v1/*`                 | The same. See [Managing plugins](docs/plugin-management.md)            |
 | `/ui/`                        | `TRICKSTER_PASSWORD`, for a session. See the [web UI](docs/web-ui.md)  |
 
-Put TLS in front of the service: [Behind a reverse proxy](docs/reverse-proxy.md). Rotate a secret by changing it and
+Put TLS in front of the service: [Behind a reverse proxy](docs/reverse-proxy.md). Whatever takes the password refuses to
+work without, unless you allow it as above. Rotate a secret by changing it and
 restarting. A new API key also gives every release a new GUID.
 
 ### In a container
@@ -61,20 +64,21 @@ for third-party terms.
 
 ## Configuration
 
-| Variable                    | Default     | Notes                                                                                                |
-| --------------------------- | ----------- | ---------------------------------------------------------------------------------------------------- |
-| `TRICKSTER_PASSWORD`        | required    | At least 12 characters; for the web UI, documentation and administration                             |
-| `TRICKSTER_API_KEY`         | required    | At least 32 characters, no spaces; different from the password                                       |
-| `TRICKSTER_HOST`            | `127.0.0.1` |                                                                                                      |
-| `TRICKSTER_PORT`            | `8080`      |                                                                                                      |
-| `TRICKSTER_PUBLIC_URL`      | see notes   | Where clients reach the service. Needed for Torznab links unless `TRICKSTER_HOST` is a fixed address |
-| `TRICKSTER_TRUSTED_PROXIES` | none        | Reverse proxies that may state a client's address: [Behind a reverse proxy](docs/reverse-proxy.md)   |
-| `TRICKSTER_LOG_LEVEL`       | `info`      | `fatal`, `error`, `warn`, `info`, `debug`, `silent`                                                  |
-| `TRICKSTER_CONFIG_FILE`     | none        | Optional YAML file                                                                                   |
-| `TRICKSTER_PLUGIN_DIR`      | none        | Absolute path of the plugin directory; may be read-only                                              |
-| `TRICKSTER_PLUGIN_MODE`     | `manual`    | `managed` uses the plugin store instead: [Managing plugins](docs/plugin-management.md)               |
-| `TRICKSTER_DATA_DIR`        | `/data`     | Absolute path of the persistent directory, on a local disk; only used in managed mode                |
-| `TRICKSTER_REDIS_URL`       | none        | Optional cache for what exceeds memory: [Searching](docs/search.md)                                  |
+| Variable                        | Default     | Notes                                                                                                |
+| ------------------------------- | ----------- | ---------------------------------------------------------------------------------------------------- |
+| `TRICKSTER_PASSWORD`            | required    | At least 12 characters; for the web UI, documentation and administration                             |
+| `TRICKSTER_API_KEY`             | required    | At least 32 characters, no spaces; different from the password                                       |
+| `TRICKSTER_HOST`                | `127.0.0.1` |                                                                                                      |
+| `TRICKSTER_PORT`                | `8080`      |                                                                                                      |
+| `TRICKSTER_PUBLIC_URL`          | see notes   | Where clients reach the service. Needed for Torznab links unless `TRICKSTER_HOST` is a fixed address |
+| `TRICKSTER_TRUSTED_PROXIES`     | none        | Reverse proxies that may state a client's address: [Behind a reverse proxy](docs/reverse-proxy.md)   |
+| `TRICKSTER_ALLOW_INSECURE_HTTP` | `false`     | `true` lets the operator in without TLS: [what that means](docs/reverse-proxy.md#operators-need-tls) |
+| `TRICKSTER_LOG_LEVEL`           | `info`      | `fatal`, `error`, `warn`, `info`, `debug`, `silent`                                                  |
+| `TRICKSTER_CONFIG_FILE`         | none        | Optional YAML file                                                                                   |
+| `TRICKSTER_PLUGIN_DIR`          | none        | Absolute path of the plugin directory; may be read-only                                              |
+| `TRICKSTER_PLUGIN_MODE`         | `manual`    | `managed` uses the plugin store instead: [Managing plugins](docs/plugin-management.md)               |
+| `TRICKSTER_DATA_DIR`            | `/data`     | Absolute path of the persistent directory, on a local disk; only used in managed mode                |
+| `TRICKSTER_REDIS_URL`           | none        | Optional cache for what exceeds memory: [Searching](docs/search.md)                                  |
 
 Environment variables override the file. Unknown keys are rejected.
 
@@ -99,8 +103,8 @@ providers:
 ```
 
 See [External providers](docs/external-providers.md#install-a-plugin) for installing a plugin. A persistent
-[plugin store](docs/plugin-management.md), which can fetch plugins from npm, GitHub or an upload, exists as well. The
-web UI shows it, but cannot change it yet.
+[plugin store](docs/plugin-management.md), which fetches plugins from npm, GitHub or an upload, is managed with the
+[administrative API](docs/plugin-management.md#the-administrative-api). The [web UI](docs/web-ui.md#plugins) does the same with fewer keystrokes.
 
 ## Search
 

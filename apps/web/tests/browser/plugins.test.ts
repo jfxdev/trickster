@@ -34,7 +34,7 @@ describe('the life of a plugin', () => {
     stage.publishGithub();
     const { page, complaints } = await stage.open();
     await page.getByRole('main').getByRole('button', { name: 'Install', exact: true }).click();
-    await page.getByText('GitHub release', { exact: true }).click();
+    await page.getByRole('radio', { name: 'GitHub release' }).check();
     await page.getByLabel('Repository').fill('owner/plugin');
     await page.getByLabel('Release tag').fill('v1.0.0');
     await page.getByLabel('File of the release').fill('plugin.tgz');
@@ -73,7 +73,7 @@ describe('what goes wrong', () => {
     const { page } = await stage.open();
     await previewNpm(page);
     await approveAndInstall(page);
-    await press(page, 'Close');
+    await press(page, 'Done');
     await page.getByRole('main').getByRole('button', { name: 'Install', exact: true }).click();
     await previewFile(page, archiveOf('1.0.0', 'other'));
     await page.getByText('This version is installed with other content').waitFor();
@@ -86,7 +86,7 @@ describe('what goes wrong', () => {
     await previewNpm(page);
     await page.getByRole('alert').getByText('PACKAGE_NOT_FOUND').waitFor();
     await previewFile(page, Buffer.from('not an archive'));
-    await page.getByRole('alert').getByText('ARCHIVE_INVALID').waitFor();
+    await page.getByRole('alert').getByText('ARCHIVE_INVALID', { exact: true }).waitFor();
   });
 });
 
@@ -109,7 +109,7 @@ describe('the session', () => {
     const { page } = await stage.open();
     await previewNpm(page);
     await approveAndInstall(page);
-    await press(page, 'Close');
+    await press(page, 'Done');
     const statuses = await inPage<number[]>(
       page,
       `Promise.all([
@@ -153,6 +153,7 @@ describe('the connection', () => {
       env: { TRICKSTER_ALLOW_INSECURE_HTTP: 'false', TRICKSTER_TRUSTED_PROXIES: '127.0.0.1' },
     });
     const { page, complaints } = await open('/ui/', { ignoreHTTPSErrors: true });
+    await page.getByText('TLS_REQUIRED').waitFor();
     const backend = new URL(page.url());
     const proxy = createServer(stage.network.identity, (request, response) => {
       const headers = {

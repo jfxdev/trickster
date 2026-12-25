@@ -14,6 +14,9 @@ import { createApiHarness, type ApiOptions } from '../../../server/tests/support
 import { PASSWORD } from '../../../../tests/support/env.js';
 import { SOURCES } from './sources.js';
 
+/** WebKit says so on a reload. It is about shared memory, which nothing here uses. */
+const NOT_ISOLATED = 'This document is not cross-origin isolated';
+
 /**
  * Builds the web UI as for production, serves it with the real server around fake providers, and opens it in
  * a real browser. Reports whatever the page complains about, which includes the content security policy.
@@ -62,7 +65,8 @@ export async function createUiHarness(engine: 'chromium' | 'webkit' = 'chromium'
           const complaints: string[] = [];
           const requests: string[] = [];
           page.on('console', (message) => {
-            if (['error', 'warning'].includes(message.type())) complaints.push(message.text());
+            if (!['error', 'warning'].includes(message.type())) return;
+            if (!message.text().startsWith(NOT_ISOLATED)) complaints.push(message.text());
           });
           page.on('pageerror', (error) => complaints.push(error.message));
           page.on('request', (request) => requests.push(request.url()));

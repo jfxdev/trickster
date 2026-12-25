@@ -1,4 +1,4 @@
-import type { Plugin, Source, Version } from '../api/plugins.js';
+import type { Limitation, Plugin, Source, Version } from '../api/plugins.js';
 import type { Label } from '../app/labels.js';
 
 /** The server knows what runs. This only puts its answer into words. See ADR 022. */
@@ -44,20 +44,17 @@ export function rolesOf(plugin: Plugin, { version }: Version): string {
 export const isUsed = (plugin: Plugin, version: Version): boolean =>
   rolesOf(plugin, version) !== '';
 
-/**
- * What nobody has checked, by the codes of the server. The interface shows an unknown code as it is, since
- * leaving it out would look like a check that has passed.
- */
-const LIMITATIONS: Readonly<Record<string, string>> = {
+/** What nobody has checked. Exhaustive, since leaving one out would look like a check that has passed. */
+const LIMITATIONS: Readonly<Record<Limitation, string>> = {
   NPM_SIGNATURE_NOT_CHECKED: 'The registry signature was not checked.',
-  NPM_PROVENANCE_NOT_CHECKED: 'The provenance attestation of npm was not checked.',
-  GITHUB_ATTESTATION_NOT_CHECKED: 'The attestation of GitHub was not checked.',
+  NPM_PROVENANCE_NOT_CHECKED: 'An attestation of the build, if there is one, was not checked.',
+  GITHUB_ATTESTATION_NOT_CHECKED: 'An attestation of the build, if there is one, was not checked.',
   NO_PUBLISHED_DIGEST: 'The source publishes no digest for this file.',
   PUBLISHED_DIGEST_NOT_RECORDED: 'Whether the source had published a digest was not recorded.',
   UPLOADED: 'It was uploaded, so there is no source to compare it with.',
 };
-export const limitationsText = (codes: readonly string[]): string =>
-  codes.map((code) => LIMITATIONS[code] ?? code).join(' ');
+export const limitationsText = (codes: readonly Limitation[]): string =>
+  codes.map((code) => LIMITATIONS[code]).join(' ');
 
 export function originOf(source: Source): string {
   switch (source.type) {

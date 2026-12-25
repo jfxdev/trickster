@@ -18,6 +18,9 @@ The port is only open on the same machine. Before opening it further, put a reve
 front, and set `TRICKSTER_PUBLIC_URL` and `TRICKSTER_TRUSTED_PROXIES`: see
 [Behind a reverse proxy](reverse-proxy.md).
 
+The web UI, `/docs` and `/admin` answer `TLS_REQUIRED` without that proxy. To use them on this machine alone, set
+`TRICKSTER_ALLOW_INSECURE_HTTP=true` in `docker/.env`.
+
 ## Settings
 
 Everything in the [README](../README.md#configuration) applies. The image itself sets

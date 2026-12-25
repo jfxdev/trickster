@@ -12,16 +12,27 @@ There are two, and neither works in place of the other:
 
 - The **API key** for everything below \`/api\`, as \`X-API-Key\`. Press *Authorize* to enter it for *Try it out*. It \
 is kept until the page is closed and never stored.
-- The **operator password** for this documentation and for administration, as HTTP Basic with the name \
-\`${OPERATOR}\`.
+- The **operator password** for this documentation and for everything below \`/admin\`, as HTTP Basic with the name \
+\`${OPERATOR}\`. It needs HTTPS, unless the operator has allowed plain HTTP for local use.
 
 Too many wrong ones from one address lead to status 429 for a minute.
 
 ## Errors
 
-Every error outside Torznab has the body \`ErrorResponse\`. Decide by \`error.code\`; messages may change. Failures \
+Every error outside Torznab and administration has the body \`ErrorResponse\`. Decide by \`error.code\`; messages may change. Failures \
 of a source never use the statuses 401, 403 or 429, which are only about the request itself. \`Retry-After\` says \
 when to try again.
+
+## Administration
+
+Plugins run inside the service with all its rights and are not sandboxed, so installing one takes two steps: a \
+preview, and an installation that repeats the digest of the archive. Three things are kept apart. **Integrity**: this is \
+the file that its source has published. **Publisher**: who has made it, which is never verified. **Approval**: your \
+decision to trust it. A digest that matches proves the first only.
+
+Changes describe what is desired. \`restartRequired\` says when a restart is needed for them to take effect; the \
+service never restarts itself. Every change needs the header \`X-Trickster-CSRF: 1\`. Errors have the body \
+\`AdminErrorResponse\`, with codes of their own.
 
 ## Metadata
 
@@ -59,6 +70,10 @@ export async function describeRoutes(
       tags: [
         { name: 'Discovery', description: 'Providers and searches' },
         { name: 'Resolution', description: 'From a release to its artifact' },
+        {
+          name: 'Administration',
+          description: 'Plugins. Only with the operator password, never with the API key',
+        },
         { name: 'Torznab', description: 'For clients that speak Torznab' },
         { name: 'Service', description: 'State of this process. Needs no credentials' },
       ],

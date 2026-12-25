@@ -476,12 +476,12 @@ describe('installing', () => {
     expect(page.all('dialog input[type="checkbox"]')).toHaveLength(0);
   });
 
-  it('names what was not checked, also if it does not know the reason', async () => {
+  it('keeps integrity, publisher and approval apart, and names what was not checked', async () => {
     const page = await start();
     server.routes['POST plugin-previews'] = preview({
       publisher: {
         identity: 'unverified',
-        limitations: ['GITHUB_ATTESTATION_NOT_CHECKED', 'SOMETHING_NEW_NOT_CHECKED'],
+        limitations: ['NPM_SIGNATURE_NOT_CHECKED', 'NPM_PROVENANCE_NOT_CHECKED'],
       },
     });
     await fromNpm(page);
@@ -489,7 +489,47 @@ describe('installing', () => {
     expect(trust).toContain('Integrity verified');
     expect(trust).toContain('Publisher not verified');
     expect(trust).toContain('Operator approval required');
-    expect(trust).toContain('The attestation of GitHub was not checked. SOMETHING_NEW_NOT_CHECKED');
+    expect(trust).toContain(
+      'The registry signature was not checked. An attestation of the build, if there is one, was not checked.',
+    );
+  });
+
+  it('shows what the manifest says about its maintainers and its end, as text', async () => {
+    const page = await start();
+    const { plugin: manifest } = preview();
+    server.routes['POST plugin-previews'] = preview({
+      plugin: {
+        ...manifest,
+        maintainers: [{ name: '<b>Ada</b>', contact: 'ada@example.invalid' }],
+        deprecation: {
+          since: '0.9.0',
+          message: 'No longer maintained.',
+          removalDate: '2027-01-01',
+          replacementId: 'other',
+        },
+      },
+    });
+    await fromNpm(page);
+    const text = page.one('dialog').textContent.replaceAll(/\s+/g, ' ');
+    expect(text).toMatch(/Needs SDK ?\^0.2.0 ?Fits this server/);
+    expect(text).toContain('<b>Ada</b> (ada@example.invalid)');
+    expect(text).toContain('Since 0.9.0. No longer maintained. Support ends on 2027-01-01.');
+    expect(text).toContain('Replaced by other.');
+    expect(page.all('dialog b')).toHaveLength(0);
+  });
+
+  it('shows no review of a plugin that does not fit the server', async () => {
+    const page = await start();
+    server.routes['POST plugin-previews'] = () =>
+      json(
+        problem('SDK_INCOMPATIBLE', 'The plugin cannot be used', { details: ['needs ^9'] }),
+        422,
+      );
+    await fromNpm(page);
+    const alert = page.one('dialog [role="alert"]').textContent;
+    expect(alert).toContain('The plugin does not fit this server');
+    expect(alert).toContain('needs ^9');
+    expect(page.one('dialog').textContent).toContain('Step 1 of 3');
   });
 
   it('asks for a new approval after going back, and after a failed installation keeps the review', async () => {

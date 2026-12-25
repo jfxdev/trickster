@@ -24,6 +24,7 @@ export async function createPluginStage(ui: Ui) {
 
   const start = async () => {
     running = await ui.start({
+      sources: [],
       env: {
         TRICKSTER_PLUGIN_MODE: 'managed',
         TRICKSTER_DATA_DIR: data.root,
@@ -73,7 +74,9 @@ export async function createPluginStage(ui: Ui) {
 }
 export type PluginStage = Awaited<ReturnType<typeof createPluginStage>>;
 
-const dialog = (page: Page) => page.getByRole('dialog').last();
+/** What is in front. A dialog covers the panel, which comes later in the document. */
+const dialog = (page: Page) =>
+  page.locator('dialog[open], body:not(:has(dialog[open])) [role="dialog"]');
 export const press = (page: Page, name: string | RegExp) =>
   dialog(page).getByRole('button', { name, exact: true }).click();
 
@@ -87,7 +90,7 @@ export async function previewNpm(page: Page, digest = ''): Promise<void> {
 }
 
 export async function previewFile(page: Page, content: Buffer): Promise<void> {
-  await dialog(page).getByText('File', { exact: true }).click();
+  await dialog(page).getByRole('radio', { name: 'File' }).check();
   await dialog(page)
     .getByLabel('Plugin archive')
     .setInputFiles({ name: 'lantern.tgz', mimeType: 'application/gzip', buffer: content });

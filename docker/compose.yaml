@@ -16,6 +16,8 @@ services:
       # Links for Torznab clients start with this. See docs/reverse-proxy.md.
       TRICKSTER_PUBLIC_URL: ${TRICKSTER_PUBLIC_URL:-http://127.0.0.1:${TRICKSTER_HTTP_PORT:-8080}}
       TRICKSTER_TRUSTED_PROXIES: ${TRICKSTER_TRUSTED_PROXIES:-}
+      # Operators need TLS unless this is `true`.
+      TRICKSTER_ALLOW_INSECURE_HTTP: ${TRICKSTER_ALLOW_INSECURE_HTTP:-}
     ports:
       # Only this machine. Put a reverse proxy with TLS in front before opening it further.
       - 127.0.0.1:${TRICKSTER_HTTP_PORT:-8080}:8080

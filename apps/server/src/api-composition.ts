@@ -1,6 +1,7 @@
 import type { Clock } from '@trickster/sdk';
 import type { FastifyBaseLogger, FastifyPluginCallback } from 'fastify';
 import { buildApp } from './api/app.js';
+import type { AdminServices } from './api/admin/services.js';
 import type { ApiServices } from './api/services.js';
 import type { UiServices } from './api/ui/services.js';
 import type { Settings } from './infrastructure/config.js';
@@ -14,6 +15,7 @@ export interface ApiRuntimeOptions {
   readonly clock: Clock;
   readonly logger: FastifyBaseLogger;
   readonly isReady: () => boolean;
+  readonly admin: AdminServices;
   readonly ui: UiServices | undefined;
   readonly routes?: FastifyPluginCallback;
   readonly adminRoutes?: FastifyPluginCallback;
@@ -41,6 +43,7 @@ export function createApi(options: ApiRuntimeOptions): ReturnType<typeof buildAp
     torznabFeed: settings.torznab.feed,
     publicUrl: reachableAt(settings.server),
     trustedProxies: settings.server.trustedProxies,
+    allowInsecureHttp: settings.server.allowInsecureHttp,
     ...(ui === undefined ? {} : { ui }),
     ...(routes === undefined ? {} : { routes }),
     ...(adminRoutes === undefined ? {} : { adminRoutes }),

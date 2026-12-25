@@ -1,4 +1,5 @@
 import type { FastifyReply, FastifyRequest, onRequestAsyncHookHandler } from 'fastify';
+import { isEncrypted, isRead } from '../access.js';
 import { sendProblem } from '../errors.js';
 import { sameSecret, type SessionStore } from './sessions.js';
 
@@ -14,9 +15,13 @@ export function sessionToken({ headers }: FastifyRequest): string | undefined {
   return undefined;
 }
 
-/** Whether the browser reached the service with TLS. Its own statement only affects its own cookie. */
-function isSecure({ headers }: FastifyRequest, publicUrl: string | undefined): boolean {
-  const { origin } = headers;
+/**
+ * Whether the browser may be told to send the cookie over TLS only. Without a trusted proxy, which is only possible if
+ * the operator allows plain HTTP, the browser's own statement counts. It only affects its own cookie.
+ */
+function isSecure(request: FastifyRequest, publicUrl: string | undefined): boolean {
+  if (isEncrypted(request)) return true;
+  const { origin } = request.headers;
   const address = origin !== undefined && /^https?:/.test(origin) ? origin : publicUrl;
   return address?.startsWith('https:') === true;
 }
@@ -54,8 +59,6 @@ export const requireSameOrigin: onRequestAsyncHookHandler = async (request, repl
   });
 };
 
-const SAFE_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD']);
-
 /** Lets only signed-in operators pass, and changes only with the token that the page has been given. */
 export function requireSession(sessions: SessionStore): onRequestAsyncHookHandler {
   return async (request, reply) => {
@@ -67,7 +70,7 @@ export function requireSession(sessions: SessionStore): onRequestAsyncHookHandle
         message: 'Sign in to continue',
       });
     }
-    if (SAFE_METHODS.has(request.method)) return;
+    if (isRead(request)) return;
     if (sameSecret(session.csrfToken, request.headers['x-csrf-token'])) return;
     return sendProblem(reply, {
       status: 403,

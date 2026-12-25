@@ -22,8 +22,9 @@ rendering and no state library: one search and one session are two small modules
 - **It uses the DTOs of the server and none of its code.** `@trickster/server/contract` exports types and nothing else.
   The boundary rule refuses any other import from the server, the SDK or Node.js, also in `.vue` files.
 - **It calls the same routes as every client,** mounted once more under `/ui/api/v1` (ADR 021). So there is no second
-  contract for searches, resolutions or providers. `/ui/api` adds only the session, the state of the service and a
-  read-only view of the plugin store. These belong to the image and are not part of the public document.
+  contract for searches, resolutions or providers. `/ui/api` adds only the session, the state of the service and
+  plugin management ([ADR 023](023-administrative-api.md)). These belong to the image and are not part of the public
+  document.
 - **What the server cannot do is said and not simulated.** Diagnostics are an explanation until #17 brings the
   operations, and nothing pretends to restart the server.
 
@@ -82,8 +83,8 @@ color. The components use native elements and scoped styles.
   again. Choosing an installed version is approved by the digests of its code and manifest. Going back, or a new
   preview, takes the approval away.
 - **Integrity, publisher and approval are three statements,** each with its own word and explanation. One badge for
-  "safe" would claim something that nobody knows. A limitation with a code that the page does not know is shown as the
-  code, because leaving it out would look like a check that passed. There are no jokes here.
+  "safe" would claim something that nobody knows. What was not checked is always listed, because leaving it out would look like a
+  check that passed; the compiler refuses a code of the server without words. There are no jokes here.
 - **An upload stays a `File`** of the browser: never read by the page, sent once for the preview and once for the
   installation, and forgotten when that is done or the dialog closes. Keeping it on the server between the two would
   need a store for archives that nobody has approved.

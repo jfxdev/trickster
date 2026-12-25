@@ -12,9 +12,6 @@ There are two ways to say which plugins run. They exclude each other.
 Manual mode is described in [External providers](external-providers.md#install-a-plugin). This page is about
 managed mode.
 
-> **Status.** Plugins can be stored, and fetched from npm, GitHub or an upload, but the commands
-> below are not exposed to an operator yet. That needs issue #12 (administrative API). Until then use manual mode.
-
 **A plugin runs inside the server process and is not sandboxed.** Installing one is a decision to trust it.
 Anyone who can write to the data directory can make the server run code of their choice.
 
@@ -38,7 +35,7 @@ The directory must exist and be writable for the server.
 
 **One server for each data directory.** It locks the directory while it runs, and a second one with the same directory
 does not start (`STORE_BUSY`). Do not change files in it while the server runs. A tool that manages plugins has to
-use the server's API (#12), and cannot open the store itself.
+use the [administrative API](#the-administrative-api), and cannot open the store itself.
 
 **The directory must be on a local file system of a Linux machine,** because elsewhere nobody can be sure of the lock.
 Otherwise the server does not start (`STORE_UNSUPPORTED`).
@@ -57,18 +54,18 @@ Configuration of a plugin that is not installed is ignored with a warning.
 ## How changes take effect
 
 Commands change what is **desired**. New or other code becomes **active** only when the server starts: until then the
-status says `restartRequired`, and the server never restarts itself. Only leaving service does not wait for that.
+answers say `restartRequired`. **Nobody restarts the server for you.** Only leaving service does not wait for that.
 
-| Command         | Effect                                                                                            |
-| --------------- | ------------------------------------------------------------------------------------------------- |
-| `inspect`       | None. Shows manifest and digests of a package                                                     |
-| `install`       | Stores a version after your approval. A new plugin starts out disabled                            |
-| `enable`        | Checks the desired version, which runs after the next start                                       |
-| `disable`       | **At once:** no new calls. Running ones may finish for five seconds. Not read at the next start   |
-| `selectVersion` | Checks another installed version, which runs after the next start. Remembers the one before       |
-| `rollback`      | Checks the remembered version, which runs after the next start. Needs its number                  |
-| `removeVersion` | Deletes a version that is neither desired, previous nor running                                   |
-| `remove`        | **At once:** like `disable`. Deletes all versions; the files of the running one at the next start |
+| Command          | Effect                                                                                            |
+| ---------------- | ------------------------------------------------------------------------------------------------- |
+| Preview          | None. Shows manifest and digests of a package                                                     |
+| Install          | Stores a version after your approval. A new plugin starts out disabled                            |
+| Enable           | Checks the desired version, which runs after the next start                                       |
+| Disable          | **At once:** no new calls. Running ones may finish for five seconds. Not read at the next start   |
+| Update           | Checks another installed version, which runs after the next start. Remembers the one before       |
+| Roll back        | Checks the remembered version, which runs after the next start. Needs its number                  |
+| Remove a version | Deletes a version that is neither desired, previous nor running                                   |
+| Remove           | **At once:** like disabling. Deletes all versions; the files of the running one at the next start |
 
 Versions are immutable: other content under an installed version is refused. Installing the same content
 again repairs damaged files. If a command fails, the state is the one before it; `STORE_UNAVAILABLE` is the exception
@@ -93,7 +90,7 @@ The status names a `state` for each plugin:
 
 1. Install the new version. Nothing else changes, and the old one goes on.
 2. Read the changes of its author, and adjust `providers.<id>.config` if necessary.
-3. Select the version, and restart when it suits you. Until then you can select the old one again.
+3. Select the version with `update`, and restart when it suits you. Until then you can select the old one again.
 4. Look at the status. The new version should be `active`, and the old one is remembered.
 
 IDs of releases and cursors that clients got before are refused afterwards, and they have to search again.
@@ -107,6 +104,73 @@ IDs of releases and cursors that clients got before are refused afterwards, and 
 Only one step is remembered, and a rollback uses it up. You can select any other installed version instead. Nothing is
 rolled back by itself. If the server does not start with the new version, see
 [When a plugin stops the start](#when-a-plugin-stops-the-start).
+
+## The administrative API
+
+`/docs` describes every request and answer under _Administration_, and _Try it out_ works there. Two rules apply to all:
+
+- **Only the password** lets you in, as HTTP Basic with the name `admin`. The API key never does.
+- **Every change needs the header `X-Trickster-CSRF: 1`.** It keeps other sites from using a password that your browser
+  remembers.
+
+Without TLS the answer is `TLS_REQUIRED`: see [Behind a reverse proxy](reverse-proxy.md#operators-need-tls).
+
+```sh
+api=https://trickster.example.org/admin/v1
+# Asks for the password. In a script, use a file that only you can read: --netrc-file
+admin() { curl -sS --fail-with-body -u admin -H 'X-Trickster-CSRF: 1' "$@"; }
+
+# 1. Look at it. Nothing is kept or run.
+source='{"type": "npm", "package": "@example/trickster-plugin", "version": "1.2.0"}'
+admin "$api/plugin-previews" --json "{\"source\": $source}"
+
+# 2. Compare the digest with the author's. 3. Approve exactly this archive.
+admin "$api/plugin-installations" \
+  --json "{\"source\": $source, \"approval\": {\"trusted\": true, \"archiveDigest\": \"$digest\"}}"
+
+# 4. Enable it, and restart the server.
+admin -X POST "$api/plugins/example-id/enable"
+```
+
+A file on GitHub is `{"type": "github", "repository": "owner/name", "tag": "v1.2.0", "asset": "plugin.tgz"}`. An
+archive of your own is the body itself:
+
+```sh
+admin "$api/plugin-previews/upload" -H 'Content-Type: application/gzip' --data-binary @plugin.tgz
+admin "$api/plugin-installations/upload?trusted=true&archiveDigest=$digest" \
+  -H 'Content-Type: application/gzip' --data-binary @plugin.tgz
+```
+
+The rest, with `example-id` as the plugin:
+
+| Request                                     | Body                                                                                            |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `GET /plugins`, `GET /plugins/example-id`   |                                                                                                 |
+| `POST /plugins/example-id/disable`          |                                                                                                 |
+| `POST /plugins/example-id/update`           | `{"version": "…", "approval": {"trusted": true, "manifestSha256": "…", "artifactSha256": "…"}}` |
+| `POST /plugins/example-id/rollback`         | `{"version": "…"}`, which has to be `previousVersion`                                           |
+| `DELETE /plugins/example-id/versions/1.2.0` |                                                                                                 |
+| `DELETE /plugins/example-id`                |                                                                                                 |
+
+[An update](#update) takes the two digests of the installed version from `GET /plugins/example-id`. Every change answers with the new state of all plugins. Repeating one is safe.
+
+### Three questions, three answers
+
+| Question                          | In the answer | What it means                                                            |
+| --------------------------------- | ------------- | ------------------------------------------------------------------------ |
+| Is it the file that I mean?       | `integrity`   | Its digests, and whether they equal the source's or the one you sent     |
+| Who has made it?                  | `publisher`   | **Always `unverified`.** Trickster checks no signatures and attestations |
+| Do I want it to run in my server? | `approval`    | Only you can say so                                                      |
+
+**A matching digest does not say who has made a plugin or what it does.** `limitations` name what was not checked:
+
+| Code                                                      | Meaning                                                                               |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `NO_PUBLISHED_DIGEST`                                     | GitHub shows no digest for this file, as for older ones. Compare it with the author's |
+| `PUBLISHED_DIGEST_NOT_RECORDED`                           | Installed from GitHub. Whether there was a digest then is not known any more          |
+| `UPLOADED`                                                | You sent the file, so no source vouches for it                                        |
+| `NPM_SIGNATURE_NOT_CHECKED`, `NPM_PROVENANCE_NOT_CHECKED` | npm may have a signature or an attestation. `npm audit signatures` can check them     |
+| `GITHUB_ATTESTATION_NOT_CHECKED`                          | GitHub may have an attestation. `gh attestation verify` can check it                  |
 
 ## Where plugins come from
 
@@ -134,28 +198,29 @@ and without credentials, so private packages and repositories have to be uploade
 
 ### When a plugin cannot be fetched
 
-These have the code `PLUGIN_ACQUISITION_FAILED`. The store has not been changed.
+The API answers with these codes, and the log with `PLUGIN_ACQUISITION_FAILED` and the reason. The store has not been
+changed.
 
-| Reason                                  | What to do                                                                                                                                                                                                          |
-| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SELECTION_INVALID`                     | Name one exact version, tag or file, and no URL                                                                                                                                                                     |
-| `NOT_APPROVED`                          | Confirm the installation with the digest of the archive                                                                                                                                                             |
-| `DIGEST_MISMATCH`                       | **Do not install it.** The archive is not the published or approved one. Ask the author                                                                                                                             |
-| `INTEGRITY_MISSING`                     | npm has no SHA-512 digest of this version, which is probably very old. Ask for a new release                                                                                                                        |
-| `NOT_FOUND`                             | Check the names. The source may be private, or have been renamed                                                                                                                                                    |
-| `ARCHIVE_INVALID`, `ARCHIVE_UNSAFE`     | The archive is damaged, or contains links or unsafe names. Ask the author                                                                                                                                           |
-| `LAYOUT_INVALID`                        | It is not a Trickster plugin, or was not packed as described                                                                                                                                                        |
-| `TOO_LARGE`                             | The archive exceeds 16 MiB, 64 MiB unpacked or 1000 entries, or the plugin [its own limits](external-providers.md#install-a-plugin). If npm or GitHub describes it with more than 2 MiB, upload the archive instead |
-| `RATE_LIMITED`                          | Wait. GitHub allows 60 requests per hour and address                                                                                                                                                                |
-| `SOURCE_REFUSED`                        | The source denied access or asked for a challenge. GitHub also does this at its rate limit, so waiting may help. Otherwise get the archive in a way you are authorized to, and upload it                            |
-| `SOURCE_UNAVAILABLE`, `TIMEOUT`, `BUSY` | Try again. Downloads take at most two minutes, two at a time                                                                                                                                                        |
-| `SOURCE_INVALID`                        | The source answered unexpectedly. Try again later, or upload the archive                                                                                                                                            |
-| `DESTINATION_REFUSED`                   | The source led to a host other than those above, or a name to an address that is not public. Check the DNS server; if the file is kept elsewhere, upload it                                                         |
-| `CANCELLED`                             | The request was ended, or the server is stopping                                                                                                                                                                    |
+| Reason                                              | What to do                                                                                                                                                                                                          |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SELECTION_INVALID`                                 | Name one exact version, tag or file, and no URL                                                                                                                                                                     |
+| `NOT_APPROVED`                                      | Confirm the installation with the digest of the archive                                                                                                                                                             |
+| `DIGEST_MISMATCH`                                   | **Do not install it.** The archive is not the published or approved one. Ask the author                                                                                                                             |
+| `INTEGRITY_MISSING`                                 | npm has no SHA-512 digest of this version, which is probably very old. Ask for a new release                                                                                                                        |
+| `PACKAGE_NOT_FOUND`                                 | Check the names. The source may be private, or have been renamed                                                                                                                                                    |
+| `ARCHIVE_INVALID`, `ARCHIVE_UNSAFE`                 | The archive is damaged, or contains links or unsafe names. Ask the author                                                                                                                                           |
+| `LAYOUT_INVALID`                                    | It is not a Trickster plugin, or was not packed as described                                                                                                                                                        |
+| `TOO_LARGE`                                         | The archive exceeds 16 MiB, 64 MiB unpacked or 1000 entries, or the plugin [its own limits](external-providers.md#install-a-plugin). If npm or GitHub describes it with more than 2 MiB, upload the archive instead |
+| `RATE_LIMITED`                                      | Wait. GitHub allows 60 requests per hour and address                                                                                                                                                                |
+| `SOURCE_REFUSED`                                    | The source denied access or asked for a challenge. GitHub also does this at its rate limit, so waiting may help. Otherwise get the archive in a way you are authorized to, and upload it                            |
+| `SOURCE_UNAVAILABLE`, `TIMEOUT`, `ACQUISITION_BUSY` | Try again. Downloads take at most two minutes, two at a time                                                                                                                                                        |
+| `SOURCE_INVALID`                                    | The source answered unexpectedly. Try again later, or upload the archive                                                                                                                                            |
+| `DESTINATION_REFUSED`                               | The source led to a host other than those above, or a name to an address that is not public. Check the DNS server; if the file is kept elsewhere, upload it                                                         |
+| `CANCELLED`                                         | The request was ended, or the server is stopping                                                                                                                                                                    |
 
 ## Errors
 
-They have the code `PLUGIN_MANAGEMENT_FAILED` and one of these reasons.
+The API answers with these codes. At startup and in the log they are the reason of `PLUGIN_MANAGEMENT_FAILED`.
 
 | Reason                                                                    | What to do                                                                                                                        |
 | ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
@@ -168,8 +233,12 @@ They have the code `PLUGIN_MANAGEMENT_FAILED` and one of these reasons.
 | `ARTIFACT_INVALID`                                                        | Stored files are missing or were changed. Find out why, then install the version again                                            |
 | `NOT_APPROVED`, `DIGEST_MISMATCH`, `SOURCE_INVALID`                       | The installation was not confirmed, or not for these files                                                                        |
 | `MANIFEST_INVALID`, `SDK_INCOMPATIBLE`, `TOO_LARGE`                       | The plugin does not fit this server. Ask its author                                                                               |
-| `VERSION_CONFLICT`, `VERSION_IN_USE`, `UNKNOWN_PLUGIN`, `UNKNOWN_VERSION` | The request contradicts what is installed                                                                                         |
 | `ROLLBACK_UNAVAILABLE`                                                    | No earlier version is remembered, or not the one you named. Look at the status, or select a version                               |
+| `VERSION_CONFLICT`, `VERSION_IN_USE`, `UNKNOWN_PLUGIN`, `UNKNOWN_VERSION` | The request contradicts what is installed. Look at the state again                                                                |
+
+`PLUGINS_NOT_MANAGED` means manual mode, `TLS_REQUIRED` a connection without TLS, and `FORBIDDEN` a change without the
+header `X-Trickster-CSRF: 1`. `requestId` finds the request in the log, where every change leaves the line
+`administrative operation`.
 
 At startup the loader checks enabled plugins again and reports `PLUGINS_INVALID` or `PROVIDERS_INVALID`, as in
 [manual mode](external-providers.md#when-startup-fails). No plugin runs then.

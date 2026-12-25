@@ -1,5 +1,6 @@
 /** Headings for refusals that only this page can meet. The others are in `app/labels.ts`. */
 const ERRORS: Readonly<Record<string, string>> = {
+  PLUGINS_NOT_MANAGED: 'There is no plugin store',
   UNKNOWN_PLUGIN: 'The plugin is no longer installed',
   UNKNOWN_VERSION: 'The version is no longer installed',
   VERSION_CONFLICT: 'This version is installed with other content',

@@ -1,7 +1,9 @@
 # Web UI
 
-Open `http://127.0.0.1:8080/` and sign in with `TRICKSTER_PASSWORD`. The UI is part of the server and needs no setting,
-no second container and no connection to anywhere else. The reasons for how it works are in
+Open the address of the service and sign in with `TRICKSTER_PASSWORD`. **Signing in needs HTTPS,** or
+`TRICKSTER_ALLOW_INSECURE_HTTP=true` while you use it as `http://127.0.0.1:8080/` on the same machine: see
+[Behind a reverse proxy](reverse-proxy.md#operators-need-tls). The UI is part of the server and needs no other setting, no
+second container and no connection to anywhere else. The reasons for how it works are in
 [ADR 020](adr/020-web-ui.md) and [ADR 021](adr/021-operator-sessions.md).
 
 ![Results of a search in the light theme](assets/web-ui-light.png)
@@ -98,25 +100,25 @@ restart.
   restarts.
 - Ten wrong passwords from one address within a minute block that address for the rest of the minute, together with
   those at `/docs`.
-- **The UI needs TLS:** [Behind a reverse proxy](reverse-proxy.md). Without it others on the network can read the
-  password, so the server answers `TLS_REQUIRED`. `TRICKSTER_ALLOW_INSECURE_HTTP=true` permits plain HTTP, for a
-  browser on the same machine, for example. The sign-in page then warns if the connection leaves the machine.
+- **The UI needs TLS:** [Operators need TLS](reverse-proxy.md#operators-need-tls). If you have allowed to do without it,
+  others on the network can read the password, and the sign-in page says so.
 - The browser stores the theme and whether shortcuts are on. It never stores the password or the API key, and never
   gets to see the key.
 
 ## Problems
 
-| What you see                                            | Reason                                                                                              |
-| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| 404 at `/ui/`, and `the web UI is not built` in the log | Only the server was compiled. Run `pnpm build`                                                      |
-| Signing in works, but the next page asks again          | The cookie is `Secure`, but the browser uses plain HTTP. Does the proxy change the `Origin` header? |
-| `TLS_REQUIRED`                                          | The browser uses plain HTTP, or the proxy is not trusted. See [Signing in](#signing-in)             |
-| `FORBIDDEN`                                             | The request came from another site, or a proxy removes `X-CSRF-Token` or the cookie                 |
-| An empty page in an old browser                         | It needs Chrome 123, Firefox 120, Safari 17.5 or later                                              |
+| What you see                                            | Reason                                                                                                                         |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| 404 at `/ui/`, and `the web UI is not built` in the log | Only the server was compiled. Run `pnpm build`                                                                                 |
+| `TLS_REQUIRED`                                          | The server has not heard from a trusted proxy that you use HTTPS: [three things to check](reverse-proxy.md#operators-need-tls) |
+| Signing in works, but the next page asks again          | The cookie is `Secure`, but the browser uses plain HTTP. Does the proxy change the `Origin` header?                            |
+| `FORBIDDEN`                                             | The request came from another site, or a proxy removes `X-CSRF-Token` or the cookie                                            |
+| An empty page in an old browser                         | It needs Chrome 123, Firefox 120, Safari 17.5 or later                                                                         |
 
 ## Develop
 
 ```sh
+export TRICKSTER_ALLOW_INSECURE_HTTP=true
 pnpm build && pnpm start            # the server, on port 8080
 pnpm --filter @trickster/web dev    # the UI, on port 5173, with /ui/api passed on to the server
 ```

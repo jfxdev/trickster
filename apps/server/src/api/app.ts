@@ -6,6 +6,7 @@ import Fastify, {
   type FastifyPluginCallback,
 } from 'fastify';
 import { createAdmissionControl } from '../application/admission/admission.js';
+import { ACQUISITION_TIMEOUT_MS } from '../application/plugins/acquisition/limits.js';
 import type { ApiSettings } from '../application/admission/settings.js';
 import type { FeedSettings } from '../application/search/feed.js';
 import { MAX_REFERENCE_LENGTH } from '../application/resolution/reference.js';
@@ -14,8 +15,12 @@ import {
   checkApiKey,
   checkPassword,
   requireCredential,
+  requireCsrfHeader,
+  requireTls,
   type CredentialVerifier,
 } from './access.js';
+import { createAdminRoutes } from './admin/routes.js';
+import type { AdminServices } from './admin/services.js';
 import { describeRoutes, serveDocs } from './docs.js';
 import { INTERNAL_PROBLEM, problemOf, requestProblem, sendProblem } from './errors.js';
 import { createFailureThrottle } from './failure-throttle.js';
@@ -25,8 +30,12 @@ import { createTorznabRoutes } from './torznab/routes.js';
 import { createUiPages } from './ui/pages.js';
 import { createUiApi } from './ui/routes.js';
 import type { UiServices } from './ui/services.js';
-import { SCHEMAS } from './v1/dto.js';
+import { namedSchemas } from './schema.js';
+import { endOpenConnections } from './open-connections.js';
 import { createV1Routes } from './v1/routes.js';
+// Name the schemas that `namedSchemas` returns. Routes take only types from them.
+import './admin/dto.js';
+import './v1/dto.js';
 
 export interface AppOptions {
   readonly logger: FastifyBaseLogger;
@@ -40,15 +49,30 @@ export interface AppOptions {
   readonly torznabFeed: FeedSettings;
   /** Where clients reach the service. Never taken from a request. */
   readonly publicUrl: string | undefined;
-  /** Peers whose `X-Forwarded-For` is believed. */
+  /** Peers whose `X-Forwarded-For` and `X-Forwarded-Proto` are believed. */
   readonly trustedProxies: readonly string[];
+  /** Lets operators in without TLS. */
+  readonly allowInsecureHttp: boolean;
   readonly isReady: () => boolean;
+  /** Plugin administration, at `/admin/v1` and for the web UI. */
+  readonly admin: AdminServices;
   /** The web UI at `/ui`. Nothing is served there without it. */
   readonly ui?: UiServices;
   /** More routes for the holder of the API key, mounted under `/api`. */
   readonly routes?: FastifyPluginCallback;
   /** Routes for the operator, mounted under `/admin`. */
   readonly adminRoutes?: FastifyPluginCallback;
+}
+
+/** To send a request, and to send one with an archive. Both end the connection. */
+const BODY_TIMEOUT_MS = 30_000;
+const UPLOAD_TIMEOUT_MS = ACQUISITION_TIMEOUT_MS + 15_000;
+
+declare module 'fastify' {
+  interface FastifyContextConfig {
+    /** The body may take as long as the server allows. */
+    slowBody?: boolean;
+  }
 }
 
 const CHALLENGE = 'Basic realm="Trickster", charset="UTF-8"';
@@ -108,7 +132,9 @@ export function buildApp(options: AppOptions) {
       requestIdLogLabel: 'requestId',
     }),
     bodyLimit: 64 * 1024,
-    requestTimeout: 30_000,
+    // For the slowest request, an upload. Others get `BODY_TIMEOUT_MS`.
+    requestTimeout: UPLOAD_TIMEOUT_MS,
+    http: { headersTimeout: BODY_TIMEOUT_MS },
     requestIdHeader: false,
     genReqId: () => randomUUID(),
     // Decides `request.ip`, by which failed attempts are counted.
@@ -124,7 +150,8 @@ export function buildApp(options: AppOptions) {
       });
     },
   });
-  for (const schema of SCHEMAS) app.addSchema(schema);
+  endOpenConnections(app);
+  for (const schema of namedSchemas()) app.addSchema(schema);
 
   app.addHook('onRequest', async (_request, reply) => {
     reply
@@ -133,6 +160,16 @@ export function buildApp(options: AppOptions) {
       // Addresses may contain an API key or a release ID.
       .header('referrer-policy', 'no-referrer')
       .header('content-security-policy', "default-src 'none'; frame-ancestors 'none'");
+  });
+  app.addHook('onRequest', ({ raw, routeOptions }, _reply, done) => {
+    done();
+    if (routeOptions.config.slowBody === true) return;
+    const timer = setTimeout(() => {
+      if (!raw.complete) raw.destroy();
+    }, BODY_TIMEOUT_MS).unref();
+    raw.once('close', () => {
+      clearTimeout(timer);
+    });
   });
   app.addHook('onResponse', async (request, reply) => {
     request.log.info(
@@ -173,6 +210,8 @@ export function buildApp(options: AppOptions) {
     challenge: CHALLENGE,
   });
 
+  const requireEncryption = requireTls(options.allowInsecureHttp);
+
   // Credentials are bound to scopes, so they cannot be bypassed by how a path is spelled.
   void app.register(async (root) => {
     await describeRoutes(root, publicUrl);
@@ -205,12 +244,17 @@ export function buildApp(options: AppOptions) {
     );
 
     await root.register(async (operator) => {
+      operator.addHook('onRequest', requireEncryption);
       operator.addHook('onRequest', requireOperator);
       await serveDocs(operator);
       await operator.register(
         async (admin) => {
+          admin.addHook('onRequest', admitRequests(admission, sendProblem));
+          admin.addHook('onRequest', requireCsrfHeader);
           // Also for paths that do not exist, so that nobody can find out which do.
           admin.setNotFoundHandler((_request, reply) => sendProblem(reply, NOT_FOUND));
+          const routes = createAdminRoutes(options.admin, { access: 'password', csrfHeader: true });
+          await admin.register(routes, { prefix: '/v1' });
           if (options.adminRoutes !== undefined) await admin.register(options.adminRoutes);
         },
         { prefix: '/admin' },
@@ -222,9 +266,11 @@ export function buildApp(options: AppOptions) {
       const uiApi = createUiApi({
         services,
         ui,
+        admin: options.admin,
         clock,
         password,
         throttle: passwordThrottle,
+        requireTls: requireEncryption,
         admit: admitRequests(admission, sendProblem),
         publicUrl,
         isReady: options.isReady,

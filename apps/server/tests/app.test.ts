@@ -1,3 +1,5 @@
+import { connect } from 'node:net';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { createFakeClock } from '@trickster/provider-testing';
 import type { FastifyPluginCallback } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -151,6 +153,34 @@ describe('lifecycle', () => {
 
     await application.stop();
     await expect(fetch(`${address}/readyz`)).rejects.toThrow();
+  });
+
+  // Browsers open such connections in advance, and keep those with an answer.
+  it('answers what was asked, and then waits for no open connection', async () => {
+    let asked = (): void => undefined;
+    const isAsked = new Promise<void>((resolve) => (asked = resolve));
+    const application = await createApplication({
+      env: ENV,
+      logDestination: captureLogs().destination,
+      routes: (api, _options, done) => {
+        api.get('/slow', async () => {
+          asked();
+          await sleep(200);
+          return { ok: true };
+        });
+        done();
+      },
+    });
+    const address = await application.start();
+    const unused = connect(Number(new URL(address).port), '127.0.0.1');
+    const isEnded = new Promise((resolve) => unused.once('close', resolve));
+    unused.on('error', () => undefined);
+    await new Promise((resolve) => unused.once('connect', resolve));
+    const answer = fetch(`${address}/api/slow`, { headers: { 'x-api-key': API_KEY } });
+    await isAsked;
+    await application.stop();
+    await isEnded;
+    await expect((await answer).json()).resolves.toEqual({ ok: true });
   });
 
   it('is not ready while closing', async () => {
