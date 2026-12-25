@@ -85,6 +85,29 @@ describe('HTTP transport', () => {
   });
 
   it.each([
+    ['is corrupt', 'not gzip', 'gzip'],
+    ['has an unknown encoding', 'x', 'zstd'],
+    ['is too large', gzipSync('x'.repeat(2000)), 'gzip'],
+  ])('reports a refusal whose body %s', async (_name, body, encoding) => {
+    network.routes.set(
+      `${SITE}/`,
+      reply(429, body, { 'content-encoding': encoding, 'retry-after': '120' }),
+    );
+    const under = start({ maxResponseBytes: 1000, maxRetries: 2 });
+    await expect(under.scraper().fetch(get())).rejects.toMatchObject({
+      code: 'RATE_LIMITED',
+      retry: { retryAfterMs: 120_000 },
+    });
+    expect(network.received).toHaveLength(1);
+    expect(under.runtime.status('sample').health).toBe('rate-limited');
+  });
+
+  it('asks no decoder of a response that cannot have a body', async () => {
+    network.routes.set(`${SITE}/`, reply(204, '', { 'content-encoding': 'zstd' }));
+    await expect(start().scraper().fetch(get())).resolves.toMatchObject({ status: 204 });
+  });
+
+  it.each([
     ['a body that is too large', reply(200, 'x'.repeat(2000))],
     [
       'a small body that expands too far',

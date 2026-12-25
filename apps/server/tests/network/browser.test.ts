@@ -105,6 +105,51 @@ describe('rendering', () => {
   });
 });
 
+describe('the document a render reports', () => {
+  const short = (waitForSelector?: string) =>
+    under
+      .scraper('sample', {}, new AbortController().signal, 8000)
+      .render({ host: SITE, path: '/', ...(waitForSelector ? { waitForSelector } : {}) });
+  const goOn = (path: string) =>
+    `<script>setTimeout(() => location.href = '${path}', 100)</script>`;
+
+  it('reports a refusal whose page never finishes loading', async () => {
+    network.routes.set(
+      `${SITE}/`,
+      reply(429, '<body><script src="/slow.js"></script>', { 'retry-after': '60' }),
+    );
+    network.routes.set(`${SITE}/slow.js`, () => undefined);
+    await expect(short()).rejects.toMatchObject({
+      code: 'RATE_LIMITED',
+      retry: { retryAfterMs: 60_000 },
+    });
+  });
+
+  it.each([
+    ['is refused', reply(403, '<p id="late">no</p>'), 'ACCESS_DENIED'],
+    ['is refused and lacks the selector', reply(403, '<p>no</p>'), 'ACCESS_DENIED'],
+    [
+      'is a challenge',
+      reply(
+        200,
+        '<title>Just a moment...</title><script>window._cf_chl_opt = {}</script><p id="late">',
+      ),
+      'CHALLENGE_REQUIRED',
+    ],
+  ])('fails when a later document %s', async (_name, next, code) => {
+    home(goOn('/next'));
+    network.routes.set(`${SITE}/next`, next);
+    await expect(short('#late')).rejects.toMatchObject({ code });
+    expect(under.runtime.status('sample').health).not.toBe('healthy');
+  });
+
+  it('returns the status of the document whose markup it returns', async () => {
+    home(goOn('/next'));
+    network.routes.set(`${SITE}/next`, reply(404, '<p id="late">gone</p>'));
+    await expect(short('#late')).resolves.toMatchObject({ status: 404 });
+  });
+});
+
 describe('ad blocking', () => {
   it('keeps advertising requests from being made', async () => {
     home(
@@ -329,6 +374,25 @@ describe('isolation and limits', () => {
     home([1, 2, 3, 4, 5].map((n) => `<script src="/s${String(n)}.js"></script>`).join(''));
     await render();
     expect(network.paths(SITE)).toHaveLength(3);
+  });
+
+  it('counts redirect hops against the request limit of one page', async () => {
+    await withLimits({ renderMaxRequests: 3 });
+    home('<script src="/hop/0"></script>');
+    for (let hop = 0; hop < 15; hop += 1) {
+      network.routes.set(
+        `${SITE}/hop/${String(hop)}`,
+        reply(302, '', { location: String(hop + 1) }),
+      );
+    }
+    await expect(render()).rejects.toMatchObject({ message: 'The page made too many requests' });
+    expect(network.paths(SITE).length).toBeLessThan(10);
+  });
+
+  it('gives the source the same name as the HTTP transport does', async () => {
+    home('<p>x</p>');
+    await render();
+    expect(network.received[0]?.headers['user-agent']).toBe('Trickster/0.2');
   });
 
   it('times out waiting for content that never appears', async () => {

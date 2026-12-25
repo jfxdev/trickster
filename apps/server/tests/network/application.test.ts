@@ -105,4 +105,34 @@ describe('providers on the shared scraper', () => {
       expect.objectContaining({ providerId: 'sample', health: 'healthy' }),
     ]);
   });
+
+  it('finishes draining the network even when the app cannot close', async () => {
+    let settled = false;
+    network.routes.set('files.sample.example/slow', (_request, response) => {
+      setTimeout(() => response.end('late'), 500);
+    });
+    await start('{ sample: { enabled: true } }');
+    const failing = await createApplication({
+      env: { ...process.env, ...ENV, TRICKSTER_CONFIG_FILE: join(directory, 'trickster.yaml') },
+      loader: staticProviderLoader([sampleProvider()]),
+      network: network.overrides,
+      logDestination: captureLogs().destination,
+      routes: (api, _options, done) => {
+        api.addHook('onClose', () => Promise.reject(new Error('cannot close')));
+        done();
+      },
+    });
+    const context = failing.createContext(failing.registry.require('sample'), {
+      signal: new AbortController().signal,
+      timeoutMs: 10_000,
+    });
+    const request = { host: 'files.sample.example', path: '/slow' };
+    void context.scraper.fetch(request).then(() => {
+      settled = true;
+    });
+    await expect.poll(() => network.received.length).toBe(1);
+
+    await expect(failing.stop()).rejects.toThrow('cannot close');
+    expect(settled).toBe(true);
+  });
 });

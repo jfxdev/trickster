@@ -7,6 +7,7 @@ import {
   type HttpMethod,
   type ProviderManifest,
   type RenderRequest,
+  type RetryHint,
   type ScopedScraper,
   type ScraperBody,
   type ScraperRequest,
@@ -64,12 +65,49 @@ function sameQuery(
   );
 }
 
-// The runtime rejects these instead of handing the response to the provider.
-function refusal(status: number): ProviderError | undefined {
+// How the runtime reads a response, repeated here because the toolkit may not import the server.
+// `tests/integration/fixture-parity.test.ts` keeps the two alike.
+const SCANNED_CHARACTERS = 65_536;
+const MAX_RETRY_AFTER_MS = 604_800_000;
+const REFUSAL_MARKERS =
+  /cf-chl-|cf_chl_opt|g-recaptcha|h-captcha|captcha-delivery\.com|px-captcha|ddos-guard|<title>\s*(just a moment|attention required)/i;
+const INTERSTITIAL_TITLE = /<title>\s*just a moment/i;
+const INTERSTITIAL_SCRIPT = /cf_chl_opt|cf-chl-/i;
+
+function isChallenge(status: number, mitigated: string | undefined, text: string): boolean {
+  if (mitigated === 'challenge') return true;
+  if (status >= 400) return REFUSAL_MARKERS.test(text);
+  return INTERSTITIAL_TITLE.test(text) && INTERSTITIAL_SCRIPT.test(text);
+}
+
+function retryAfter(value: string | undefined, now: number): { retry?: RetryHint } {
+  const text = value?.trim();
+  if (text === undefined) return {};
+  // Seconds or an HTTP date, and nothing else.
+  let wait = Number.NaN;
+  if (/^\d{1,9}$/.test(text)) wait = Number(text) * 1000;
+  else if (/^[A-Za-z]{3},/.test(text)) wait = Math.max(0, Date.parse(text) - now);
+  if (Number.isNaN(wait)) return {};
+  return { retry: { retryAfterMs: Math.min(MAX_RETRY_AFTER_MS, Math.ceil(wait)) } };
+}
+
+/** The error the runtime raises for a response instead of handing it to the provider. */
+function refusal(route: FixtureRoute, now: number): ProviderError | undefined {
+  const status = route.status ?? 200;
+  const headers = Object.fromEntries(
+    Object.entries(route.headers ?? {}).map(([name, value]) => [name.toLowerCase(), value]),
+  );
+  const body = route.body ?? '';
+  const text = typeof body === 'string' ? body : new TextDecoder().decode(body);
+  const hint = retryAfter(headers['retry-after'], now);
   const message = `The source answered ${String(status)}`;
-  if (status === 429) return new ProviderError('RATE_LIMITED', message);
-  if ([401, 403, 451].includes(status)) return new ProviderError('ACCESS_DENIED', message);
-  return status >= 500 ? new ProviderError('UNAVAILABLE', message) : undefined;
+
+  if (isChallenge(status, headers['cf-mitigated'], text.slice(0, SCANNED_CHARACTERS))) {
+    return new ProviderError('CHALLENGE_REQUIRED', 'The source asked for a challenge', hint);
+  }
+  if (status === 429) return new ProviderError('RATE_LIMITED', message, hint);
+  if ([401, 403, 451].includes(status)) return new ProviderError('ACCESS_DENIED', message, hint);
+  return status >= 500 ? new ProviderError('UNAVAILABLE', message, hint) : undefined;
 }
 
 /**
@@ -131,7 +169,7 @@ export function createFixtureScraper(options: FixtureScraperOptions): FixtureScr
       const line = `${transport} ${method} ${request.host}${request.path} ${query}`;
       throw new Error(`No fixture for ${line}`);
     }
-    const failure = route.error ?? refusal(route.status ?? 200);
+    const failure = route.error ?? refusal(route, clock.now());
     if (failure !== undefined) throw failure;
     return route;
   };

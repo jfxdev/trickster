@@ -111,8 +111,11 @@ export async function createApplication(options: ApplicationOptions): Promise<Ap
       ready = false;
       // Both drain at once, so that a long request cannot use up the whole shutdown limit.
       const drained = network?.close(DRAIN_GRACE_MS);
-      await app.close();
-      await drained;
+      // Both finish even if one fails, so nothing is still running when this settles.
+      const results = await Promise.allSettled([app.close(), drained]);
+      for (const result of results) {
+        if (result.status === 'rejected') throw result.reason;
+      }
     },
   });
 }

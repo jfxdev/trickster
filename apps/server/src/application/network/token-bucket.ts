@@ -11,7 +11,14 @@ export interface Bucket {
 }
 
 export type Reservation =
-  | { readonly granted: true; readonly delayMs: number; cancel(): void }
+  | {
+      readonly granted: true;
+      readonly delayMs: number;
+      /** Gives the place back, unless a later one was handed out meanwhile. */
+      cancel(): void;
+      /** Counts the place from now, for a request that is sent later than its place allowed. */
+      confirm(): void;
+    }
   | { readonly granted: false; readonly retryAfterMs: number };
 
 export interface RateLimiter {
@@ -40,17 +47,24 @@ export function createRateLimiter(clock: Clock): RateLimiter {
       }
       if (start > notAfter) return { granted: false, retryAfterMs: Math.ceil(start - now) };
 
-      for (const { key, rate } of buckets) {
+      const places = buckets.map(({ key, rate }) => {
         const interval = 1000 / rate.requestsPerSecond;
-        fullAt.set(key, Math.max(fullAt.get(key) ?? now, start) + interval);
-      }
+        const before = fullAt.get(key) ?? now;
+        const after = Math.max(before, start) + interval;
+        fullAt.set(key, after);
+        return { key, interval, before, after };
+      });
       return {
         granted: true,
         delayMs: Math.ceil(start - now),
         cancel: () => {
-          for (const { key, rate } of buckets) {
-            const at = fullAt.get(key);
-            if (at !== undefined) fullAt.set(key, at - 1000 / rate.requestsPerSecond);
+          for (const { key, before, after } of places) {
+            if (fullAt.get(key) === after) fullAt.set(key, before);
+          }
+        },
+        confirm: () => {
+          for (const { key, interval } of places) {
+            fullAt.set(key, Math.max(fullAt.get(key) ?? 0, clock.now() + interval));
           }
         },
       };

@@ -32,6 +32,13 @@ removed from responses. TLS verification is always on.
 4. A launch switch forbids WebRTC UDP that does not go through the proxy. It holds even where a
    frame has its own, unmodified globals, and a test counts the datagrams that leave the browser.
 
+A render is judged by the document whose markup it returns. A refusal is read from status and
+headers as soon as they arrive, so a page that never finishes loading still suspends its source,
+and so does a refusal in a document the page moves on to by itself.
+
+The per-page request cap counts redirect hops. Interception cannot stop a hop, so exceeding the cap
+closes the page, and a few hops already under way can still go out.
+
 Data is bounded at the proxy (encoded) and through DevTools (decoded). Chromium always runs with its
 sandbox, with no setting to disable it, and with a minimal environment that holds no secrets.
 

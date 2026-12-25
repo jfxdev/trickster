@@ -55,6 +55,8 @@ export interface SourceState {
   check(): void;
   /** Like `check`, and claims the single probe of a recovering source. */
   admit(): Ticket;
+  /** False once the source was suspended after the ticket was handed out. */
+  isCurrent(ticket: Ticket): boolean;
   settle(ticket: Ticket, impact: Impact, retryAfterMs?: number): void;
   snapshot(): SourceSnapshot;
 }
@@ -106,6 +108,7 @@ export function createSourceState(clock: Clock): SourceState {
       probing = true;
       return { generation, probe: true };
     },
+    isCurrent: (ticket) => ticket.generation === generation,
     settle: (ticket, impact, retryAfterMs) => {
       const current = ticket.generation === generation;
       if (current && ticket.probe) probing = false;

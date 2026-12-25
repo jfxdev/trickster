@@ -22,11 +22,13 @@ another.
 
 **Rate.** Token buckets per source, per host and global. A source's own rate applies when it is
 stricter than the server's. Every HTTP request takes a token, redirects and retries included. A
-render takes one for its navigation; its subresources are bounded by per-page caps instead.
+render takes one for its navigation; its subresources are bounded by per-page caps instead. A
+source's spacing is counted from when the request is sent, which the global wait can push back.
 
 **Retries.** Only idempotent requests (`GET` and renders), only for transport failures and
 `502`, `503` and `504`: at most two, with capped exponential backoff, jitter and `Retry-After`, from
-a budget of ten per source per minute. `POST`, refusals and challenges are never retried.
+a budget of ten per source per minute. `POST`, refusals and challenges are never retried. Nothing
+more is sent, neither retry nor redirect, once another call has had the source suspended.
 
 **Circuit breaker and cooldown.** Each source is closed, open or half-open. Recovery is a single
 probe.

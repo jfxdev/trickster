@@ -98,6 +98,7 @@ export function createNetworkRuntime(options: NetworkRuntimeOptions): NetworkRun
     dialer,
     blocker: createAdBlocker(lists),
     clock,
+    userAgent: USER_AGENT,
     maxResponseBytes: limits.maxResponseBytes,
     maxRequests: limits.renderMaxRequests,
     maxBytes: limits.renderMaxBytes,

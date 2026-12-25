@@ -24,7 +24,8 @@ responses, metadata kept by `resolve`, cancellation, deadlines, rate limits and 
 retries, unsupported categories, foreign references and cursors, and pagination loops.
 
 `createFixtureScraper` applies the runtime's host, transport, method and header rules, and rejects
-`401`, `403`, `429`, `451` and `5xx` routes as the runtime does. A route may set `method` and
+challenges and `401`, `403`, `429`, `451` and `5xx` routes as the runtime does, with their
+`Retry-After`. A route may set `method` and
 `requestBody` to match a `POST`. It does not run pages: a `browser` route returns its body as the
 rendered HTML.
 

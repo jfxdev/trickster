@@ -84,7 +84,11 @@ function tooLarge(): SourceFailure {
 
 /** Counts the bytes on both sides of decompression, so a small body cannot expand without end. */
 async function readBody(response: IncomingMessage, maxBytes: number): Promise<Buffer> {
-  const encoding = response.headers['content-encoding']?.trim().toLowerCase() ?? 'identity';
+  // A response such as 204 or 304 has no body to decode, whatever its headers say.
+  const empty = response.statusCode === 204 || response.statusCode === 304;
+  const encoding = empty
+    ? 'identity'
+    : (response.headers['content-encoding']?.trim().toLowerCase() ?? 'identity');
   const create = Object.hasOwn(DECODERS, encoding) ? DECODERS[encoding] : undefined;
   if (create === undefined && encoding !== 'identity') {
     throw new SourceFailure('UNAVAILABLE', 'The response encoding is not supported', {
@@ -110,9 +114,7 @@ async function readBody(response: IncomingMessage, maxBytes: number): Promise<Bu
       done();
     },
   });
-  // A response such as 204 or 304 has no body to decode, whatever its headers say.
-  const empty = response.statusCode === 204 || response.statusCode === 304;
-  if (create === undefined || empty) await pipeline(response, sink);
+  if (create === undefined) await pipeline(response, sink);
   else await pipeline(response, create(), sink);
   return Buffer.concat(chunks, size);
 }
@@ -205,8 +207,11 @@ export function createHttpClient(options: HttpClientOptions): HttpClient {
           exchange = follow(exchange, status, location, call);
           continue;
         }
-        const body = await readBody(response, maxResponseBytes);
         const headers = plainHeaders(response.headers);
+        const body = await readBody(response, maxResponseBytes).catch((error: unknown) => {
+          // What the status and headers say still holds when the body cannot be read.
+          throw failureOf({ status, headers, text: () => '' }, clock.now()) ?? error;
+        });
         const failure = failureOf(
           { status, headers, text: () => body.toString('utf8') },
           clock.now(),

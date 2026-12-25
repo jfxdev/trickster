@@ -75,20 +75,22 @@ export function createGovernor(options: GovernorOptions): Governor {
     ...scheduler.stats(providerId),
   });
 
-  async function wait(buckets: readonly Bucket[], attempt: Omit<Attempt, 'pace'>): Promise<void> {
+  /** Waits for a place in the buckets and returns it. */
+  async function wait(buckets: readonly Bucket[], attempt: Omit<Attempt, 'pace'>) {
     const reservation = limiter.reserve(buckets, attempt.deadline);
     if (!reservation.granted) {
       throw new ProviderError('TIMEOUT', 'The rate limit leaves no time for the request', {
         retry: retryHint(reservation.retryAfterMs),
       });
     }
-    if (reservation.delayMs === 0) return;
+    if (reservation.delayMs === 0) return reservation;
     try {
       await sleep(reservation.delayMs, attempt.signal);
     } catch (error) {
       reservation.cancel();
       throw error;
     }
+    return reservation;
   }
 
   async function execute<T>(
@@ -100,7 +102,6 @@ export function createGovernor(options: GovernorOptions): Governor {
     const { providerId, policy } = call;
     const state = source(providerId);
     const ticket = state.admit();
-    const before = state.snapshot().health;
     const rate = {
       requestsPerSecond: Math.min(limits.requestsPerSecond, policy.requestsPerSecond),
       burst: Math.min(limits.burst, policy.burst),
@@ -117,7 +118,7 @@ export function createGovernor(options: GovernorOptions): Governor {
       pace: async (host) => {
         own.pacing = true;
         // The source's own buckets first: a slow source must not hold up the global one.
-        await wait(
+        const place = await wait(
           [
             { key: `provider:${providerId}`, rate },
             { key: `host:${host}`, rate },
@@ -125,7 +126,11 @@ export function createGovernor(options: GovernorOptions): Governor {
           attempt,
         );
         await wait([{ key: 'global', rate: global }], attempt);
+        // The source's spacing is counted from now, however long the global wait was.
+        place.confirm();
         own.pacing = false;
+        // Another call may have had the source suspended since this one was admitted.
+        if (!state.isCurrent(ticket)) state.check();
       },
     };
 
@@ -164,6 +169,8 @@ export function createGovernor(options: GovernorOptions): Governor {
         }
       }
     } finally {
+      // Read now, not on admission: other calls may have changed it meanwhile.
+      const before = state.snapshot().health;
       state.settle(ticket, impact, retryAfterMs);
       if (state.snapshot().health !== before) onChange?.(status(providerId));
     }

@@ -40,6 +40,20 @@ function unavailable(cause: unknown): ProviderError {
   return new ProviderError('UNAVAILABLE', 'The browser is not available', { cause });
 }
 
+/** Waits for `work` no longer than the caller does. The work itself goes on. */
+function unlessAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      reject(signal.reason as Error);
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+    void work.then(resolve, reject).finally(() => {
+      signal.removeEventListener('abort', onAbort);
+    });
+    if (signal.aborted) onAbort();
+  });
+}
+
 /** One lazily started, sandboxed Chromium, replaced if it dies. */
 export function createBrowserPool(options: BrowserPoolOptions): BrowserPool {
   let current: Promise<Browser> | undefined;
@@ -79,11 +93,16 @@ export function createBrowserPool(options: BrowserPoolOptions): BrowserPool {
   return {
     withContext: async (contextOptions, signal, use) => {
       if (closed) throw unavailable(undefined);
-      current ??= launch();
-      const browser = await current;
       signal.throwIfAborted();
-      const context = await browser.newContext(contextOptions).catch((error: unknown) => {
+      current ??= launch();
+      const browser = await unlessAborted(current, signal);
+      const opening = browser.newContext(contextOptions).catch((error: unknown) => {
         throw unavailable(error);
+      });
+      const context = await unlessAborted(opening, signal).catch((error: unknown) => {
+        // It may still arrive, and nothing else would close it.
+        void opening.then((late) => late.close()).catch(() => undefined);
+        throw error;
       });
       // Memoized: a second `close` on a closing context returns before it has closed.
       let closing: Promise<void> | undefined;

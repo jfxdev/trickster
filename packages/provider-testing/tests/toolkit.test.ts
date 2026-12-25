@@ -177,4 +177,25 @@ describe('fixture scraper methods and statuses', () => {
     const scraper = createFixtureScraper({ manifest, routes: [{ path: '/a', status }] });
     await expect(scraper.fetch(request)).rejects.toMatchObject({ code });
   });
+
+  it.each([
+    [{ status: 403, headers: { 'cf-mitigated': 'challenge' } }, 'CHALLENGE_REQUIRED'],
+    [{ status: 429, body: '<div class="g-recaptcha">' }, 'CHALLENGE_REQUIRED'],
+    [{ status: 200, body: '<title>Just a moment...</title>cf_chl_opt' }, 'CHALLENGE_REQUIRED'],
+  ])('reports a challenge before anything else: %o', async (response, code) => {
+    const scraper = createFixtureScraper({ manifest, routes: [{ path: '/a', ...response }] });
+    await expect(scraper.fetch(request)).rejects.toMatchObject({ code });
+  });
+
+  it.each([
+    ['60', 60_000],
+    ['Thu, 01 Jan 1970 00:01:30 GMT', 90_000],
+  ])('keeps the wait of Retry-After %s', async (value, retryAfterMs) => {
+    const scraper = createFixtureScraper({
+      manifest,
+      clock: createFakeClock(0),
+      routes: [{ path: '/a', status: 429, headers: { 'retry-after': value } }],
+    });
+    await expect(scraper.fetch(request)).rejects.toMatchObject({ retry: { retryAfterMs } });
+  });
 });

@@ -65,6 +65,32 @@ describe('rate limiter', () => {
   });
 });
 
+describe('rate limiter reservations', () => {
+  const buckets = [{ key: 'a', rate: { requestsPerSecond: 1, burst: 1 } }];
+  const reserve = (limiter: ReturnType<typeof createRateLimiter>) => {
+    const result = limiter.reserve(buckets, Number.MAX_SAFE_INTEGER);
+    if (!result.granted) throw new Error('refused');
+    return result;
+  };
+
+  it('keeps later places when an earlier waiter gives up', () => {
+    const limiter = createRateLimiter(clock);
+    reserve(limiter);
+    const second = reserve(limiter);
+    expect(reserve(limiter).delayMs).toBe(2000);
+    second.cancel();
+    expect(reserve(limiter).delayMs).toBe(3000);
+  });
+
+  it('counts a place from when its request is actually sent', () => {
+    const limiter = createRateLimiter(clock);
+    const first = reserve(limiter);
+    vi.advanceTimersByTime(400);
+    first.confirm();
+    expect(reserve(limiter).delayMs).toBe(1000);
+  });
+});
+
 describe('scheduler', () => {
   const build = (queueSize = 10, http = 1, browser = 1) =>
     createScheduler({ slots: { http, browser }, queueSize });
@@ -446,6 +472,63 @@ describe('governor', () => {
     fail(new SourceFailure('ACCESS_DENIED', 'denied', { impact: 'denied' }));
     await both;
     expect(task).not.toHaveBeenCalled();
+  });
+
+  it('spaces a source from when it sent, after a wait for the global rate', async () => {
+    const governor = build({ globalRequestsPerSecond: 8, globalBurst: 1 });
+    const times: number[] = [];
+    const start = Date.now();
+    const other = governor.run(call({ providerId: 'b' }), (attempt) => attempt.pace('b.example'));
+    const mine = governor.run(call(), async (attempt) => {
+      for (let i = 0; i < 2; i += 1) {
+        await attempt.pace('a.example');
+        times.push(Date.now() - start);
+      }
+    });
+    await vi.advanceTimersByTimeAsync(3000);
+    await Promise.all([other, mine]);
+    expect(times).toEqual([125, 1125]);
+  });
+
+  const roomy = { sourceConcurrency: 2, requestsPerSecond: 100, burst: 100 };
+  const concurrent = () =>
+    call({ policy: { requestsPerSecond: 100, burst: 100, maxConcurrency: 2 } });
+
+  it('sends no retry once another call has had the source suspended', async () => {
+    const governor = build(roomy);
+    let sent = 0;
+    const retried = governor.run(concurrent(), async (attempt) => {
+      await attempt.pace('h.example');
+      sent += 1;
+      throw transient();
+    });
+    // Refused after the other call has sent once, and while it backs off.
+    const denied = governor.run(concurrent(), async ({ signal: bounded }) => {
+      await sleep(100, bounded);
+      throw new SourceFailure('ACCESS_DENIED', 'denied', { impact: 'denied' });
+    });
+    const both = Promise.all([
+      expect(retried).rejects.toMatchObject({ code: 'ACCESS_DENIED' }),
+      expect(denied).rejects.toThrow('denied'),
+    ]);
+    await vi.advanceTimersByTimeAsync(5000);
+    await both;
+    expect(sent).toBe(1);
+  });
+
+  it('reports a recovery that another call overlapped', async () => {
+    const health: string[] = [];
+    const governor = createGovernor({
+      clock,
+      limits: { ...DEFAULT_LIMITS, ...roomy, maxRetries: 0 },
+      onChange: (status) => health.push(status.health),
+    });
+    const failing = governor.run(concurrent(), () => Promise.reject(transient()));
+    const working = governor.run(concurrent(), ({ signal: bounded }) => sleep(100, bounded));
+    const failed = expect(failing).rejects.toThrow('flaky');
+    await vi.advanceTimersByTimeAsync(100);
+    await Promise.all([failed, working]);
+    expect(health).toEqual(['degraded', 'healthy']);
   });
 
   it('passes on SDK errors and hides unexpected ones', async () => {
