@@ -40,7 +40,7 @@ export interface IdentityLedger extends VerifiedIdentities {
 export interface IdentityLedgerOptions {
   readonly clock: Clock;
   /** Names a release in little space, differently for every provider, version and reference. */
-  keyOf(provider: ProviderIdentity, ref: ReleaseRef): string;
+  readonly keyOf: (provider: ProviderIdentity, ref: ReleaseRef) => string;
   readonly maxEntries?: number;
 }
 

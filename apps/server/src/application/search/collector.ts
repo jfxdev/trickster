@@ -23,8 +23,8 @@ export interface CollectorOptions {
   /** What {@link Collector.seen} was at the end of the page before. */
   readonly seen: readonly string[];
   readonly identities: VerifiedIdentities;
-  digest(text: string): string;
-  releaseId(provider: ProviderIdentity, ref: ReleaseRef): string;
+  readonly digest: (text: string) => string;
+  readonly releaseId: (provider: ProviderIdentity, ref: ReleaseRef) => string;
 }
 
 /** A verified identity that contradicts what the source says by now is out of date. */
