@@ -24,7 +24,10 @@ function setup() {
       store: caches.store,
       clock,
       random: () => 0,
-      encode: (value) => ({ text: JSON.stringify(value), shareable: !value.startsWith('private') }),
+      encode: (value) => ({
+        text: JSON.stringify(value),
+        shareable: () => !value.startsWith('private'),
+      }),
       decode: (stored) => (typeof stored === 'string' ? stored : undefined),
     });
     const load = (answer: Fetched<string>, options: Partial<LoadRequest<string>> = {}) =>

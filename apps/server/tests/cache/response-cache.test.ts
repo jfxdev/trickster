@@ -19,8 +19,7 @@ function setup({ random = () => 0 }: { random?: () => number } = {}) {
     store: local,
     clock,
     random,
-    encode: (value) =>
-      value === 'secret' ? undefined : { text: JSON.stringify(value), shareable: true },
+    encode: (value) => (value === 'secret' ? undefined : { text: JSON.stringify(value) }),
     decode: (stored) => (typeof stored === 'string' ? stored : undefined),
   });
   const load = (fetch: LoadRequest<string>['fetch'], options: Partial<LoadRequest<string>> = {}) =>

@@ -1,9 +1,9 @@
 export interface StoreOptions {
   /**
-   * Keep the value in this process only. For anything that may be sensitive or is not known not to
-   * be.
+   * Whether the value is known to be harmless and may leave this process. Without it, it may not.
+   * Asked only by a store that shares.
    */
-  readonly localOnly?: boolean;
+  readonly shareable?: () => boolean;
 }
 
 /**

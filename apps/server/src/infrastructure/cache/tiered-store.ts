@@ -59,8 +59,8 @@ export function createTieredStore(options: TieredStoreOptions): CacheStore {
 
   return Object.freeze<CacheStore>({
     get: async (key) => (await local.get(key)) ?? (await recall(key)),
-    set: async (key, value, ttlMs, { localOnly = false } = {}) => {
-      if (localOnly) {
+    set: async (key, value, ttlMs, { shareable } = {}) => {
+      if (shareable?.() !== true) {
         // An older value that could be shared must not outlast this one.
         await Promise.all([forget(key), local.set(key, value, ttlMs)]);
         return;
