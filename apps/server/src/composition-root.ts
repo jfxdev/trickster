@@ -118,9 +118,12 @@ export async function createApplication(options: ApplicationOptions): Promise<Ap
     stop: async () => {
       ready = false;
       // Both drain at once, so that a long request cannot use up the whole shutdown limit.
-      // Providers go first, because the calls they finish may still need the network. After that
-      // no request is left, so the two grace periods do not add up.
-      const drained = executor.close(DRAIN_GRACE_MS).then(() => network?.close(DRAIN_GRACE_MS));
+      // Providers go first, because the calls they finish may still need the network, which gets
+      // what is left of the same grace period.
+      const started = performance.now();
+      const drained = executor
+        .close(DRAIN_GRACE_MS)
+        .then(() => network?.close(Math.max(0, DRAIN_GRACE_MS - (performance.now() - started))));
       // Both finish even if one fails, so nothing is still running when this settles.
       const results = await Promise.allSettled([app.close(), drained]);
       for (const result of results) {

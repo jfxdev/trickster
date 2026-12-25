@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { mockProvider } from '@trickster/provider-mock';
 import { releaseRef, searchQuerySchema, type Provider } from '@trickster/sdk';
 import { createApplication, staticProviderLoader, type Application } from '@trickster/server';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { fixture } from '../../../../providers/mock/tests/scenarios.js';
 import { captureLogs, ENV } from '../../../../tests/support/env.js';
 import { sampleProvider } from '../../../../tests/support/sample-provider.js';
@@ -134,6 +134,34 @@ describe('providers on the shared scraper', () => {
     expect(await running).toMatchObject({ ok: true });
     await stopped;
     expect(network.paths(host)).toEqual(['/first', '/second']);
+  });
+
+  it('shares one grace period between providers and network', async () => {
+    network.routes.set('files.sample.example/never', () => undefined);
+    await start('{ sample: { enabled: true } }', { search: () => new Promise(() => undefined) });
+    const { executor, registry, createContext } = application;
+    const options = { signal: new AbortController().signal, timeoutMs: 30_000 };
+    const query = searchQuerySchema.parse({ category: 'movie', title: 'reel' });
+    const search = executor.search({ id: 'sample', version: '1.0.0' }, query, options);
+    // Not tied to a call of the executor, so only closing the network ends it.
+    const context = createContext(registry.require('sample'), options);
+    const request = context.scraper.fetch({ host: 'files.sample.example', path: '/never' });
+    const ended = expect(request).rejects.toMatchObject({ code: 'UNAVAILABLE' });
+    await expect.poll(() => network.received.length).toBe(1);
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    try {
+      const stopped = vi.fn();
+      void application.stop().then(stopped);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(await search).toMatchObject({ error: { code: 'PROVIDER_STOPPED' } });
+      await vi.advanceTimersByTimeAsync(100);
+      await expect.poll(() => stopped.mock.calls.length, { timeout: 2000 }).toBe(1);
+    } finally {
+      await vi.runAllTimersAsync();
+      vi.useRealTimers();
+    }
+    await ended;
   });
 
   it('finishes draining the network even when the app cannot close', async () => {

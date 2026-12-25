@@ -68,13 +68,12 @@ function statusOf({ manifest, enabled, draining, active, abandoned }: Slot): Pro
 /** Settles with the work, or as soon as the signal aborts. */
 function untilAborted(work: Promise<unknown>, signal: AbortSignal): Promise<unknown> {
   return new Promise((resolve, reject) => {
-    signal.addEventListener(
-      'abort',
-      () => {
-        reject(abortError(signal));
-      },
-      { once: true },
-    );
+    const onAbort = () => {
+      reject(abortError(signal));
+    };
+    // The provider has already been called, and an abort during that call fires no event here.
+    if (signal.aborted) onAbort();
+    else signal.addEventListener('abort', onAbort, { once: true });
     work.then(resolve, reject);
   });
 }
@@ -173,9 +172,10 @@ export function createExecutor(options: ExecutorOptions): ProviderExecutor {
     });
     try {
       const output = await untilAborted(work, signal);
+      const value = read(output, manifest);
+      // Last, because validation takes time too.
       const code = interruption();
-      if (code !== undefined) return { error: failure(code) };
-      return { value: read(output, manifest) };
+      return code === undefined ? { value } : { error: failure(code) };
     } catch (error) {
       const code = interruption();
       return {

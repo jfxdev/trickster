@@ -56,7 +56,8 @@ disabled (by configuration)
 - **Draining** refuses new calls at once and lets running ones finish within the grace period. Then
   their signal is aborted and they end with `PROVIDER_STOPPED`.
 - **Stopped** and **disabled** are final until restart. Code is not unloaded.
-- **Shutdown** drains the executor before the network, so that running calls can still use it.
+- **Shutdown** drains the executor before the network, so that running calls can still use it. Both
+  share one grace period.
 
 These states are separate from the health of a source (`Application.sources()`), from a provider's
 own probe (`health`) and from the liveness and readiness of the service.

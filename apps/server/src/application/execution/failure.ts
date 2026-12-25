@@ -40,10 +40,11 @@ export interface Diagnosis {
 
 /** Interprets whatever running a provider threw, in a call that was not interrupted. */
 export function diagnose(error: unknown): Diagnosis {
-  if (error instanceof InvalidOutput) {
-    return { failure: failure('INVALID_OUTPUT'), reason: error.message };
-  }
+  // Even `instanceof` can throw, for example on a revoked proxy.
   try {
+    if (error instanceof InvalidOutput) {
+      return { failure: failure('INVALID_OUTPUT'), reason: error.message };
+    }
     if (isProviderError(error)) {
       // Taken at its word, this would look as if the client had gone away.
       return error.code === 'CANCELLED'

@@ -253,6 +253,8 @@ describe.each([
         throw new Error('no');
       },
     });
+    const { proxy: revoked, revoke } = Proxy.revocable(new Error('x'), {});
+    revoke();
     it.each<[string, () => unknown, string]>([
       ['an ordinary error', () => Promise.reject(new TypeError('<html>')), 'threw TypeError'],
       [
@@ -265,6 +267,7 @@ describe.each([
       // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- the point
       ['a string', () => Promise.reject('<html>'), 'threw a non-error'],
       ['an unreadable error', () => Promise.reject(unreadable), 'threw an unreadable error'],
+      ['a revoked proxy', () => Promise.reject(revoked), 'threw an unreadable error'],
       [
         'an unknown code',
         () => Promise.reject(Object.assign(new ProviderError('INTERNAL', 'x'), { code: 'NEW' })),
@@ -382,6 +385,41 @@ describe.each([
           vi.setSystemTime(Date.now() + 200);
           return finish();
         },
+      });
+      expect(await executor.search(SAMPLE, query, options(100))).toMatchObject(failed('TIMEOUT'));
+    });
+
+    it('notices a cancellation that happens while the provider is being called', async () => {
+      const controller = new AbortController();
+      const started = await start({
+        search: () => {
+          controller.abort();
+          return hang();
+        },
+      });
+      const settled = vi.fn();
+      void started.executor
+        .search(SAMPLE, query, options(1000, controller.signal))
+        .then((outcome) => {
+          settled(outcome);
+        });
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(settled).toHaveBeenCalledWith(
+        expect.objectContaining({
+          error: expect.objectContaining({ code: 'CANCELLED' }) as unknown,
+        }),
+      );
+      expect(statusOf(started)).toMatchObject({ active: 0, abandoned: 1 });
+    });
+
+    it('refuses a result whose deadline passes while it is validated', async () => {
+      const { executor } = await start({
+        search: () => ({
+          get items() {
+            vi.setSystemTime(Date.now() + 200);
+            return [];
+          },
+        }),
       });
       expect(await executor.search(SAMPLE, query, options(100))).toMatchObject(failed('TIMEOUT'));
     });
