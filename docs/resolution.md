@@ -1,7 +1,8 @@
 # Resolving releases
 
 How server code turns a release into a magnet link or torrent metadata. The reasons are in
-[ADR 015](adr/015-artifact-resolution.md). There is no HTTP endpoint for it yet (#7).
+[ADR 015](adr/015-artifact-resolution.md). Clients use the
+[REST API](api.md) or [Torznab](torznab.md).
 
 ```ts
 const { items } = await application.search.search({ query }, { signal });
