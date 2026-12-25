@@ -60,8 +60,8 @@ export interface ResponseCache<T> {
 
 export interface Encoded {
   readonly text: string;
-  /** Whether it may leave this process. */
-  readonly shareable: boolean;
+  /** Whether it may leave this process. Without it, it may not. */
+  readonly shareable?: () => boolean;
 }
 
 export interface ResponseCacheOptions<T> {
@@ -153,12 +153,11 @@ export function createResponseCache<T>(options: ResponseCacheOptions<T>): Respon
       await store.delete(key);
       return;
     }
+    const { text, ...options } = encoded;
     const fresh = Math.ceil(freshMs * (1 - JITTER * random()));
     const now = clock.now();
     const times = `"storedAt":${String(now)},"freshUntil":${String(now + fresh)}`;
-    await store.set(key, `{${times},"value":${encoded.text}}`, fresh + staleMs, {
-      localOnly: !encoded.shareable,
-    });
+    await store.set(key, `{${times},"value":${text}}`, fresh + staleMs, options);
   }
 
   async function settle(request: LoadRequest<T>, flight: FlightState<T>): Promise<Settled<T>> {

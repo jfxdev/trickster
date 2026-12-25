@@ -40,7 +40,7 @@ function encode({ page, bytes }: SizedPage): Encoded | undefined {
   if (looksSensitive(page.items) || looksSensitive(page.nextCursor ?? null)) {
     return undefined;
   }
-  return { text: JSON.stringify({ page, bytes }), shareable: isShareable(page) };
+  return { text: JSON.stringify({ page, bytes }), shareable: () => isShareable(page) };
 }
 
 function decode(stored: unknown): SizedPage | undefined {

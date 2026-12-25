@@ -7,6 +7,8 @@ import { startCaches } from '../support/shared-store.js';
 /** A server whose connections this test may cut, such as `redis://127.0.0.1:6379`. Optional. */
 const url = process.env['TRICKSTER_TEST_REDIS_URL'];
 
+const SHARED = { shareable: () => true };
+
 describe.skipIf(url === undefined)('with a real Redis server', () => {
   const cleanups: (() => unknown)[] = [];
   afterEach(async () => {
@@ -24,8 +26,8 @@ describe.skipIf(url === undefined)('with a real Redis server', () => {
 
   it('finds what was evicted, but nothing deleted and nothing from before a reconnection', async () => {
     const { redis, store, evict } = await start();
-    await store.set('kept', 'one', 60_000);
-    await store.set('deleted', 'two', 60_000);
+    await store.set('kept', 'one', 60_000, SHARED);
+    await store.set('deleted', 'two', 60_000, SHARED);
     await store.delete('deleted');
     await evict();
     expect(await store.get('kept')).toBe('one');
@@ -42,18 +44,18 @@ describe.skipIf(url === undefined)('with a real Redis server', () => {
       { timeout: 5000 },
     );
     expect(await store.get('kept')).toBeUndefined();
-    await store.set('kept', 'three', 60_000);
+    await store.set('kept', 'three', 60_000, SHARED);
     await evict();
     expect(await store.get('kept')).toBe('three');
   });
 
   it('gives nothing to another run, and leaves nothing behind for good', async () => {
     const first = await start();
-    await first.store.set('k', 'one', 60_000);
+    await first.store.set('k', 'one', 60_000, SHARED);
     const second = await start();
     expect(await second.store.get('k')).toBeUndefined();
 
-    await first.store.set('short', 'one', 50);
+    await first.store.set('short', 'one', 50, SHARED);
     await first.evict();
     await vi.waitFor(async () => {
       expect(await first.store.get('short')).toBeUndefined();

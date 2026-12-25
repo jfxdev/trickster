@@ -38,9 +38,7 @@ export function createProviderHealth(options: ProviderHealthOptions): ProviderHe
     clock,
     random,
     encode: (health) =>
-      looksSensitive(health.message ?? null)
-        ? undefined
-        : { text: JSON.stringify(health), shareable: false },
+      looksSensitive(health.message ?? null) ? undefined : { text: JSON.stringify(health) },
     decode: (stored) => providerHealthSchema.safeParse(stored).data,
   });
   const lifetimeOf = ({ cachePolicy }: ProviderManifest) => ({
