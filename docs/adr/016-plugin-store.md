@@ -72,7 +72,7 @@ Every change goes through one function:
 3. Compute the new state from the committed one. Rules and quotas are applied here.
 4. For a new version: write it to `staging`, `fsync`, **read it back and compare the digests**, rename it to
    its place, `fsync` the directory.
-5. Copy the current lockfile to `recovery`. After a repair the copy is the new one instead: the one before
+5. Copy the current lockfile to `recovery`. For a repair the copy is the new one instead: the one before
    would lead to the damaged files.
 6. Write the new lockfile to a temporary file and `fsync` it. Check the lock, rename in the same synchronous
    step, `fsync` the directory. **This rename is the commit.**

@@ -136,11 +136,34 @@ export async function openFilesystemPluginStore({
   }
 
   /**
+   * The files of a repair that was interrupted before its commit. The copy of the lockfile leads to
+   * them already, and is of no use without them. A copy that cannot be read leads nowhere.
+   */
+  async function unfinishedRepairs(state: PluginState): Promise<string[]> {
+    let copy: PluginState;
+    try {
+      const path = join(at(RECOVERY), LOCKFILE);
+      copy = parseLockfile(await readCanonicalFile(path, 'the copy', MAX_LOCKFILE_BYTES));
+    } catch (error) {
+      if (error instanceof FileProblem || error instanceof PluginManagementError) return [];
+      throw error;
+    }
+    const nameOf = (id: string, { version }: InstalledVersion): string => `${id}/${version}`;
+    const installed = new Set(versionsOf(state).map(({ id, version }) => nameOf(id, version)));
+    return versionsOf(copy)
+      .filter(({ id, version }) => installed.has(nameOf(id, version)))
+      .map(({ id, version }) => versionPath(id, version));
+  }
+
+  /**
    * Removes everything that no installed version refers to, except what a later change has created.
    * Links are removed, not followed.
    */
   async function sweep(state: PluginState, { generation }: Lease): Promise<void> {
-    const wanted = versionsOf(state).map(({ id, version }) => versionPath(id, version));
+    const wanted = [
+      ...versionsOf(state).map(({ id, version }) => versionPath(id, version)),
+      ...(await unfinishedRepairs(state)),
+    ];
     const visit = async (parent: string, depth: number): Promise<void> => {
       for (const entry of await list(at(parent))) {
         const path = `${parent}/${entry.name}`;

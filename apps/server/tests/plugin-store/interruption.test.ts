@@ -1,13 +1,14 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type * as fs from 'node:fs';
 import type * as fsPromises from 'node:fs/promises';
-import { cpSync, readFileSync } from 'node:fs';
+import { cpSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { createFakeClock, FAKE_EPOCH } from '@trickster/provider-testing';
 import {
   directoryProviderLoader,
   type PluginManagementStatus,
   type PluginManager,
+  type PluginState,
 } from '@trickster/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { dataDirectory, installRequest } from '../support/plugin-store.js';
@@ -243,6 +244,48 @@ describe.each(Object.entries(operations))('a crash during %s', (_name, operation
       start.dispose();
     },
   );
+});
+
+describe('a crash during a repair', () => {
+  it('leaves a copy of the lockfile that leads to intact files', { timeout: SLOW }, async () => {
+    const start = await startingFrom({
+      run: (manager) => manager.install(old),
+      before: () => {
+        const damaged = data.files().filter((path) => path.endsWith('.mjs'));
+        for (const path of damaged) rmSync(join(data.root, path));
+        return Promise.resolve();
+      },
+    });
+    const generationIn = ({ plugins }: PluginState) => plugins[0]?.versions[0]?.generation ?? 0;
+    const { store: untouched } = await data.open({ active: [] });
+    const damaged = generationIn(await untouched.read());
+    let onlyInCopy = 0;
+    for (let at = 0; ; at += 1) {
+      start.reset();
+      const { outcome, seen } = await dieBefore((manager) => manager.install(old), at);
+      if (outcome === 'finished') break;
+      data.clock.advance(15_000);
+      const { store } = await data.open({ active: [] });
+      await store.recover();
+      const isCommitted = generationIn(await store.read()) !== damaged;
+
+      cpSync(join(data.root, 'plugins/recovery/plugins.lock.json'), data.lockfile);
+      const copy = await store.read();
+      if (generationIn(copy) === damaged) {
+        expect(isCommitted).toBe(false);
+        continue;
+      }
+      if (!isCommitted) onlyInCopy += 1;
+      // What a start does with the copy.
+      await store.recover();
+      for (const version of copy.plugins[0]?.versions ?? []) {
+        const context = `before write ${String(at)}, after ${seen.slice(-3).join(', ')}`;
+        await expect(store.verify('sample', version), context).resolves.toBeUndefined();
+      }
+    }
+    expect(onlyInCopy).toBeGreaterThan(0);
+    start.dispose();
+  });
 });
 
 /** Runs with a disk that refuses the write with the given number. */
