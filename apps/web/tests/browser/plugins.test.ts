@@ -51,7 +51,7 @@ describe('what goes wrong', () => {
     stage.publishNpm();
     const { page } = await stage.open();
     await previewNpm(page, '0'.repeat(64));
-    await page.getByText('Do not install this archive').waitFor();
+    await page.getByText('Do not trust this content').waitFor();
     expect(await page.getByRole('checkbox').count()).toBe(0);
   });
 
@@ -62,7 +62,7 @@ describe('what goes wrong', () => {
     await page.getByRole('checkbox').check();
     stage.publishNpm('1.0.0', 'replaced');
     await press(page, 'Install');
-    await page.getByText('Do not install this archive').waitFor();
+    await page.getByText('Do not trust this content').waitFor();
     await press(page, 'Close');
     await page.getByRole('button', { name: 'Refresh' }).click();
     await page.getByText('No plugin is installed.').waitFor();
