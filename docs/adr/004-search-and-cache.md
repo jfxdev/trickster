@@ -44,21 +44,18 @@ A provider can copy an info hash from a page that is wrong or that lies. Merging
 behind another, so an assertion of a provider is never enough, whatever its provenance and however many
 providers agree. `identity` of a release tells what is known:
 
-| `status`   | Meaning                                                                 | Merges                   |
-| ---------- | ----------------------------------------------------------------------- | ------------------------ |
-| `verified` | The application has parsed the artifact that this reference resolves to | With an equal `verified` |
-| `declared` | The source states an info hash. Nobody has checked it                   | Never                    |
-| `unknown`  | There is no info hash                                                   | Never                    |
+| `status`   | Meaning                                                                         | Merges                   |
+| ---------- | ------------------------------------------------------------------------------- | ------------------------ |
+| `verified` | The application has computed the hash of the torrent this reference resolves to | With an equal `verified` |
+| `declared` | The source states an info hash. Nobody has checked it                           | Never                    |
+| `unknown`  | There is no info hash                                                           | Never                    |
 
 - **Otherwise a release is its provider, version and reference.** That is what keeps it from being returned
   twice.
-- **Resolution (#5) establishes identities** through
+- **Resolution (ADR 015) establishes identities** through
   [`IdentityLedger`](../../apps/server/src/application/identity/verified-identities.ts), and search only
-  reads them. An info hash computed from torrent metadata counts, and so does one read from a resolved
-  magnet link: the link _is_ the artifact, so two references that lead to the same hash lead to the same
-  content, whatever is said about them.
-- **Resolution records only computed hashes.** A magnet link stays `declared`, see
-  [ADR 015](015-artifact-resolution.md#identity).
+  reads them. Only an info hash that the application has computed from the original `info` dictionary counts.
+  One read from a resolved magnet link does not: the provider wrote the link, so it is one more declaration.
 - **It is bound** to provider, version and reference, holds for a day, and does not apply if the source by now
   declares another hash.
 - **It is kept in memory,** for at most 10,000 releases. After a restart, releases stay apart until they are

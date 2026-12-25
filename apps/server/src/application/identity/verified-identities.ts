@@ -14,10 +14,10 @@ export interface VerifiedIdentity {
   /** Lower case. */
   readonly infoHash: string;
   /**
-   * `torrent`: computed from the metadata that was resolved. `magnet`: read from the magnet link
-   * that was resolved, which is the artifact itself.
+   * How it was verified. `torrent`: computed from the original `info` dictionary. A magnet link is no
+   * basis, because the hash in it is one more statement of the provider.
    */
-  readonly basis: 'torrent' | 'magnet';
+  readonly basis: 'torrent';
 }
 
 /** Read by search. */

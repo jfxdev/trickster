@@ -275,7 +275,7 @@ describe('merging', () => {
       // One source did not state a hash at all, which verification does not need.
       const { search, identities, counts } = pair(HASH.toUpperCase(), null);
       identities.record(A, releaseRef('a1'), { infoHash: HASH, basis: 'torrent' });
-      identities.record(B, releaseRef('b1'), { infoHash: HASH.toUpperCase(), basis: 'magnet' });
+      identities.record(B, releaseRef('b1'), { infoHash: HASH.toUpperCase(), basis: 'torrent' });
       const { items, providers } = await search();
       expect(items).toHaveLength(1);
       expect(items[0]).toMatchObject({
@@ -287,7 +287,7 @@ describe('merging', () => {
           {
             provider: B,
             ref: 'b1',
-            identity: { status: 'verified', infoHash: HASH, basis: 'magnet' },
+            identity: { status: 'verified', infoHash: HASH, basis: 'torrent' },
             release: { id: 'b@1.0.0/b1', infoHash: null, seeders: 20, metadata: { name: 'b1' } },
           },
         ],

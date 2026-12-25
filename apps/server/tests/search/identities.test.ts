@@ -31,7 +31,7 @@ describe('identity ledger', () => {
     const { ledger } = setup();
     for (const infoHash of ['', 'nope', 'g'.repeat(40), HASH + 'c']) {
       expect(() => {
-        ledger.record(A, ref(1), { infoHash, basis: 'magnet' });
+        ledger.record(A, ref(1), { infoHash, basis: 'torrent' });
       }).toThrow();
     }
     expect(ledger.find(A, ref(1))).toBeUndefined();
@@ -40,8 +40,8 @@ describe('identity ledger', () => {
   it('takes the latest finding, and forgets on request', () => {
     const { ledger } = setup();
     ledger.record(A, ref(1), { infoHash: HASH, basis: 'torrent' });
-    ledger.record(A, ref(1), { infoHash: 'd'.repeat(40), basis: 'magnet' });
-    expect(ledger.find(A, ref(1))).toEqual({ infoHash: 'd'.repeat(40), basis: 'magnet' });
+    ledger.record(A, ref(1), { infoHash: 'd'.repeat(40), basis: 'torrent' });
+    expect(ledger.find(A, ref(1))).toEqual({ infoHash: 'd'.repeat(40), basis: 'torrent' });
     ledger.forget(A, ref(1));
     expect(ledger.find(A, ref(1))).toBeUndefined();
   });
