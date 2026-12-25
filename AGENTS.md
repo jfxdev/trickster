@@ -183,3 +183,20 @@ Publish generic GHCR image without real providers and versioned SDK/testing pack
 
 ### Issue #9
 Acceptance includes external mock built outside workspace against packed SDK, valid loading, missing/incompatible/tampered plugin rejection, path confinement, no real providers in image, offline startup, and 80% coverage. Document trust boundary, independent licensing and authorized-use policy; separation is not legal immunity.
+
+## Managed plugin installation (supersedes manual-only installation and no admin mutations)
+Add plugin manager issues #undefined, #undefined, #undefined, #undefined, #undefined. Support operator-selected npm packages, GitHub release artifacts and local bundles; no catalog, auto-updates, install scripts or source builds. Persistent /data artifact store and atomic lockfile, managed or declarative mode, explicit trust approval and pinned integrity, startup activation/restart_required, rollback, password-only admin API/CLI, CSRF protection. Manual read-only plugin mount remains supported. Same-process trusted code is not sandboxed. 
+### #undefined Implement plugin manager and persistent artifact store
+Depends on #2, #6. Application-owned manager; versioned immutable artifacts, atomic lockfile writes, process lock, crash recovery, quotas, staging and integrity verification. Store under /data; no DB. Preserve read-only manual mode. Reject traversal/symlinks and incompatible manifests before import.
+
+### #undefined Implement plugin artifact source adapters
+Depends on #10. npm exact versions, GitHub release assets and local tgz; explicit operator-selected sources only, pinned expected digest or verified registry integrity plus explicit trust approval. No npm install, lifecycle scripts, git builds or remote code execution during staging. Bound downloads/extraction, enforce HTTPS and SSRF policy including redirects, reject archive traversal and decompression bombs.
+
+### #undefined Expose administrative plugin API and CLI
+Depends on #10, #11, #14, #7. Password-only admin endpoints list/install/update/enable/disable/rollback/remove/status; API key cannot mutate plugins. Swagger documentation, CLI shares manager, explicit trust confirmation, bounded operations and audit redaction. Protect browser mutations against CSRF; serialize mutations; no arbitrary server file paths or shell execution.
+
+### #undefined Implement declarative plugin reconciliation
+Depends on #10, #11, #14. Explicit managed vs declarative mode; exact versions and digests, idempotent reconciliation, reject conflicting mutations, preserve last known good on failure, no automatic upgrades, document GitOps and offline restart.
+
+### #undefined Implement plugin lifecycle upgrades and rollback
+Depends on #10, #11. Stage install while running, activate on restart, report restart_required; disable new operations and drain existing work; no hot unload. Atomic desired/active state, retain previous verified version, rollback on operator request, startup failure recovery documented. Never claim same-process isolation.
