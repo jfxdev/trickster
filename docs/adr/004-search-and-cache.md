@@ -36,7 +36,7 @@ or circuit breaker: those belong to the network governor (ADR 003).
   say about them, an info hash included, never merges anything.
 - **No mixing.** The first description stays as it is, and the others become its `alternatives`. Every value
   keeps its source, version and reference, and conflicting values stay side by side.
-- **IDs.** The public `id` of a release is a sealed reference that can be resolved (ADR 014).
+- **IDs.** The public `id` of a release is a sealed reference that can be resolved (ADR 015).
 
 ### Identity of a release
 
@@ -58,7 +58,7 @@ providers agree. `identity` of a release tells what is known:
   magnet link: the link _is_ the artifact, so two references that lead to the same hash lead to the same
   content, whatever is said about them.
 - **Resolution records only computed hashes.** A magnet link stays `declared`, see
-  [ADR 014](014-artifact-resolution.md#identity).
+  [ADR 015](015-artifact-resolution.md#identity).
 - **It is bound** to provider, version and reference, holds for a day, and does not apply if the source by now
   declares another hash.
 - **It is kept in memory,** for at most 10,000 releases. After a restart, releases stay apart until they are

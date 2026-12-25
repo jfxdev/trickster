@@ -1,4 +1,4 @@
-# ADR 014: artifact resolution
+# ADR 015: artifact resolution
 
 Status: accepted (issue #5)
 
