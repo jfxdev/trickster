@@ -261,6 +261,16 @@ describe('rolling back', () => {
     await expect(reasonOf(manager.rollback('other', '1.0.0'))).resolves.toBe('UNKNOWN_PLUGIN');
   });
 
+  it('goes back to nothing but the version that is remembered', async () => {
+    const { manager } = await updated();
+    await manager.install(v('1.0.5'));
+    const before = data.state();
+    await expect(reasonOf(manager.rollback('sample', '1.0.5'))).resolves.toBe(
+      'ROLLBACK_UNAVAILABLE',
+    );
+    expect(data.state()).toEqual(before);
+  });
+
   it('changes nothing if that version is damaged or does not fit this server', async () => {
     const { manager } = await updated();
     const before = data.state();
