@@ -8,6 +8,9 @@ import { isExactVersion, isSdkRange } from './version.js';
 export const MANIFEST_VERSION = 1;
 export const TRANSPORTS = ['http', 'browser'] as const;
 export type Transport = (typeof TRANSPORTS)[number];
+/** Methods a scraper request may use. POST is for reads, such as a search form. */
+export const HTTP_METHODS = ['GET', 'POST'] as const;
+export type HttpMethod = (typeof HTTP_METHODS)[number];
 export const SEARCH_FIELDS = ['aliases', 'year', 'season', 'episode', 'language'] as const;
 export type SearchField = (typeof SEARCH_FIELDS)[number];
 
@@ -84,6 +87,7 @@ export const providerManifestSchema = z
     capabilities: z
       .strictObject({
         transports: uniqueList(z.enum(TRANSPORTS), 1, TRANSPORTS.length),
+        httpMethods: uniqueList(z.enum(HTTP_METHODS), 1, HTTP_METHODS.length).default(['GET']),
         pagination: paginationSchema,
         searchFields: uniqueList(z.enum(SEARCH_FIELDS), 0, SEARCH_FIELDS.length),
       })

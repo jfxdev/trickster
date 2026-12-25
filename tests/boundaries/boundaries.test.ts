@@ -1,8 +1,14 @@
 import { fileURLToPath } from 'node:url';
 import { ESLint } from 'eslint';
+import tseslint from 'typescript-eslint';
 import { describe, expect, it } from 'vitest';
 
-const eslint = new ESLint({ cwd: fileURLToPath(new URL('../..', import.meta.url)) });
+// No boundary rule reads types, so linting here does not load the TypeScript program. `pnpm lint`
+// runs the same rules with it.
+const eslint = new ESLint({
+  cwd: fileURLToPath(new URL('../..', import.meta.url)),
+  overrideConfig: tseslint.configs.disableTypeChecked,
+});
 const BOUNDARY_RULES = new Set([
   'local/boundaries',
   'no-restricted-globals',
@@ -80,6 +86,24 @@ describe('layer boundaries', () => {
   ])('constrains the %s layer in %s', async (_layer, file, code) => {
     await expect(broken(file, code)).resolves.toContain('local/boundaries');
   });
+
+  it.each(['playwright-core', '@ghostery/adblocker'])(
+    'lets only the shared scraper import %s',
+    async (library) => {
+      const code = `import '${library}';`;
+      await expect(
+        broken('apps/server/src/infrastructure/scraper/dialer.ts', code),
+      ).resolves.toEqual([]);
+      for (const file of [
+        'apps/server/src/infrastructure/logger.ts',
+        'apps/server/src/application/ports.ts',
+        'apps/server/src/composition-root.ts',
+        PROVIDER,
+      ]) {
+        await expect(broken(file, code)).resolves.toEqual(['local/boundaries']);
+      }
+    },
+  );
 
   it('lets only the composition root register a provider package', async () => {
     const root = 'apps/server/src/composition-root.ts';

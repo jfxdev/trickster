@@ -132,3 +132,70 @@ describe('configuration', () => {
     );
   });
 });
+
+describe('fixture scraper methods and statuses', () => {
+  const posting = {
+    ...manifest,
+    capabilities: { ...manifest.capabilities, httpMethods: ['GET', 'POST'] as const },
+  };
+
+  it('matches routes on the method and the body', async () => {
+    const body = { type: 'form', fields: { q: 'reel' } } as const;
+    const scraper = createFixtureScraper({
+      manifest: posting,
+      routes: [
+        { path: '/a', method: 'POST', requestBody: body, body: 'form' },
+        { path: '/a', method: 'POST', body: 'other' },
+        { path: '/a', body: 'get' },
+      ],
+    });
+    const read = async (extra: object) =>
+      new TextDecoder().decode((await scraper.fetch({ ...request, ...extra })).body);
+
+    await expect(read({ method: 'POST', body })).resolves.toBe('form');
+    await expect(read({ method: 'POST' })).resolves.toBe('other');
+    await expect(read({})).resolves.toBe('get');
+    expect(scraper.requests[0]).toMatchObject({ method: 'POST', body, transport: 'http' });
+  });
+
+  it('refuses a method the manifest does not declare', async () => {
+    const scraper = createFixtureScraper({ manifest });
+    await expect(scraper.fetch({ ...request, method: 'POST' })).rejects.toMatchObject({
+      code: 'UNSUPPORTED_CAPABILITY',
+    });
+    expect(scraper.requests).toHaveLength(0);
+  });
+
+  it.each([
+    [401, 'ACCESS_DENIED'],
+    [403, 'ACCESS_DENIED'],
+    [429, 'RATE_LIMITED'],
+    [451, 'ACCESS_DENIED'],
+    [500, 'UNAVAILABLE'],
+    [503, 'UNAVAILABLE'],
+  ])('rejects a %i as the runtime does', async (status, code) => {
+    const scraper = createFixtureScraper({ manifest, routes: [{ path: '/a', status }] });
+    await expect(scraper.fetch(request)).rejects.toMatchObject({ code });
+  });
+
+  it.each([
+    [{ status: 403, headers: { 'cf-mitigated': 'challenge' } }, 'CHALLENGE_REQUIRED'],
+    [{ status: 429, body: '<div class="g-recaptcha">' }, 'CHALLENGE_REQUIRED'],
+    [{ status: 200, body: '<title>Just a moment...</title>cf_chl_opt' }, 'CHALLENGE_REQUIRED'],
+  ])('reports a challenge before anything else: %o', async (response, code) => {
+    const scraper = createFixtureScraper({ manifest, routes: [{ path: '/a', ...response }] });
+    await expect(scraper.fetch(request)).rejects.toMatchObject({ code });
+  });
+
+  it.each([
+    ['60', 60_000],
+    ['Thu, 01 Jan 1970 00:01:30 GMT', 90_000],
+  ])('keeps the wait of Retry-After %s', async (value, retryAfterMs) => {
+    const scraper = createFixtureScraper({
+      manifest,
+      clock: createFakeClock(0),
+      routes: [{ path: '/a', status: 429, headers: { 'retry-after': value } }],
+    });
+    await expect(scraper.fetch(request)).rejects.toMatchObject({ retry: { retryAfterMs } });
+  });
+});

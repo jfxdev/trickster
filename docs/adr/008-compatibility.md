@@ -22,6 +22,7 @@ Status: accepted (issue #2)
 | Server | SDK   | `manifestVersion` | Config `version` |
 | ------ | ----- | ----------------- | ---------------- |
 | 0.1.x  | 0.1.x | 1                 | 1                |
+| 0.2.x  | 0.2.x | 1                 | 1                |
 
 ## Alternatives
 

@@ -58,4 +58,4 @@ interface ProviderContext<C> {
 ## Consequences
 
 Custom refinements and transforms cannot be expressed in provider configuration. The scraper port
-is GET-only; a source that needs POST requires an additive SDK change in its own issue.
+was GET-only in SDK 0.1; [ADR 011](011-scraper-requests.md) adds controlled `POST` and headers.

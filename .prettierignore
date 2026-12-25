@@ -1,5 +1,6 @@
 dist/
 coverage/
+apps/server/assets/filters/vendor/
 pnpm-lock.yaml
 AGENTS.md
 providers/*/fixtures/

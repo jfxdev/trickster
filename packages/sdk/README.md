@@ -19,21 +19,37 @@ A plugin default-exports `defineProvider(...)`:
 `context` holds `config`, `scraper`, `logger`, `clock`, `signal`, `deadline` and an optional
 `cache`. The scraper is the only way to reach the network.
 
+## Scraper
+
+| Call              | Fields                                                   | Returns                     |
+| ----------------- | -------------------------------------------------------- | --------------------------- |
+| `fetch(request)`  | `host`, `path`, `query?`, `method?`, `headers?`, `body?` | `status`, `headers`, `body` |
+| `render(request)` | `host`, `path`, `query?`, `waitForSelector?` (CSS)       | `status`, `html`            |
+
+`host` is one of `allowedHosts`, always over HTTPS on port 443. `method` is `GET` or `POST`; `POST`
+must be declared in `capabilities.httpMethods`. The only headers are `accept`, `accept-language` and
+`x-requested-with`. A body is `{ type: 'json', value }` or `{ type: 'form', fields }`, at most
+64 KiB. Cookies and credentials are not supported ([ADR 011](../../docs/adr/011-scraper-requests.md)).
+
+`401`, `403`, `429`, `451`, `5xx` and challenges reject with a `ProviderError`; other statuses, such
+as `404`, are returned. Do not catch those errors to retry. A render never loads images, media or
+fonts and keeps nothing between calls.
+
 ## Manifest
 
-| Field                       | Meaning                                                        |
-| --------------------------- | -------------------------------------------------------------- |
-| `manifestVersion`           | `1`                                                            |
-| `id`                        | Lowercase, hyphenated, at most 40 characters                   |
-| `version`                   | Exact SemVer                                                   |
-| `sdk`                       | Supported SDK range with an upper bound, such as `^0.1.0`      |
-| `categories`                | `movie`, `series`, `game`                                      |
-| `capabilities`              | `transports` (`http`, `browser`), `pagination`, `searchFields` |
-| `allowedHosts`              | Exact hostnames; no wildcards, IP addresses or local names     |
-| `ratePolicy`, `cachePolicy` | Requests to the runtime, which enforces its own ceilings       |
-| `configSchema`              | JSON Schema (2020-12) for an object; only local `$ref`         |
-| `maintainers`               | At least one `{ name, contact? }`                              |
-| `deprecation`               | Optional `{ since, message, removalDate?, replacementId? }`    |
+| Field                       | Meaning                                                                                           |
+| --------------------------- | ------------------------------------------------------------------------------------------------- |
+| `manifestVersion`           | `1`                                                                                               |
+| `id`                        | Lowercase, hyphenated, at most 40 characters                                                      |
+| `version`                   | Exact SemVer                                                                                      |
+| `sdk`                       | Supported SDK range with an upper bound, such as `^0.2.0`                                         |
+| `categories`                | `movie`, `series`, `game`                                                                         |
+| `capabilities`              | `transports` (`http`, `browser`), `httpMethods` (default `['GET']`), `pagination`, `searchFields` |
+| `allowedHosts`              | Exact hostnames; no wildcards, IP addresses or local names                                        |
+| `ratePolicy`, `cachePolicy` | Requests to the runtime, which enforces its own ceilings                                          |
+| `configSchema`              | JSON Schema (2020-12) for an object; only local `$ref`                                            |
+| `maintainers`               | At least one `{ name, contact? }`                                                                 |
+| `deprecation`               | Optional `{ since, message, removalDate?, replacementId? }`                                       |
 
 Set `additionalProperties: false` in `configSchema` so that typos are rejected.
 

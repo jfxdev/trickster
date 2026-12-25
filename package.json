@@ -18,6 +18,7 @@
     "check:deps": "node scripts/check-dependencies.mjs",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
+    "filters:fetch": "node scripts/fetch-filters.mjs",
     "test:pack": "node scripts/pack-smoke.mjs",
     "start": "node apps/server/dist/main.js"
   },

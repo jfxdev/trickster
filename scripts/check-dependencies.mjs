@@ -6,7 +6,17 @@ const root = resolve(process.argv[2] ?? '.');
 
 const POLICY = {
   'apps/server': {
-    dependencies: ['@trickster/sdk', 'ajv', 'ajv-formats', 'fastify', 'pino', 'yaml', 'zod'],
+    dependencies: [
+      '@ghostery/adblocker',
+      '@trickster/sdk',
+      'ajv',
+      'ajv-formats',
+      'fastify',
+      'pino',
+      'playwright-core',
+      'yaml',
+      'zod',
+    ],
     devDependencies: ['@trickster/provider-mock', '@trickster/provider-testing'],
   },
   'packages/sdk': { dependencies: ['semver', 'zod'], devDependencies: ['@types/semver'] },

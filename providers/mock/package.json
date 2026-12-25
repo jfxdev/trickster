@@ -1,6 +1,6 @@
 {
   "name": "@trickster/provider-mock",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Synthetic provider used as a test fixture and authoring example",
   "private": true,
   "license": "MIT",

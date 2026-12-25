@@ -18,7 +18,7 @@ export default defineProvider({
     manifestVersion: 1,
     id: 'external',
     version: '1.0.0',
-    sdk: '^0.1.0',
+    sdk: '^0.2.0',
     categories: ['movie'],
     capabilities: { transports: ['http'], pagination: { mode: 'none' }, searchFields: [] },
     allowedHosts: [HOST],
