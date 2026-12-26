@@ -79,6 +79,17 @@ export interface StaticAssets {
   find(path: string): StaticAsset | undefined;
 }
 
+/** What this process uses. Child processes, such as the browser, are not part of it. */
+export interface ProcessStats {
+  read(): {
+    readonly cpuSeconds: number;
+    readonly residentBytes: number;
+    readonly heapUsedBytes: number;
+    /** Epoch milliseconds. */
+    readonly startedAt: number;
+  };
+}
+
 /** A keyed fingerprint. Only this service can compute one, and nobody can turn it back. */
 export interface KeyedDigest {
   /** 64 lower-case hexadecimal characters. */

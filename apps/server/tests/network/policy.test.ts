@@ -121,6 +121,19 @@ describe('scheduler', () => {
     void second.catch(() => undefined);
   });
 
+  it('reports its load', async () => {
+    const scheduler = build(1, 1, 2);
+    const release = await scheduler.acquire(request('a'));
+    void scheduler.acquire(request('b')).catch(() => undefined);
+    await expect(scheduler.acquire(request('c'))).rejects.toThrow('full');
+    const browser = { used: 0, size: 2 };
+    const slots = { http: { used: 1, size: 1 }, browser };
+    expect(scheduler.load()).toEqual({ queued: 1, queueSize: 1, refused: 1, slots });
+    scheduler.close();
+    release();
+    expect(scheduler.load()).toMatchObject({ queued: 0, refused: 1, slots: { http: { used: 0 } } });
+  });
+
   it('rejects what does not fit in the queue', async () => {
     const scheduler = build(1);
     await scheduler.acquire(request('a'));

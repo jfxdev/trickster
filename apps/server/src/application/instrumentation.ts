@@ -1,5 +1,6 @@
 import type { Category } from '@trickstarr/sdk';
 import type { ExecutionErrorCode } from './execution/provider-executor.js';
+import type { Impact } from './network/failure.js';
 import type { ResolutionErrorCode } from './resolution/result.js';
 import type { ReleaseIdentity } from './search/result.js';
 
@@ -68,6 +69,40 @@ export type ApplicationEvent =
   | { readonly type: 'truncated'; readonly providerId: string; readonly reason: Truncation }
   | { readonly type: 'shared-cache-unavailable' };
 
+/** Like {@link ApplicationEvent}, and as bounded, but about the way of a request into and out of the service. */
+export type OperationalEvent =
+  | {
+      readonly type: 'http-request';
+      readonly method: string;
+      /** The pattern of the path, never the path itself. */
+      readonly route: string;
+      readonly statusCode: number;
+      readonly durationMs: number;
+    }
+  | { readonly type: 'refused-request'; readonly reason: 'rate' | 'overload' }
+  | { readonly type: 'wrong-credential'; readonly credential: 'api-key' | 'password' }
+  | {
+      readonly type: 'wait';
+      /** A slot for a call of a provider or for one to a source, or a turn under the rate limits. */
+      readonly for: 'provider-slot' | 'source-slot' | 'rate-limit';
+      readonly durationMs: number;
+    }
+  | {
+      readonly type: 'source-call';
+      readonly providerId: string;
+      /** `neutral` says nothing about the source, such as a call that was cancelled. */
+      readonly outcome: Impact;
+    }
+  | { readonly type: 'source-retry'; readonly providerId: string }
+  | {
+      readonly type: 'source-refused';
+      readonly providerId: string;
+      /** The source is suspended, or the rate limits leave no time before the deadline. */
+      readonly reason: 'suspended' | 'rate-limit';
+    };
+
+export type RecordOperation = (event: OperationalEvent) => void;
+
 export interface Instrumentation {
   record(event: ApplicationEvent): void;
 }
@@ -88,7 +123,7 @@ export interface Counters extends Instrumentation {
   snapshot(): CounterSnapshot;
 }
 
-/** Totals since startup. How they are published is not decided here. */
+/** Totals since startup, for diagnostics. What `/metrics` publishes is counted by `createMetricsRecorder`. */
 export function createCounters(): Counters {
   const counts = new Map<string, number>();
   const durations = new Map<string, Measurement>();

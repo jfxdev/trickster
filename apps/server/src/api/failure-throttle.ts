@@ -22,6 +22,7 @@ export interface FailureThrottle {
 export function createFailureThrottle(
   clock: Clock,
   limits: ThrottleLimits = DEFAULT_THROTTLE,
+  onFailure: () => void = () => undefined,
 ): FailureThrottle {
   const clients = new Map<string, { failures: number; resetAt: number }>();
 
@@ -41,6 +42,7 @@ export function createFailureThrottle(
       return Math.ceil((entry.resetAt - clock.now()) / 1000);
     },
     recordFailure: (client) => {
+      onFailure();
       const entry = current(client);
       if (entry !== undefined) {
         entry.failures += 1;

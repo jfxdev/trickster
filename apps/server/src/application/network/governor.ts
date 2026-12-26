@@ -1,8 +1,9 @@
 import { isProviderError, ProviderError, type Clock, type RatePolicy } from '@trickstarr/sdk';
+import type { RecordOperation } from '../instrumentation.js';
 import { abortError, isTimeout, retryHint, sleep, SourceFailure, type Impact } from './failure.js';
 import type { NetworkLimits } from './limits.js';
 import { backoffMs, createRetryBudget } from './retry.js';
-import { createScheduler, type SlotKind } from './scheduler.js';
+import { createScheduler, type SchedulerLoad, type SlotKind } from './scheduler.js';
 import {
   createSourceState,
   type CircuitReset,
@@ -45,6 +46,7 @@ export interface SourceStatus extends SourceSnapshot {
 export interface Governor {
   run<T>(call: GovernedCall, task: (attempt: Attempt) => Promise<T>): Promise<T>;
   status(providerId: string): SourceStatus;
+  load(): SchedulerLoad<SlotKind>;
   resetCircuit(providerId: string): CircuitReset;
   /** Refuses new work, lets running work finish within `graceMs`, then aborts it. */
   close(graceMs: number): Promise<void>;
@@ -57,13 +59,14 @@ export interface GovernorOptions {
   readonly random?: () => number;
   /** Called when the health of a source changes. */
   readonly onChange?: (status: SourceStatus) => void;
+  readonly record?: RecordOperation;
 }
 
 const shutdownError = () => new ProviderError('UNAVAILABLE', 'The service is shutting down');
 
 /** The single place where requests are admitted, paced, retried and accounted for. */
 export function createGovernor(options: GovernorOptions): Governor {
-  const { clock, limits, random = Math.random, onChange } = options;
+  const { clock, limits, random = Math.random, onChange, record = () => undefined } = options;
   const sources = new Map<string, SourceState>();
   // One limiter hands out turns. The other counts the same buckets as requests actually leave.
   const turns = createRateLimiter(clock);
@@ -90,14 +93,26 @@ export function createGovernor(options: GovernorOptions): Governor {
     ...scheduler.stats(providerId),
   });
 
-  const noTime = (retryAfterMs: number) =>
-    new ProviderError('TIMEOUT', 'The rate limit leaves no time for the request', {
+  const noTime = (providerId: string, retryAfterMs: number) => {
+    record({ type: 'source-refused', providerId, reason: 'rate-limit' });
+    return new ProviderError('TIMEOUT', 'The rate limit leaves no time for the request', {
       retry: retryHint(retryAfterMs),
     });
+  };
 
-  async function takeTurn(buckets: readonly Bucket[], attempt: Wait) {
+  /** For what throws only if the source is suspended. */
+  function unlessSuspended<T>(providerId: string, admit: (state: SourceState) => T): T {
+    try {
+      return admit(source(providerId));
+    } catch (error) {
+      record({ type: 'source-refused', providerId, reason: 'suspended' });
+      throw error;
+    }
+  }
+
+  async function takeTurn(providerId: string, buckets: readonly Bucket[], attempt: Wait) {
     const reservation = turns.reserve(buckets, attempt.deadline);
-    if (!reservation.granted) throw noTime(reservation.retryAfterMs);
+    if (!reservation.granted) throw noTime(providerId, reservation.retryAfterMs);
     if (reservation.delayMs === 0) return;
     try {
       await sleep(reservation.delayMs, attempt.signal);
@@ -111,11 +126,13 @@ export function createGovernor(options: GovernorOptions): Governor {
    * Waits until a request may leave now. Nothing is taken until then, so a source that is held
    * back reserves nothing that others are waiting for.
    */
-  async function leave(buckets: readonly Bucket[], attempt: Wait) {
+  async function leave(providerId: string, buckets: readonly Bucket[], attempt: Wait) {
     for (;;) {
       const now = sent.reserve(buckets, clock.now());
       if (now.granted) return;
-      if (clock.now() + now.retryAfterMs > attempt.deadline) throw noTime(now.retryAfterMs);
+      if (clock.now() + now.retryAfterMs > attempt.deadline) {
+        throw noTime(providerId, now.retryAfterMs);
+      }
       await sleep(now.retryAfterMs, attempt.signal);
     }
   }
@@ -128,7 +145,7 @@ export function createGovernor(options: GovernorOptions): Governor {
   ): Promise<T> {
     const { providerId, policy } = call;
     const state = source(providerId);
-    const ticket = state.admit();
+    const ticket = unlessSuspended(providerId, () => state.admit());
     const rate = {
       requestsPerSecond: Math.min(limits.requestsPerSecond, policy.requestsPerSecond),
       burst: Math.min(limits.burst, policy.burst),
@@ -146,10 +163,10 @@ export function createGovernor(options: GovernorOptions): Governor {
         { key: `host:${host}`, rate },
       ];
       const shared = { key: 'global', rate: global };
-      await takeTurn(source, wait);
-      await takeTurn([shared], wait);
+      await takeTurn(providerId, source, wait);
+      await takeTurn(providerId, [shared], wait);
       // A wait on the global bucket may have brought this request close to the source's next.
-      await leave([...source, shared], wait);
+      await leave(providerId, [...source, shared], wait);
       // Another call may have had the source suspended since this one was admitted.
       state.assertCurrent(ticket);
     };
@@ -164,6 +181,7 @@ export function createGovernor(options: GovernorOptions): Governor {
           signal: own === undefined ? signal : AbortSignal.any([signal, own]),
           deadline,
         };
+        const asked = clock.now();
         waiting += 1;
         const turn = line.then(() => admit(host, wait));
         line = turn.catch(() => undefined);
@@ -172,6 +190,7 @@ export function createGovernor(options: GovernorOptions): Governor {
         } finally {
           // A deadline that ended the wait is judged below, where it must still count as ours.
           if (!signal.aborted) waiting -= 1;
+          record({ type: 'wait', for: 'rate-limit', durationMs: clock.now() - asked });
         }
       },
     };
@@ -199,6 +218,7 @@ export function createGovernor(options: GovernorOptions): Governor {
               clock.now() + delay < deadline &&
               budget.take(providerId);
             if (again) {
+              record({ type: 'source-retry', providerId });
               await sleep(delay, signal);
               continue;
             }
@@ -214,12 +234,14 @@ export function createGovernor(options: GovernorOptions): Governor {
       // Read now, not on admission: other calls may have changed it meanwhile.
       const before = state.snapshot().health;
       state.settle(ticket, impact, retryAfterMs);
+      record({ type: 'source-call', providerId, outcome: impact });
       if (state.snapshot().health !== before) onChange?.(status(providerId));
     }
   }
 
   return {
     status,
+    load: () => scheduler.load(),
     resetCircuit: (providerId) => {
       if (closing) return 'unavailable';
       const { active, queued } = scheduler.stats(providerId);
@@ -231,7 +253,9 @@ export function createGovernor(options: GovernorOptions): Governor {
     run: async (call, task) => {
       if (shutdown.signal.aborted) throw shutdownError();
       // Fail at once, so that a suspended source cannot fill the queue.
-      source(call.providerId).check();
+      unlessSuspended(call.providerId, (state) => {
+        state.check();
+      });
 
       const deadline = Math.min(call.deadline, clock.now() + limits.deadlineMs);
       const expiry = new AbortController();
@@ -243,12 +267,17 @@ export function createGovernor(options: GovernorOptions): Governor {
       );
       const signal = AbortSignal.any([call.signal, shutdown.signal, expiry.signal]);
       try {
-        const release = await scheduler.acquire({
-          providerId: call.providerId,
-          kind: call.kind,
-          maxPerSource: Math.min(limits.sourceConcurrency, call.policy.maxConcurrency),
-          signal,
-        });
+        const asked = clock.now();
+        const release = await scheduler
+          .acquire({
+            providerId: call.providerId,
+            kind: call.kind,
+            maxPerSource: Math.min(limits.sourceConcurrency, call.policy.maxConcurrency),
+            signal,
+          })
+          .finally(() => {
+            record({ type: 'wait', for: 'source-slot', durationMs: clock.now() - asked });
+          });
         try {
           return await execute(call, signal, deadline, task);
         } finally {

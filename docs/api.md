@@ -7,6 +7,7 @@ explains what a reference does not. The reasons are in [ADR 018](adr/018-http-ap
 | Endpoint                            | Access                                                                    |
 | ----------------------------------- | ------------------------------------------------------------------------- |
 | `GET /healthz`, `GET /readyz`       | Public                                                                    |
+| `GET /metrics`                      | API key, also as a bearer token. [Metrics and logs](observability.md)     |
 | `GET /api/v1/providers`             | API key                                                                   |
 | `POST /api/v1/search`               | API key                                                                   |
 | `POST /api/v1/releases/:id/resolve` | API key                                                                   |
@@ -64,7 +65,7 @@ its name promises.** Trickster has never seen the content.
 ```
 
 Decide by `code`. `details` names wrong fields without repeating their values, `provider` is set if that one is to
-blame, and `requestId` finds the request in the log.
+blame, and `requestId` finds the request [in the log](observability.md#logs).
 
 | Status | Meaning                                                                         |
 | ------ | ------------------------------------------------------------------------------- |

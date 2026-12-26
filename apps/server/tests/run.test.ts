@@ -4,7 +4,7 @@ import { run, type Host } from '../src/run.js';
 import { ENV, PASSWORD } from '../../../tests/support/env.js';
 
 function host() {
-  const signals = new Map<string, () => void>();
+  const signals = new Map<string, (cause?: unknown) => void>();
   const written: string[] = [];
   const exit = vi.fn<(code: number) => void>();
   const value: Host = {
@@ -49,6 +49,25 @@ describe('run', () => {
     await run(value, () => Promise.reject(new Error('bind https://u:pw@a.example/?k=v')));
     expect(written.join('')).toContain('STARTUP_FAILED');
     expect(written.join('')).not.toContain('pw@');
+  });
+
+  it('reports a crash as one line that quotes nothing, and exits', async () => {
+    const { value, signals, written, exit } = host();
+    await run(value, () => Promise.resolve(application(() => Promise.resolve())));
+    signals.get('uncaughtException')?.(
+      Object.assign(new TypeError(`page said\n    at ${PASSWORD}`), { code: 'E_ODD' }),
+    );
+    expect(exit).toHaveBeenCalledWith(1);
+    expect(written).toHaveLength(1);
+    const line = JSON.parse(written[0] ?? '{}') as { err: { stack: string[] }; time: string };
+    expect(line).toMatchObject({
+      level: 'fatal',
+      code: 'CRASHED',
+      err: { type: 'TypeError', code: 'E_ODD' },
+    });
+    expect(line.err.stack[0]).toContain('run.test.ts');
+    expect(Date.parse(line.time)).not.toBeNaN();
+    expect(written[0]).not.toContain(PASSWORD);
   });
 
   it('exits with a failure when shutdown fails', async () => {
