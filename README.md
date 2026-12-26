@@ -11,7 +11,8 @@ references; it never transfers payloads.
 
 > **Status:** early development. The provider contract, registry, conformance toolkit, the shared scraper,
 > plugin loading from a local directory, search, resolution, the REST API, Torznab and a first version of the
-> web UI exist, and a container image can be built locally. There is no official release. See epic #1.
+> web UI exist, and a container image can be built locally. There is no official release yet: every push to main will
+> become one as soon as [the last blockers](docs/supply-chain.md#what-has-to-be-true) are gone. See epic #1.
 
 Trickstarr ships no real source integrations. Providers are independently maintained plugins, and
 you are responsible for being authorized to use the sources they access. **Plugins run inside the

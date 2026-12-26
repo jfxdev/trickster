@@ -48,8 +48,8 @@ export interface ImageInput extends Common {
   readonly taken: readonly string[];
   /** Versions with a published GitHub release. */
   readonly released: ReadonlySet<string>;
-  /** Digest behind the tag `latest`. */
-  readonly latest?: string | undefined;
+  /** Digest behind a tag in the registry. */
+  readonly image: (tag: string) => string | undefined;
   readonly blockers: (commit: string) => readonly string[];
 }
 
@@ -137,8 +137,12 @@ export async function planImage(input: ImageInput): Promise<ImagePlan> {
   for (const [index, { sha, date }] of range.entries()) {
     const reservation = reserved.get(sha);
     if (reservation !== undefined) {
-      const current = reservation === newest && input.latest !== reservation.digest;
-      if (!released.has(reservation.version) || current) {
+      // Also looks after the newest release: its tag, and `latest`, have to be what was published.
+      const isIntact =
+        released.has(reservation.version) &&
+        (reservation !== newest ||
+          ['latest', reservation.version].every((tag) => input.image(tag) === reservation.digest));
+      if (!isIntact) {
         await consider(sha, index, reservation.version);
       }
       continue;

@@ -30,8 +30,9 @@ browser refuses to start under the default profile.
 **Filter lists.** The pinned EasyList and EasyPrivacy are in the image, which their license allows with
 the notice in [licensing.md](../licensing.md). Digests are checked during the build and at every start.
 
-**Publishing fails closed.** One gate checks the acceptance issue, a reviewed environment and a
-recorded list of blockers. Tested artifacts are published as they are, not rebuilt.
+**Publishing fails closed.** One gate checks the acceptance issue, the protection of the repository and a recorded list
+of blockers. Tested artifacts are published as they are, not rebuilt. Since [ADR 030](030-continuous-release.md) this
+happens for every commit on main, without a reviewer.
 
 **Architectures.** Only amd64 is supported and can be built. CI used to evaluate arm64 in a job that was
 allowed to fail; that was removed to keep the MVP to what it ships. arm64 is planned for after the MVP

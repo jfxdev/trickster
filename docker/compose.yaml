@@ -4,7 +4,8 @@ name: trickstarr
 
 services:
   trickstarr:
-    # No official image is published yet: `docker compose build` creates this one.
+    # No official image is published yet: `docker compose build` creates this one. Later, set TRICKSTARR_IMAGE to
+    # ghcr.io/jfxdev/trickstarr:<version>.
     image: ${TRICKSTARR_IMAGE:-trickstarr:local}
     build:
       context: ..

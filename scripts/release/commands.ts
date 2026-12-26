@@ -186,7 +186,7 @@ export async function plan(context: Context): Promise<void> {
       requested,
       taken: [...reservations.map(({ version }) => version), ...foreign, ...tags],
       released: await releases.published(),
-      latest: isNew ? undefined : registry.digest('latest'),
+      image: (tag) => registry.digest(tag),
       blockers: (commit) => recordedBlockers(ledger, commit).image,
       validation,
       failures: await failureCounter(github, 'image'),

@@ -313,6 +313,19 @@ describe('versions cannot change', () => {
     expect(world.releases.every((entry) => entry.draft)).toBe(true);
   });
 
+  it('without somebody noticing, and a tag that has been deleted comes back', async () => {
+    world.commit();
+    await drain();
+    const digest = world.images.get('2026.12.26');
+    world.images.delete('2026.12.26');
+    expect(await world.release()).toMatchObject({ action: 'resume', result: 'success' });
+    expect(world.images.get('2026.12.26')).toBe(digest);
+    world.images.set('2026.12.26', `sha256:${'0'.repeat(64)}`);
+    expect(await world.release()).toMatchObject({ action: 'resume', result: 'failure' });
+    expect(latest()).toBe(digest);
+    expect(world.releases).toHaveLength(1);
+  });
+
   it('and numbers that exist in Git or in the registry are skipped', async () => {
     const commit = world.commit();
     world.git('tag', '2026.12.26');
