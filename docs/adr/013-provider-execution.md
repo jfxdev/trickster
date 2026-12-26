@@ -49,7 +49,7 @@ else calls `search`, `resolve` or `health` on a provider.
 
 [`ProviderCalls`](../../apps/server/src/application/provider-calls.ts) is the only holder of the
 executor and the only way for application services to run provider code. There is one per application,
-and **all operations share it**: search, resolution, health probes and later diagnostics (#17) use the
+and **all operations share it**: search, resolution, health probes and diagnostics (#17) use the
 same slots, the same bounded queue and the same turns between providers. Limits of their own would add
 up, so a busy search and a busy resolution together would exceed what either may do.
 

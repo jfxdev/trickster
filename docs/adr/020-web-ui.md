@@ -25,8 +25,7 @@ rendering and no state library: one search and one session are two small modules
   contract for searches, resolutions or providers. `/ui/api` adds only the session, the state of the service and
   plugin management ([ADR 023](023-administrative-api.md)). These belong to the image and are not part of the public
   document.
-- **What the server cannot do is said and not simulated.** Diagnostics are an explanation until #17 brings the
-  operations, and nothing pretends to restart the server.
+- **What the server cannot do is said and not simulated.** Nothing pretends to restart the server.
 
 ### Served by Fastify, below `/ui` only
 
@@ -162,7 +161,7 @@ server was updated meanwhile, the browser loads the application again.
 
 ## Left for later phases
 
-Diagnostics (#17) and a live view of cooldowns. The page shows the manifest of a plugin (hosts, categories, maintainers,
+A live view of cooldowns. The page shows the manifest of a plugin (hosts, categories, maintainers,
 end of support) only before it is installed, because the server does not report it afterwards. Nobody has tried the UI
 on a real iPhone or iPad: CI runs WebKit on Linux, which has the engine of Safari but not its keyboard, file picker,
 toolbars or VoiceOver.
