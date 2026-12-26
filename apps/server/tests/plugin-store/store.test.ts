@@ -16,6 +16,7 @@ import { join } from 'node:path';
 import { createFakeLogger } from '@trickster/provider-testing';
 import { openFilesystemPluginStore } from '@trickster/server';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { LOCKFILE_SCHEMA_VERSION } from '../../src/infrastructure/plugin-store/lockfile.js';
 import { dataDirectory, installRequest, pluginPackage, reasonOf } from '../support/plugin-store.js';
 
 let data: ReturnType<typeof dataDirectory>;
@@ -169,7 +170,10 @@ describe('an unusable lockfile', () => {
     [
       'is newer',
       () => {
-        writeFileSync(data.lockfile, '{"schemaVersion":2}');
+        writeFileSync(
+          data.lockfile,
+          JSON.stringify({ schemaVersion: LOCKFILE_SCHEMA_VERSION + 1 }),
+        );
       },
       'LOCKFILE_UNSUPPORTED',
     ],
