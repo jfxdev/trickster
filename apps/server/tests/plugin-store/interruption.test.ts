@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type * as fs from 'node:fs';
 import type * as fsPromises from 'node:fs/promises';
-import { closeSync, cpSync, readFileSync, rmSync } from 'node:fs';
+import { closeSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { createFakeLogger } from '@trickster/provider-testing';
@@ -9,6 +9,7 @@ import {
   DEFAULT_PLUGIN_STORE,
   directoryProviderLoader,
   openFilesystemPluginStore,
+  type PluginManagementError,
   type PluginManagementStatus,
   type PluginManager,
   type PluginState,
@@ -318,8 +319,12 @@ describe('a crash during a repair', () => {
 });
 
 /** Runs with a disk that refuses the write with the given number. */
-async function failAt(run: (manager: PluginManager) => Promise<unknown>, at: number, code: string) {
-  const { manager, logger } = await data.open();
+async function failAt(
+  run: (manager: PluginManager, store: Store) => Promise<unknown>,
+  at: number,
+  code: string,
+) {
+  const { manager, store, logger } = await data.open();
   let writes = 0;
   const beforeWrite = (): boolean => {
     if (writes++ !== at) return true;
@@ -330,7 +335,7 @@ async function failAt(run: (manager: PluginManager) => Promise<unknown>, at: num
   };
   disk.current ??= new AsyncLocalStorage<Process>();
   const error: unknown = await disk.current
-    .run({ beforeWrite }, () => run(manager))
+    .run({ beforeWrite }, () => run(manager, store))
     .then(
       () => undefined,
       (reason: unknown) => reason,
@@ -440,36 +445,98 @@ describe('a crash while the store is being created', () => {
   });
 });
 
+type Store = Awaited<ReturnType<typeof openFilesystemPluginStore>>;
+
+/** Restores the backup of another store, which has two versions of a plugin. */
+async function restoration() {
+  const other = dataDirectory();
+  let bytes: Buffer;
+  try {
+    const { manager, store } = await other.open();
+    await manager.install(installRequest({ id: 'restored' }));
+    await manager.install(installRequest({ id: 'restored', version: '2.0.0' }));
+    await manager.enable('restored');
+    const backup = await store.backup();
+    const chunks: Buffer[] = [];
+    for await (const chunk of backup.bytes as AsyncIterable<Buffer>) chunks.push(chunk);
+    bytes = Buffer.concat(chunks);
+    await store.close();
+  } finally {
+    other.remove();
+  }
+  return async (_manager: PluginManager, store: Store) => {
+    const input = Readable.from([bytes.subarray(0, 4), bytes.subarray(4)]);
+    await store.restore(
+      input as AsyncIterable<Buffer>,
+      DEFAULT_PLUGIN_STORE,
+      () => Promise.resolve(),
+      new AbortController().signal,
+    );
+    return store.read();
+  };
+}
+
+describe.each([false, true])('a disk error during restore into a store (empty: %s)', (fresh) => {
+  it('leaves none of the restored files unless committed', { timeout: SLOW }, async () => {
+    const run = await restoration();
+    const start = await startingFrom({ fresh, run: (manager) => manager.status() });
+    try {
+      const pluginFiles = () => data.files().filter((path) => /artifacts|staging/.test(path));
+      const before = pluginFiles();
+      let withdrawn = 0;
+      let kept = 0;
+      for (let at = 0; ; at += 1) {
+        start.reset();
+        const { error, reached } = await failAt(run, at, 'ENOSPC');
+        if (!reached) break;
+        const committed =
+          existsSync(data.lockfile) && readFileSync(data.lockfile, 'utf8').includes('restored');
+        if (committed) {
+          // What the lockfile refers to must stay, whatever was reported.
+          kept += 1;
+        } else {
+          // The latter if the first lockfile of an empty store may not last.
+          const reasons = fresh ? ['DISK_FULL', 'STORE_UNAVAILABLE'] : ['DISK_FULL'];
+          expect(reasons, String(at)).toContain((error as PluginManagementError).reason);
+          // At once, not after a recovery.
+          expect(pluginFiles(), String(at)).toEqual(before);
+          withdrawn += 1;
+        }
+        const found = await inspectAfterCrash();
+        expect(found.some(({ id }) => id === 'restored')).toBe(committed);
+        const { manager, store } = await data.open();
+        expect((await run(manager, store)).plugins).toMatchObject([{ id: 'restored' }]);
+      }
+      expect(withdrawn).toBeGreaterThan(10);
+      expect(kept).toBeGreaterThan(0);
+    } finally {
+      start.dispose();
+    }
+  });
+
+  it('keeps the files if it cannot tell what is committed', async () => {
+    const run = await restoration();
+    const { manager, store, logger } = await data.open();
+    if (!fresh) await manager.install(old);
+    disk.current ??= new AsyncLocalStorage<Process>();
+    const beforeWrite = (name: string): boolean => {
+      // Something else takes the place of the lockfile, after the packages have been promoted.
+      if (name === 'commit' && data.files().some((path) => path.includes('artifacts/restored'))) {
+        rmSync(data.lockfile, { force: true });
+        mkdirSync(data.lockfile);
+      }
+      return true;
+    };
+    await expect(disk.current.run({ beforeWrite }, () => run(manager, store))).rejects.toThrow();
+    expect(data.files().some((path) => path.includes('artifacts/restored'))).toBe(true);
+    expect(JSON.stringify(logger.entries)).toContain('files of a failed restore');
+    expect(JSON.stringify(logger.entries)).not.toContain(data.root);
+  });
+});
+
 describe.each([false, true])('a crash during restore into a store (empty: %s)', (fresh) => {
   it('leaves a usable whole state, and can be retried', { timeout: SLOW }, async () => {
-    const other = dataDirectory();
-    let bytes: Buffer;
-    try {
-      const { manager, store } = await other.open();
-      await manager.install(installRequest({ id: 'restored' }));
-      await manager.install(installRequest({ id: 'restored', version: '2.0.0' }));
-      await manager.enable('restored');
-      const backup = await store.backup();
-      const chunks: Buffer[] = [];
-      for await (const chunk of backup.bytes as AsyncIterable<Buffer>) chunks.push(chunk);
-      bytes = Buffer.concat(chunks);
-      await store.close();
-    } finally {
-      other.remove();
-    }
-    const run = async (
-      _manager: PluginManager,
-      store: Awaited<ReturnType<typeof openFilesystemPluginStore>>,
-    ) => {
-      const input = Readable.from([bytes.subarray(0, 4), bytes.subarray(4)]);
-      await store.restore(
-        input as AsyncIterable<Buffer>,
-        DEFAULT_PLUGIN_STORE,
-        () => Promise.resolve(),
-        new AbortController().signal,
-      );
-      return store.read();
-    };
+    const run = await restoration();
     const start = await startingFrom({ fresh, run: (manager) => manager.status() });
     try {
       let committed = 0;

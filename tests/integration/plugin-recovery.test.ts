@@ -229,6 +229,36 @@ describe('verified managed recovery', () => {
     expect(executed()).toEqual(['sample@2.0.0']);
   });
 
+  it('never exchanges the content of an installed version, unless the plugin is removed first', async () => {
+    await seed();
+    const { rawPayload } = await (await safeSession()).download();
+    await harness.stop();
+    data.remove();
+    data = dataDirectory();
+    const { manager, store } = await data.open();
+    await manager.install(installRequest({ version: '1.0.0' }, 'other content'));
+    await store.close();
+
+    const { app, restore, write } = await safeSession();
+    const before = readFileSync(data.lockfile);
+    const files = data.files();
+    const refused = await restore(rawPayload);
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json()).toMatchObject({ error: { code: 'VERSION_CONFLICT' } });
+    expect(readFileSync(data.lockfile)).toEqual(before);
+    expect(data.files()).toEqual(files);
+
+    const removed = await app.inject({
+      method: 'DELETE',
+      url: '/ui/api/plugins/sample',
+      headers: write,
+    });
+    expect(removed.statusCode, removed.body).toBe(200);
+    expect((await restore(rawPayload)).statusCode).toBe(204);
+    // The same content is no conflict.
+    expect((await restore(rawPayload)).statusCode).toBe(204);
+  });
+
   it('requires operator authentication, CSRF and explicit trust, and refuses restore in normal mode', async () => {
     const { app, restore, download, read } = await safeSession();
     const { rawPayload } = await download();

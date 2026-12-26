@@ -339,9 +339,19 @@ mount that revision of the configuration before restoring its backup. Restore ve
 lockfile schema, quotas, manifests, artifact digests,
 and compatibility of enabled versions with the current SDK and configured provider settings.
 Disabled versions remain installed and can still require an SDK change before being enabled.
-Activation occurs at the next normal start. An interrupted or rejected restore leaves the prior
-committed state in place. If a filesystem error leaves the outcome uncertain, refresh the Plugins
-page to see what is committed before retrying.
+Activation occurs at the next normal start.
+
+In managed mode, restore refuses a backup with other content for an installed version
+(`VERSION_CONFLICT`), as an installation does. To take the content of the backup, remove that plugin
+first. Download a backup of the current state before you do.
+
+A rejected restore leaves the prior committed state in place. An interrupted one leaves either the
+prior or the fully restored state, never a mixture: the process may have ended after the commit, while
+it was cleaning up. **After any interruption or filesystem error, refresh the Plugins page to see which
+state is committed** before you retry or leave safe mode.
+
+A backup can be much larger than a plugin. If a reverse proxy limits request bodies, allow it
+[for the restore](reverse-proxy.md#examples).
 
 The password-protected API also offers `GET /admin/v1/plugins/maintenance/preflight`,
 `GET /admin/v1/plugins/maintenance/backup`,
@@ -364,8 +374,14 @@ before starting that server. A backup keeps its original lockfile schema.
 
 ### When the lockfile cannot be used
 
-Safe mode can start with an unreadable, damaged or missing lockfile. Open **Plugin recovery** and
-restore a verified backup. A readable prior lockfile is preserved under
+Safe mode can start with an unreadable, damaged or missing lockfile. What to do depends on the file:
+
+- **Damaged or missing:** open **Plugin recovery** and restore a verified backup.
+- **Unreadable,** because of its permissions, or because it is a link, not a regular file or larger than
+  4 MiB: restore refuses to replace it. Stop the server and make `plugins.lock.json` a regular file that
+  the server's user can read. Or restore a compatible backup into a fresh data directory.
+
+A readable prior lockfile is preserved under
 `plugins/recovery/plugins.lock.json`. This is a single metadata copy. To recover previously
 removed artifact files or undo a completed restore, use a complete backup. Unreferenced artifact files can be collected after a successful restore.
 

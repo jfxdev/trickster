@@ -13,7 +13,7 @@ import type {
   PluginStore,
 } from '../../application/plugins/plugin-store.js';
 import type { PluginStoreLimits } from '../../application/plugins/settings.js';
-import { findVersion, NO_PLUGINS } from '../../application/plugins/state.js';
+import { findVersion, NO_PLUGINS, sameContent } from '../../application/plugins/state.js';
 import {
   PluginManagementError,
   type InstalledVersion,
@@ -402,6 +402,30 @@ export async function openFilesystemPluginStore({
     }
   }
 
+  /**
+   * Removes what a failed restore has promoted, since a full disk should not have to wait for the next change.
+   * Keeps it if the lockfile refers to it already, or if that cannot be ruled out.
+   */
+  async function withdraw(promoted: readonly string[], next: Buffer): Promise<void> {
+    try {
+      ownership.assertHeld();
+      const current = await readLockfile().catch((error: unknown) => {
+        if (error instanceof FileProblem && error.code === 'NOT_FOUND') return undefined;
+        throw error;
+      });
+      if (current?.equals(next) === true) return;
+      for (const path of promoted) {
+        await rm(at(path), { recursive: true, force: true });
+        await removeIfEmpty(at(dirname(path)));
+        await removeIfEmpty(at(dirname(dirname(path))));
+      }
+    } catch (error) {
+      logger.warn('files of a failed restore could not be removed yet', {
+        reason: error instanceof FileProblem ? error.message : storeFailure(error).message,
+      });
+    }
+  }
+
   async function restore(
     input: AsyncIterable<Uint8Array>,
     limits: PluginStoreLimits,
@@ -415,11 +439,24 @@ export async function openFilesystemPluginStore({
     try {
       const paths = new Map<string, string>();
       const keyOf = (id: string, version: string) => `${id}/${version}`;
+      const installed = new Map(
+        versionsOf(before.state).map(({ id, version }) => [keyOf(id, version.version), version]),
+      );
       const { state, version: archiveVersion } = await readBackup(
         input,
         mode,
         limits,
         async (id, version, files) => {
+          // As for an installation: a version that an operator has seen never becomes other code. In declarative
+          // mode, the declaration names the content.
+          const known = installed.get(keyOf(id, version.version));
+          if (mode === 'managed' && known !== undefined && !sameContent(known, version)) {
+            throw new PluginManagementError(
+              'VERSION_CONFLICT',
+              'the backup has other content for an installed version; remove the plugin first',
+              id,
+            );
+          }
           const path = String(paths.size + 1);
           await writePackage(join(directory, path), files);
           await checked({ ...pinOf(id, version), path }, directory);
@@ -471,13 +508,20 @@ export async function openFilesystemPluginStore({
           }
         }
       }
-      for (const { id, version } of versionsOf(next)) {
-        const path = paths.get(keyOf(id, version.version));
-        if (path === undefined) throw new Error('No staged files for a restored version');
-        await promote(join(directory, path), id, version);
+      const promoted: string[] = [];
+      try {
+        for (const { id, version } of versionsOf(next)) {
+          const path = paths.get(keyOf(id, version.version));
+          if (path === undefined) throw new Error('No staged files for a restored version');
+          promoted.push(versionPath(id, version));
+          await promote(join(directory, path), id, version);
+        }
+        signal.throwIfAborted();
+        await commit(bytes, before.bytes);
+      } catch (error) {
+        await withdraw(promoted, bytes);
+        throw error;
       }
-      signal.throwIfAborted();
-      await commit(bytes, before.bytes);
       await cleanUp(next);
     } finally {
       // After the commit this is only cleanup. The next normal store recovery also removes leftovers.

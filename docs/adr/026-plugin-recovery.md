@@ -20,6 +20,9 @@ because plugin code may contain confidential material. Restore is an explicitly 
 under the store's existing ownership and change queue. It checks archive framing, quotas, pins and startup
 compatibility, stages files on the same filesystem and replaces the lockfile atomically. The snapshot mode
 must match the store mode. In declarative mode the mounted declaration must also match the restored set.
+In managed mode a restore refuses other content for a version that the readable lockfile has, like an
+installation, because operators name versions when they roll back. The declaration names the content itself.
+A failed restore removes the files it has added, unless the lockfile refers to them.
 Store generations can change during restore. Provider identity remains pinned to the exact version and digests.
 
 The mounted YAML remains at schema v1. Both managed and declarative lockfile schema v1 remain readable

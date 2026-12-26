@@ -17,7 +17,12 @@ import { originOf, RESTART_TEXT, stateOf } from '../plugins/lifecycle.js';
 import type { Operation } from '../plugins/operations.js';
 
 const { data, error, isLoading, reload, adopt } = useLoad(fetchPlugins);
-const { data: status } = useLoad(fetchStatus);
+const { data: status, error: statusError, reload: reloadStatus } = useLoad(fetchStatus);
+
+function refresh(): void {
+  void reload();
+  void reloadStatus();
+}
 
 // Draining ends by itself, within seconds. Everything else changes only when somebody does something.
 const POLL_MS = 1000;
@@ -71,7 +76,7 @@ const sourceOf = ({ versions, desiredVersion }: Plugin) =>
   <div class="page-head">
     <h1>Plugins</h1>
     <div class="actions">
-      <button type="button" class="button" :disabled="isLoading" @click="reload">Refresh</button>
+      <button type="button" class="button" :disabled="isLoading" @click="refresh">Refresh</button>
       <button
         v-if="data?.mode === 'managed'"
         type="button"
@@ -100,6 +105,11 @@ const sourceOf = ({ versions, desiredVersion }: Plugin) =>
       Edit the plugin declaration and restart the server to apply changes.
     </NoticeBox>
     <ErrorNotice v-if="error" :error="error" :title="pluginErrorTitle(error.code)" />
+    <ErrorNotice
+      v-else-if="statusError"
+      :error="statusError"
+      title="Plugin recovery is unavailable"
+    />
   </div>
   <template v-if="data">
     <EmptyState v-if="data.mode === 'manual'" title="You hold the cards.">

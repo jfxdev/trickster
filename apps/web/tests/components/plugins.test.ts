@@ -616,6 +616,23 @@ describe('installing', () => {
 });
 
 describe('recovery', () => {
+  it('says that the status is missing, keeps the list usable, and appears after a refresh', async () => {
+    server.routes['GET plugins'] = plugins({ plugins: [plugin('one')] });
+    const recovered = server.routes['GET status'];
+    server.routes['GET status'] = () => json(problem('UNAVAILABLE', 'Not now'), 503);
+    const page = await openApp('/plugins');
+    expect(page.text()).toContain('Plugin recovery is unavailable');
+    expect(page.text()).toContain('Not now.');
+    expect(row(page, 'one').textContent).toContain('Running');
+    expect(page.text()).not.toContain('Check next startup');
+
+    server.routes['GET status'] = recovered;
+    await page.click('Refresh');
+    expect(page.text()).not.toContain('Plugin recovery is unavailable');
+    expect(page.text()).toContain('Check next startup');
+    expect(server.to('GET plugins')).toHaveLength(2);
+  });
+
   it('shows preflight failures and successful checks', async () => {
     server.routes['GET status'] = status({ safeMode: true, pluginMode: 'managed' });
     server.routes['GET plugins/maintenance/preflight'] = () =>
