@@ -19,10 +19,12 @@ const ui = await createUiHarness();
 const stage = await createPluginStage(ui);
 const isolated = it.extend({
   cleanup: [
-    async ({}, use) => {
+    async ({ onTestFinished }, use) => {
+      onTestFinished(async () => {
+        await ui.stop();
+        stage.reset();
+      });
       await use(undefined);
-      await ui.stop();
-      stage.reset();
     },
     { auto: true },
   ],

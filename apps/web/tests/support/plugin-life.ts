@@ -26,12 +26,14 @@ const pluginPanel = (page: Page) => ({
 export function describePluginLife(ui: Ui, name: string, context?: BrowserContextOptions): void {
   describe(name, { concurrent: false, shuffle: false }, () => {
     let stage: PluginStage;
+    let closeStage: (() => Promise<void>) | undefined;
     let page: Page;
     let complaints: string[];
     let completed = 0;
 
     beforeAll(async () => {
       stage = await createPluginStage(ui);
+      closeStage = stage.close;
       stage.publishNpm();
       ({ page, complaints } = await stage.open(context));
     });
@@ -39,7 +41,7 @@ export function describePluginLife(ui: Ui, name: string, context?: BrowserContex
       try {
         await ui.stop();
       } finally {
-        await stage?.close();
+        await closeStage?.();
       }
     });
 
