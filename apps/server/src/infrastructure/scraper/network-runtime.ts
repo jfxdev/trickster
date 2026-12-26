@@ -44,6 +44,7 @@ export interface NetworkRuntimeOptions extends NetworkOverrides {
 export interface NetworkRuntime {
   readonly scrapers: ScraperFactory;
   status(providerId: string): SourceStatus;
+  readonly resetCircuit: Governor['resetCircuit'];
   close(graceMs: number): Promise<void>;
 }
 
@@ -169,6 +170,7 @@ export function createNetworkRuntime(options: NetworkRuntimeOptions): NetworkRun
   return Object.freeze({
     scrapers: Object.freeze({ create }),
     status: (providerId: string) => governor.status(providerId),
+    resetCircuit: (providerId: string) => governor.resetCircuit(providerId),
     close: async (graceMs: number) => {
       await governor.close(graceMs);
       await pool.close();

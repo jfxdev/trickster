@@ -3,7 +3,12 @@ import { abortError, isTimeout, retryHint, sleep, SourceFailure, type Impact } f
 import type { NetworkLimits } from './limits.js';
 import { backoffMs, createRetryBudget } from './retry.js';
 import { createScheduler, type SlotKind } from './scheduler.js';
-import { createSourceState, type SourceSnapshot, type SourceState } from './source-state.js';
+import {
+  createSourceState,
+  type CircuitReset,
+  type SourceSnapshot,
+  type SourceState,
+} from './source-state.js';
 import { createRateLimiter, type Bucket } from './token-bucket.js';
 
 export interface GovernedCall {
@@ -40,6 +45,7 @@ export interface SourceStatus extends SourceSnapshot {
 export interface Governor {
   run<T>(call: GovernedCall, task: (attempt: Attempt) => Promise<T>): Promise<T>;
   status(providerId: string): SourceStatus;
+  resetCircuit(providerId: string): CircuitReset;
   /** Refuses new work, lets running work finish within `graceMs`, then aborts it. */
   close(graceMs: number): Promise<void>;
 }
@@ -64,6 +70,7 @@ export function createGovernor(options: GovernorOptions): Governor {
   const sent = createRateLimiter(clock);
   const budget = createRetryBudget(clock);
   const shutdown = new AbortController();
+  let closing = false;
   const scheduler = createScheduler({
     slots: { http: limits.httpConcurrency, browser: limits.browserContexts },
     queueSize: limits.queueSize,
@@ -213,6 +220,14 @@ export function createGovernor(options: GovernorOptions): Governor {
 
   return {
     status,
+    resetCircuit: (providerId) => {
+      if (closing) return 'unavailable';
+      const { active, queued } = scheduler.stats(providerId);
+      if (active > 0 || queued > 0) return 'busy';
+      const result = source(providerId).reset();
+      if (result === 'reset') onChange?.(status(providerId));
+      return result;
+    },
     run: async (call, task) => {
       if (shutdown.signal.aborted) throw shutdownError();
       // Fail at once, so that a suspended source cannot fill the queue.
@@ -244,6 +259,7 @@ export function createGovernor(options: GovernorOptions): Governor {
       }
     },
     close: async (graceMs) => {
+      closing = true;
       scheduler.close();
       const timer = setTimeout(() => {
         shutdown.abort();

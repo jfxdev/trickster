@@ -1,4 +1,7 @@
 import type {
+  DiagnosticRequestDto,
+  DiagnosticResultDto,
+  DiagnosticStatusDto,
   PluginsResponseDto,
   ProvidersResponseDto,
   ResolutionDto,
@@ -29,3 +32,10 @@ export const resolveRelease = (id: string, signal?: AbortSignal) =>
     method: 'POST',
     signal,
   });
+
+const diagnosticPath = (id: string) => `diagnostics/${encodeURIComponent(id)}`;
+export const inspectProvider = (id: string, signal: AbortSignal) =>
+  request<DiagnosticStatusDto>(diagnosticPath(id), { signal });
+
+export const runDiagnostic = (id: string, body: DiagnosticRequestDto, signal: AbortSignal) =>
+  request<DiagnosticResultDto>(diagnosticPath(id), { method: 'POST', body, signal });

@@ -7,6 +7,8 @@ import {
 import { retryHint, type Impact } from './failure.js';
 
 export type BreakerState = 'closed' | 'open' | 'half-open';
+export type CircuitReset =
+  'reset' | 'unchanged' | 'busy' | 'cooldown' | 'protected' | 'unavailable';
 
 type Reason = 'failures' | 'rate-limited' | 'challenge' | 'denied';
 
@@ -62,6 +64,7 @@ export interface SourceState {
   assertCurrent(ticket: Ticket): void;
   settle(ticket: Ticket, impact: Impact, retryAfterMs?: number): void;
   snapshot(): SourceSnapshot;
+  reset(): CircuitReset;
 }
 
 /**
@@ -139,6 +142,20 @@ export function createSourceState(clock: Clock): SourceState {
           suspend('failures', retryAfterMs);
         }
       }
+    },
+    reset: () => {
+      if (suspended !== undefined) {
+        if (suspended.reason !== 'failures') return 'protected';
+        if (suspended.until > clock.now()) return 'cooldown';
+        if (probing) return 'busy';
+      } else if (failures === 0) {
+        return 'unchanged';
+      }
+      suspended = undefined;
+      failures = 0;
+      strikes = 0;
+      generation += 1;
+      return 'reset';
     },
     snapshot: () => {
       if (suspended === undefined) {

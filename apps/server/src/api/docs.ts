@@ -72,7 +72,7 @@ export async function describeRoutes(
         { name: 'Resolution', description: 'From a release to its artifact' },
         {
           name: 'Administration',
-          description: 'Plugins. Only with the operator password, never with the API key',
+          description: 'Plugin management and provider diagnostics. Operator password required',
         },
         { name: 'Torznab', description: 'For clients that speak Torznab' },
         { name: 'Service', description: 'State of this process. Needs no credentials' },

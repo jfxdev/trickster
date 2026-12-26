@@ -177,7 +177,7 @@ describe.each([
             },
           }),
         },
-        'threw InvalidRead',
+        'threw an error',
       ],
     ])('refuses a page with %s', async (_what, provider, reason) => {
       const { executor, logger } = await start(provider);
@@ -230,10 +230,11 @@ describe.each([
       'keeps %s and its retry hint, but not the message',
       async (code) => {
         const error = new ProviderError(code, 'token=abc', { retry: { retryAfterMs: 5 } });
-        const { executor } = await start({ search: () => Promise.reject(error) });
+        const { executor, logger } = await start({ search: () => Promise.reject(error) });
         const outcome = await executor.search(SAMPLE, query, options());
         expect(outcome).toMatchObject({ error: { code, retry: { retryAfterMs: 5 } } });
         expect(JSON.stringify(outcome)).not.toContain('abc');
+        expect(JSON.stringify(logger.entries)).not.toContain('abc');
       },
     );
 
@@ -245,7 +246,9 @@ describe.each([
         provider: SAMPLE,
         error: { code: 'NOT_FOUND', message: 'The source has no such release' },
       });
-      expect(logger.entries).toMatchObject([{ level: 'debug', fields: { reason: 'x' } }]);
+      expect(logger.entries).toMatchObject([
+        { level: 'debug', fields: { reason: 'provider reported a typed error' } },
+      ]);
     });
 
     const unreadable = new Proxy(new Error('x'), {
@@ -256,6 +259,11 @@ describe.each([
     const { proxy: revoked, revoke } = Proxy.revocable(new Error('x'), {});
     revoke();
     it.each<[string, () => unknown, string]>([
+      [
+        'a provider-defined error name',
+        () => Promise.reject(Object.assign(new Error('sensitive'), { name: 'secret' })),
+        'threw an error',
+      ],
       ['an ordinary error', () => Promise.reject(new TypeError('<html>')), 'threw TypeError'],
       [
         'an error thrown at once',

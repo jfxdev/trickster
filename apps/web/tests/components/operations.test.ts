@@ -116,8 +116,74 @@ describe('providers', () => {
   });
 });
 
-it('says that diagnostics are not there yet', async () => {
-  const page = await openApp('/diagnostics');
-  expect(page.text()).toContain('the server has no operation for them yet');
-  expect(page.all('main button')).toHaveLength(0);
+describe('diagnostics', () => {
+  const detail = {
+    version: '1.0.0',
+    lifecycle: 'ready',
+    manifestValid: true,
+    active: 0,
+    abandoned: 0,
+    circuit: { state: 'closed', retryAfterMs: null, active: 0, queued: 0 },
+    metrics: [],
+    errors: [],
+  };
+
+  it('explains when there are no providers, and retries a list failure', async () => {
+    server.routes['GET v1/providers'] = broken;
+    const page = await openApp('/diagnostics');
+    expect(page.text()).toContain('The server failed');
+    server.routes['GET v1/providers'] = { providers: [] };
+    await page.click('Retry');
+    expect(page.text()).toContain('No providers to diagnose');
+  });
+
+  it('cancels a pending diagnostic when asked and when switching providers', async () => {
+    server.routes['GET v1/providers'] = { providers: [provider('one'), provider('two')] };
+    server.routes['GET diagnostics/one'] = detail;
+    server.routes['GET diagnostics/two'] = {
+      ...detail,
+      lifecycle: 'disabled',
+      manifestValid: false,
+    };
+    const waiting = pending();
+    server.routes['POST diagnostics/one'] = () => waiting.promise;
+    const page = await openApp('/diagnostics');
+    await page.fill('Provider', 'one');
+    await page.click('Probe health');
+    expect(page.text()).toContain('Running diagnostic…');
+    await page.click('Cancel');
+    expect(server.to('POST diagnostics/one')[0]?.init.signal?.aborted).toBe(true);
+    await page.click('Reset circuit');
+    await page.fill('Provider', 'two');
+    expect(server.to('POST diagnostics/one')[1]?.init.signal?.aborted).toBe(true);
+    expect(page.text()).toContain('Invalid or incompatible');
+    expect(page.button('Probe health').disabled).toBe(true);
+    expect(page.button('Reset circuit').disabled).toBe(true);
+  });
+
+  it('handles reset explanations and failed requests', async () => {
+    server.routes['GET v1/providers'] = { providers: [provider('one')] };
+    server.routes['GET diagnostics/one'] = broken;
+    const page = await openApp('/diagnostics');
+    await page.fill('Provider', 'one');
+    expect(page.text()).toContain('The server failed');
+    server.routes['GET diagnostics/one'] = detail;
+    await page.click('Refresh');
+
+    for (const [status, message] of [
+      ['reset', 'Circuit reset.'],
+      ['busy', 'The provider is busy.'],
+      ['cooldown', 'The circuit is still cooling down.'],
+      ['protected', 'The source restriction must clear'],
+      ['unavailable', 'Circuit reset is unavailable'],
+    ]) {
+      server.routes['POST diagnostics/one'] = { kind: 'reset', status };
+      await page.click('Reset circuit');
+      expect(page.text()).toContain(message);
+    }
+
+    server.routes['POST diagnostics/one'] = broken;
+    await page.click('Probe health');
+    expect(page.text()).toContain('The server failed');
+  });
 });

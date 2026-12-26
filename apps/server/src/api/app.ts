@@ -21,6 +21,7 @@ import {
 } from './access.js';
 import { createAdminRoutes } from './admin/routes.js';
 import type { AdminServices } from './admin/services.js';
+import { createDiagnosticRoutes } from './diagnostics/routes.js';
 import { describeRoutes, serveDocs } from './docs.js';
 import { INTERNAL_PROBLEM, problemOf, requestProblem, sendProblem } from './errors.js';
 import { createFailureThrottle } from './failure-throttle.js';
@@ -255,6 +256,9 @@ export function buildApp(options: AppOptions) {
           admin.setNotFoundHandler((_request, reply) => sendProblem(reply, NOT_FOUND));
           const routes = createAdminRoutes(options.admin, { access: 'password', csrfHeader: true });
           await admin.register(routes, { prefix: '/v1' });
+          await admin.register(createDiagnosticRoutes(options.admin.diagnostics, true), {
+            prefix: '/v1',
+          });
           if (options.adminRoutes !== undefined) await admin.register(options.adminRoutes);
         },
         { prefix: '/admin' },
