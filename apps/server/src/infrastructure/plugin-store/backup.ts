@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { FileHandle } from 'node:fs/promises';
-import { providerManifestSchema } from '@trickster/sdk';
+import { providerManifestSchema } from '@trickstarr/sdk';
 import type { PluginPackage } from '../../application/plugins/plugin-store.js';
 import { sameContent } from '../../application/plugins/state.js';
 import type { PluginStoreLimits } from '../../application/plugins/settings.js';

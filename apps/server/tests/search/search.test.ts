@@ -3,7 +3,7 @@ import {
   releaseRef,
   type ProviderErrorCode,
   type SearchQuery,
-} from '@trickster/sdk';
+} from '@trickstarr/sdk';
 import type { SearchRequest } from '@trickster/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {

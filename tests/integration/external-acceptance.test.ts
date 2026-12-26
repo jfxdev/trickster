@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createFixtureScraper } from '@trickster/provider-testing';
+import { createFixtureScraper } from '@trickstarr/provider-testing';
 import * as server from '@trickster/server';
 import { build } from 'esbuild';
 import { afterAll, describe, it } from 'vitest';
@@ -16,7 +16,7 @@ async function bundle(changes: Readonly<Record<string, string>>) {
   const manifest = JSON.stringify({ ...(JSON.parse(original) as object), ...changes });
   const { outputFiles } = await build({
     entryPoints: [path('../external-consumer/plugin.ts')],
-    alias: { '@trickster/sdk': path('../../packages/sdk/src/index.ts') },
+    alias: { '@trickstarr/sdk': path('../../packages/sdk/src/index.ts') },
     plugins: [
       {
         name: 'manifest',

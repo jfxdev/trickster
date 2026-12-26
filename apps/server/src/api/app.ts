@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Clock } from '@trickster/sdk';
+import type { Clock } from '@trickstarr/sdk';
 import Fastify, {
   LogController,
   type FastifyBaseLogger,

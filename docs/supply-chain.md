@@ -78,12 +78,12 @@ and tests everything, and publishes nothing. A tag publishes one target:
 | Tag                           | Publishes                                                             |
 | ----------------------------- | --------------------------------------------------------------------- |
 | `v<version>`                  | `ghcr.io/jfxdev/trickster:<version>`, amd64, with SBOM and provenance |
-| `sdk-v<version>`              | `@trickster/sdk`                                                      |
-| `provider-testing-v<version>` | `@trickster/provider-testing`, after the SDK it depends on            |
+| `sdk-v<version>`              | `@trickstarr/sdk`                                                     |
+| `provider-testing-v<version>` | `@trickstarr/provider-testing`, after the SDK it depends on           |
 
 Exactly the archive and tarballs that were tested are uploaded. Only the publishing job can write. The
 image goes out with the workflow's own token. The packages use npm trusted publishing, so there is no
-npm token to leak.
+npm token to leak. Both belong to the npm organization `trickstarr` ([ADR 027](adr/027-npm-scope.md)).
 
 A tag publishes only if `scripts/release-gate.mjs` confirms **all** of this; what it cannot confirm
 counts as a blocker:
@@ -101,16 +101,13 @@ counts as a blocker:
 
 1. Finish issues #7 and #9.
 2. Settle the [Chrome Headless Shell terms](licensing.md#chrome-headless-shell-confirmation-needed).
-3. **Choose an npm scope.** The `trickster` organization on npm exists and belongs to someone else, so
-   `@trickster/*` cannot be published. Either obtain it or rename the packages. A rename changes the
-   public contract and needs an ADR. GitHub's npm registry only accepts the owner's scope, `@jfxdev`.
-4. In the repository settings, create the `release` environment with a required reviewer and allow only
+3. In the repository settings, create the `release` environment with a required reviewer and allow only
    the three tag patterns. Protect those tags with a ruleset.
-5. On npm, configure `release.yml` and the `release` environment as trusted publisher of both packages.
+4. On npm, configure `release.yml` and the `release` environment as trusted publisher of both packages.
    Check first whether npm needs the package to exist for that; if so, the first version needs another
    way in.
-6. Remove `private` from both packages, and the resolved entries from `release/blockers.json`.
-7. After the first image, make the GHCR package public.
+5. Remove `private` from both packages, and the resolved entries from `release/blockers.json`.
+6. After the first image, make the GHCR package public.
 
 ### Verify a release
 

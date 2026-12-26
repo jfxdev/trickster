@@ -79,6 +79,6 @@ them.
 
 ## npm packages
 
-`@trickster/sdk` and `@trickster/provider-testing` contain only code from this repository and include
+`@trickstarr/sdk` and `@trickstarr/provider-testing` contain only code from this repository and include
 its MIT license. Their dependencies are installed from the registry, not bundled. A plugin bundle
 **does** include its dependencies, so its author is responsible for their notices.

@@ -1,4 +1,4 @@
-import type { Clock } from '@trickster/sdk';
+import type { Clock } from '@trickstarr/sdk';
 import type { FastifyBaseLogger, FastifyPluginCallback } from 'fastify';
 import { buildApp } from './api/app.js';
 import type { AdminServices } from './api/admin/services.js';

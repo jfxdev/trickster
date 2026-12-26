@@ -7,7 +7,7 @@ import {
   type Logger,
   type Provider,
   type ProviderManifest,
-} from '@trickster/sdk';
+} from '@trickstarr/sdk';
 import { AppError } from '../domain/errors.js';
 import type { ExecutableProvider, ExecutableProviders } from './execution/executable-providers.js';
 import type {

@@ -1,4 +1,4 @@
-import type { Clock, JsonValue, LogFields, Logger, ScopedCache } from '@trickster/sdk';
+import type { Clock, JsonValue, LogFields, Logger, ScopedCache } from '@trickstarr/sdk';
 
 export const FAKE_EPOCH = 1_750_000_000_000;
 

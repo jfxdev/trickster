@@ -1,4 +1,4 @@
-import { providerIdSchema } from '@trickster/sdk';
+import { providerIdSchema } from '@trickstarr/sdk';
 import type { FastifyPluginCallback } from 'fastify';
 import { z } from 'zod';
 import type { ProviderDiagnostics } from '../../application/provider-diagnostics.js';

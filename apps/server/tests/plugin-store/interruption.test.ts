@@ -4,7 +4,7 @@ import type * as fsPromises from 'node:fs/promises';
 import { closeSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
-import { createFakeLogger } from '@trickster/provider-testing';
+import { createFakeLogger } from '@trickstarr/provider-testing';
 import {
   DEFAULT_PLUGIN_STORE,
   directoryProviderLoader,

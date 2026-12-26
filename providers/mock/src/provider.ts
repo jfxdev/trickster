@@ -9,7 +9,7 @@ import {
   type ScraperRequest,
   type ScraperResponse,
   type SearchQuery,
-} from '@trickster/sdk';
+} from '@trickstarr/sdk';
 import type { z } from 'zod';
 import { manifest, MOCK_HOST } from './manifest.js';
 import { parseBody, toArtifact, toCandidate } from './parser.js';

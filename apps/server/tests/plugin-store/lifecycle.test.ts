@@ -1,6 +1,6 @@
 import { readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { releaseRef } from '@trickster/sdk';
+import { releaseRef } from '@trickstarr/sdk';
 import {
   createPluginManager,
   DEFAULT_PLUGIN_STORE,

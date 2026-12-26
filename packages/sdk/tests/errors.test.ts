@@ -5,7 +5,7 @@ import {
   isProviderError,
   ProviderError,
   type Provider,
-} from '@trickster/sdk';
+} from '@trickstarr/sdk';
 
 describe('ProviderError', () => {
   it('carries a code, retry hint and cause', () => {

@@ -1,4 +1,4 @@
-import { providerManifestSchema, type JsonObject, type ProviderManifest } from '@trickster/sdk';
+import { providerManifestSchema, type JsonObject, type ProviderManifest } from '@trickstarr/sdk';
 import { z } from 'zod';
 import { configSchema } from './schemas.js';
 

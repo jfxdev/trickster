@@ -36,6 +36,16 @@ describe('workflows', () => {
     expect(text).not.toContain('pull_request_target');
     if (!text.startsWith('name: Release\n')) expect(text).not.toMatch(/: write\b/);
   });
+
+  it.each(['sdk', 'provider-testing'])('the release publishes the tarball of %s', (target) => {
+    const { name } = JSON.parse(read(`packages/${target}/package.json`)) as { name: string };
+    // What `pnpm pack` makes of the name of the package.
+    const file = name.replace('@', '').replace('/', '-');
+    const published = /npm publish "\.\/(.+)-\$VERSION\.tgz"/.exec(
+      read('.github/workflows/release.yml'),
+    );
+    expect(published?.[1]?.replace('$TARGET', target)).toBe(file);
+  });
 });
 
 describe('container image', () => {

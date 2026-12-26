@@ -1,5 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import type { Clock } from '@trickster/sdk';
+import type { Clock } from '@trickstarr/sdk';
 
 export interface SessionLimits {
   /** Ends a session that nobody uses. */

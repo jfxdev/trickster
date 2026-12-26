@@ -1,4 +1,4 @@
-import { ProviderError } from '@trickster/sdk';
+import { ProviderError } from '@trickstarr/sdk';
 import { abortError } from './failure.js';
 
 export type SlotKind = 'http' | 'browser';

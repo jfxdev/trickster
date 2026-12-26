@@ -3,7 +3,7 @@ import {
   providerManifestSchema,
   SDK_VERSION,
   type ProviderManifest,
-} from '@trickster/sdk';
+} from '@trickstarr/sdk';
 import {
   PluginManagementError,
   type PluginDigests,

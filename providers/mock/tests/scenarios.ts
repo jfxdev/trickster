@@ -2,7 +2,7 @@ import {
   readFixture,
   type ConformanceScenarios,
   type FixtureRoute,
-} from '@trickster/provider-testing';
+} from '@trickstarr/provider-testing';
 
 export const fixture = (name: string): string =>
   readFixture(new URL(`../fixtures/${name}`, import.meta.url));

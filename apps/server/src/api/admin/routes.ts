@@ -1,4 +1,4 @@
-import { providerIdSchema } from '@trickster/sdk';
+import { providerIdSchema } from '@trickstarr/sdk';
 import type {
   FastifyInstance,
   FastifyPluginAsync,

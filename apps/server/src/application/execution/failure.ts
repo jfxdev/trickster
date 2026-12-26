@@ -1,4 +1,4 @@
-import { isProviderError, type RetryHint } from '@trickster/sdk';
+import { isProviderError, type RetryHint } from '@trickstarr/sdk';
 import { InvalidOutput } from './output.js';
 import type { ExecutionErrorCode, ExecutionFailure } from './provider-executor.js';
 

@@ -1,4 +1,4 @@
-import { isExactVersion, providerIdSchema } from '@trickster/sdk';
+import { isExactVersion, providerIdSchema } from '@trickstarr/sdk';
 import { z } from 'zod';
 import {
   MAX_SDK_RANGE_LENGTH,

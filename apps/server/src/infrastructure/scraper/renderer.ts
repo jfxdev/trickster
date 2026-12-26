@@ -1,4 +1,4 @@
-import type { Clock, RenderedPage, RenderRequest } from '@trickster/sdk';
+import type { Clock, RenderedPage, RenderRequest } from '@trickstarr/sdk';
 import type { BrowserContext, Page, Request, Response, Route } from 'playwright-core';
 import { SourceFailure } from '../../application/network/failure.js';
 import type { Attempt } from '../../application/network/governor.js';

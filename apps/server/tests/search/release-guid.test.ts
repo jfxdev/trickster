@@ -1,4 +1,4 @@
-import { releaseRef } from '@trickster/sdk';
+import { releaseRef } from '@trickstarr/sdk';
 import { describe, expect, it } from 'vitest';
 import { createReleaseGuid } from '../../src/application/identity/release-guid.js';
 import { fakeRelease } from '../../../../tests/support/fake-executor.js';

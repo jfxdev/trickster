@@ -1,4 +1,4 @@
-import { searchPageSchema, type JsonObject } from '@trickster/sdk';
+import { searchPageSchema, type JsonObject } from '@trickstarr/sdk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isShareable } from '../../src/application/search/shareable.js';
 import { fakeRelease, type FakeProvider } from '../../../../tests/support/fake-executor.js';

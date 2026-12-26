@@ -1,4 +1,4 @@
-import type { Release, ReleaseCandidate } from '@trickster/sdk';
+import type { Release, ReleaseCandidate } from '@trickstarr/sdk';
 import { includesHash } from '../artifacts/info-hashes.js';
 import type { ProviderIdentity } from '../execution/provider-executor.js';
 import type { ReleaseGuid } from '../identity/release-guid.js';

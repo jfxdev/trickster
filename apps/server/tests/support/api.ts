@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createFixtureScraper } from '@trickster/provider-testing';
+import { createFixtureScraper } from '@trickstarr/provider-testing';
 import {
   artifactSchema,
   searchPageSchema,
@@ -12,7 +12,7 @@ import {
   type ProviderManifestInput,
   type ReleaseCandidateInput,
   type SearchQuery,
-} from '@trickster/sdk';
+} from '@trickstarr/sdk';
 import {
   createApplication,
   staticProviderLoader,

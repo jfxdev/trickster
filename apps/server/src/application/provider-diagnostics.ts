@@ -5,7 +5,7 @@ import {
   searchQuerySchema,
   type Category,
   type Clock,
-} from '@trickster/sdk';
+} from '@trickstarr/sdk';
 import { failure } from './execution/failure.js';
 import type { ExecutionErrorCode, ExecutionOutcome } from './execution/provider-executor.js';
 import type { ApplicationEvent, Counters, ProviderOperation } from './instrumentation.js';

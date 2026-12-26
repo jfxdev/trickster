@@ -169,7 +169,7 @@ providers/<id>/
 
 The scraper is described in the [SDK reference](packages/sdk/README.md#scraper).
 
-A provider may import only `@trickster/sdk`, `zod` and its own files. Lint enforces this for
+A provider may import only `@trickstarr/sdk`, `zod` and its own files. Lint enforces this for
 providers in this repository; the conformance checks cover behavior. Neither is a sandbox.
 
 To stop using a provider, set `enabled: false`. To deprecate one, set `deprecation` in its

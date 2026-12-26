@@ -1,4 +1,4 @@
-import type { Release } from '@trickster/sdk';
+import type { Release } from '@trickstarr/sdk';
 import type { Ranked, Ranker, RankingRequest, Relevance } from './ranker.js';
 import { SIGNALS, type RankingWeights, type Signal } from './settings.js';
 import { evidenceOf, measuresFor } from './signals.js';

@@ -1,4 +1,4 @@
-import type { JsonObject, ProviderContext, ProviderManifest, ScopedCache } from '@trickster/sdk';
+import type { JsonObject, ProviderContext, ProviderManifest, ScopedCache } from '@trickstarr/sdk';
 import { validateConfig } from './config.js';
 import {
   createFakeCache,
@@ -8,7 +8,7 @@ import {
   type FakeLogger,
 } from './fakes.js';
 import { createFixtureScraper, type FixtureRoute, type FixtureScraper } from './scraper.js';
-import type { ProviderError } from '@trickster/sdk';
+import type { ProviderError } from '@trickstarr/sdk';
 
 export interface FakeContextOptions {
   readonly manifest: ProviderManifest;

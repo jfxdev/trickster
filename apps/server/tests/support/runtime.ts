@@ -1,5 +1,5 @@
-import { createFakeLogger } from '@trickster/provider-testing';
-import { providerManifestSchema, type ProviderManifestInput } from '@trickster/sdk';
+import { createFakeLogger } from '@trickstarr/provider-testing';
+import { providerManifestSchema, type ProviderManifestInput } from '@trickstarr/sdk';
 import { DEFAULT_LIMITS, type NetworkLimits } from '@trickster/server';
 import { createNetworkRuntime } from '../../src/infrastructure/scraper/network-runtime.js';
 import { systemClock } from '../../src/infrastructure/system-clock.js';

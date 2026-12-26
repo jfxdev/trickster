@@ -23,8 +23,8 @@ export default defineConfig({
         resolve: {
           // Tests run against sources, so coverage is attributed to them.
           alias: {
-            '@trickster/sdk': source('packages/sdk/src/index.ts'),
-            '@trickster/provider-testing': source('packages/provider-testing/src/index.ts'),
+            '@trickstarr/sdk': source('packages/sdk/src/index.ts'),
+            '@trickstarr/provider-testing': source('packages/provider-testing/src/index.ts'),
             '@trickster/provider-mock': source('providers/mock/src/index.ts'),
             '@trickster/server': source('apps/server/src/index.ts'),
           },

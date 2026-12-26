@@ -1,4 +1,4 @@
-import type { Clock, ReleaseRef } from '@trickster/sdk';
+import type { Clock, ReleaseRef } from '@trickstarr/sdk';
 import { infoHashesOf, mainHash, type InfoHashes } from '../artifacts/info-hashes.js';
 import type { ProviderIdentity } from '../execution/provider-executor.js';
 

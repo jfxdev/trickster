@@ -3,7 +3,7 @@ import {
   type Clock,
   type ProviderHealth,
   type ProviderManifest,
-} from '@trickster/sdk';
+} from '@trickstarr/sdk';
 import { AppError } from '../domain/errors.js';
 import type { CacheStore } from './cache/cache-store.js';
 import { createResponseCache, type Loaded } from './cache/response-cache.js';

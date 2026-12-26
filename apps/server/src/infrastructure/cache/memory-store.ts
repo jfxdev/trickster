@@ -1,4 +1,4 @@
-import type { Clock } from '@trickster/sdk';
+import type { Clock } from '@trickstarr/sdk';
 import type { CacheStore } from '../../application/cache/cache-store.js';
 
 /** A value that takes more than this share of the budget would push out too many others. */

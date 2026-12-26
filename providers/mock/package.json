@@ -12,10 +12,10 @@
     }
   },
   "dependencies": {
-    "@trickster/sdk": "workspace:*",
+    "@trickstarr/sdk": "workspace:*",
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@trickster/provider-testing": "workspace:*"
+    "@trickstarr/provider-testing": "workspace:*"
   }
 }

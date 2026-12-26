@@ -1,4 +1,4 @@
-import type { Clock } from '@trickster/sdk';
+import type { Clock } from '@trickstarr/sdk';
 import { AppError } from '../../domain/errors.js';
 import type { TokenSealer } from '../ports.js';
 

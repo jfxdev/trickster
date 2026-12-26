@@ -1,4 +1,4 @@
-import { ProviderError, type ProviderErrorCode, type RetryHint } from '@trickster/sdk';
+import { ProviderError, type ProviderErrorCode, type RetryHint } from '@trickstarr/sdk';
 
 /** What one outcome says about the health of a source. */
 export type Impact = 'success' | 'failure' | 'neutral' | 'rate-limited' | 'challenge' | 'denied';

@@ -1,4 +1,4 @@
-import type { Clock, JsonObject } from '@trickster/sdk';
+import type { Clock, JsonObject } from '@trickstarr/sdk';
 import { failure } from '../execution/failure.js';
 import type { ExecutionErrorCode, ExecutionFailure } from '../execution/provider-executor.js';
 import { REFUSALS } from '../execution/refusals.js';

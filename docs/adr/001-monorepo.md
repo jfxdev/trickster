@@ -11,12 +11,12 @@ SDK and toolkit must be consumable by independently maintained providers outside
 
 One pnpm workspace, one Docker image:
 
-| Path                        | Package                       | May depend on                                    |
-| --------------------------- | ----------------------------- | ------------------------------------------------ |
-| `packages/sdk`              | `@trickster/sdk`              | `zod`, `semver`                                  |
-| `packages/provider-testing` | `@trickster/provider-testing` | SDK, `ajv`, `ajv-formats`                        |
-| `providers/mock`            | `@trickster/provider-mock`    | SDK, `zod`; the toolkit in tests only            |
-| `apps/server`               | `@trickster/server`           | SDK and server libraries; no provider at runtime |
+| Path                        | Package                        | May depend on                                    |
+| --------------------------- | ------------------------------ | ------------------------------------------------ |
+| `packages/sdk`              | `@trickstarr/sdk`              | `zod`, `semver`                                  |
+| `packages/provider-testing` | `@trickstarr/provider-testing` | SDK, `ajv`, `ajv-formats`                        |
+| `providers/mock`            | `@trickster/provider-mock`     | SDK, `zod`; the toolkit in tests only            |
+| `apps/server`               | `@trickster/server`            | SDK and server libraries; no provider at runtime |
 
 Inside the server, `api -> application -> domain/SDK`, and `infrastructure` implements
 application ports. Only `composition-root.ts` wires them together. Lint and `pnpm check:deps`
@@ -35,4 +35,5 @@ All real source integrations live outside this repository. `providers/mock` is s
 ## Consequences
 
 Builds use TypeScript project references and emit ESM with declarations. SDK and toolkit stay
-`private` until issue #8 confirms the registry and ownership of the `@trickster` scope.
+`private` until their first release. They are published under `@trickstarr`
+([ADR 027](027-npm-scope.md)); the other packages are never published.

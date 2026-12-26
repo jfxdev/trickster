@@ -10,7 +10,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
-import { createFakeLogger } from '@trickster/provider-testing';
+import { createFakeLogger } from '@trickstarr/provider-testing';
 import {
   ajvConfigValidator,
   registerProviders,

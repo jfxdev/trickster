@@ -1,5 +1,5 @@
-import { createFakeLogger } from '@trickster/provider-testing';
-import type { Provider } from '@trickster/sdk';
+import { createFakeLogger } from '@trickstarr/provider-testing';
+import type { Provider } from '@trickstarr/sdk';
 import {
   ajvConfigValidator,
   registerProviders,

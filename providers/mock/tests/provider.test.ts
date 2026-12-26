@@ -1,11 +1,11 @@
-import { createFakeContext, type FixtureRoute } from '@trickster/provider-testing';
+import { createFakeContext, type FixtureRoute } from '@trickstarr/provider-testing';
 import {
   cursor,
   releaseRef,
   searchQuerySchema,
   type JsonObject,
   type SearchQueryInput,
-} from '@trickster/sdk';
+} from '@trickstarr/sdk';
 import { describe, expect, it } from 'vitest';
 import { manifest, mockProvider, type MockConfig } from '../src/index.js';
 import { fixture, movieQuery, route } from './scenarios.js';

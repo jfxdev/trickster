@@ -1,4 +1,4 @@
-import { ProviderError, releaseRef, searchQuerySchema } from '@trickster/sdk';
+import { ProviderError, releaseRef, searchQuerySchema } from '@trickstarr/sdk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createCounters } from '../../src/application/instrumentation.js';
 import { createProviderCalls, MAX_UNRETURNED } from '../../src/application/provider-calls.js';

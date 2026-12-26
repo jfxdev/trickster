@@ -3,7 +3,7 @@ import {
   type JsonValue,
   type ReleaseCandidate,
   type SearchPage,
-} from '@trickster/sdk';
+} from '@trickstarr/sdk';
 
 /** Free text may quote anything. A link in it could be signed or lead to a private address. */
 const LINK = /:\/\/|\/\/[^\s/]+\.|magnet:/i;

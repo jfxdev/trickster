@@ -1,4 +1,4 @@
-import type { LogFields, Logger } from '@trickster/sdk';
+import type { LogFields, Logger } from '@trickstarr/sdk';
 import { pino, type DestinationStream, type Logger as PinoLogger } from 'pino';
 import type { LogLevel } from './config.js';
 

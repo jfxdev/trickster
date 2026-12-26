@@ -1,7 +1,7 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createFixtureScraper } from '@trickster/provider-testing';
+import { createFixtureScraper } from '@trickstarr/provider-testing';
 import { createApplication, type Application } from '@trickster/server';
 import { build } from 'esbuild';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -29,7 +29,7 @@ beforeAll(async () => {
       `,
       resolveDir: fixture('../support'),
     },
-    alias: { '@trickster/sdk': fixture('../../packages/sdk/src/index.ts') },
+    alias: { '@trickstarr/sdk': fixture('../../packages/sdk/src/index.ts') },
     bundle: true,
     platform: 'node',
     format: 'esm',

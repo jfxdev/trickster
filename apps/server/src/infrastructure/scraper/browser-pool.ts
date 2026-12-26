@@ -1,4 +1,4 @@
-import { ProviderError } from '@trickster/sdk';
+import { ProviderError } from '@trickstarr/sdk';
 import {
   chromium,
   type Browser,

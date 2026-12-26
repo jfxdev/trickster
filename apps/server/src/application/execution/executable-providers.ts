@@ -1,4 +1,4 @@
-import type { JsonObject, Provider, ProviderManifest } from '@trickster/sdk';
+import type { JsonObject, Provider, ProviderManifest } from '@trickstarr/sdk';
 
 /** A provider whose code can be run, with its validated configuration. */
 export interface ExecutableProvider {

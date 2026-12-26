@@ -1,4 +1,4 @@
-# @trickster/sdk
+# @trickstarr/sdk
 
 The provider contract. It has one entry point; deep imports are not supported. Design decisions:
 ADRs 002, 008, 009 and 010 in the Trickster repository.

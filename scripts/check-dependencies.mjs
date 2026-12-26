@@ -11,7 +11,7 @@ const POLICY = {
       '@fastify/swagger-ui',
       '@ghostery/adblocker',
       '@redis/client',
-      '@trickster/sdk',
+      '@trickstarr/sdk',
       'ajv',
       'ajv-formats',
       'fastify',
@@ -20,13 +20,13 @@ const POLICY = {
       'yaml',
       'zod',
     ],
-    devDependencies: ['@trickster/provider-mock', '@trickster/provider-testing'],
+    devDependencies: ['@trickster/provider-mock', '@trickstarr/provider-testing'],
   },
   'apps/web': {
     dependencies: ['@lucide/vue', 'primevue', 'vue', 'vue-router'],
     devDependencies: [
-      '@trickster/provider-testing',
-      '@trickster/sdk',
+      '@trickstarr/provider-testing',
+      '@trickstarr/sdk',
       '@trickster/server',
       '@vitejs/plugin-vue',
       'axe-core',
@@ -38,14 +38,14 @@ const POLICY = {
   },
   'packages/sdk': { dependencies: ['semver', 'zod'], devDependencies: ['@types/semver'] },
   'packages/provider-testing': {
-    dependencies: ['@trickster/sdk', 'ajv', 'ajv-formats'],
+    dependencies: ['@trickstarr/sdk', 'ajv', 'ajv-formats'],
     devDependencies: [],
   },
 };
 // Every provider gets the same, narrow set.
 const PROVIDER_POLICY = {
-  dependencies: ['@trickster/sdk', 'zod'],
-  devDependencies: ['@trickster/provider-testing'],
+  dependencies: ['@trickstarr/sdk', 'zod'],
+  devDependencies: ['@trickstarr/provider-testing'],
 };
 const EXACT = /^(\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?|workspace:\*)$/;
 const INSTALL_SCRIPTS = ['preinstall', 'install', 'postinstall', 'prepare'];

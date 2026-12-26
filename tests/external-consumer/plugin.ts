@@ -9,7 +9,7 @@ import {
   type Provenance,
   type ProviderContext,
   type ReleaseCandidateInput,
-} from '@trickster/sdk';
+} from '@trickstarr/sdk';
 import manifest from './manifest.json' with { type: 'json' };
 
 const HOST = 'files.external.example';

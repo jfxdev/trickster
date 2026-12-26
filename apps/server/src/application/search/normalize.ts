@@ -7,7 +7,7 @@ import {
   type Provenance,
   type ReleaseCandidate,
   type SearchPage,
-} from '@trickster/sdk';
+} from '@trickstarr/sdk';
 import { MAX_PAGE_BYTES } from './settings.js';
 
 /** A page of normalized releases. */

@@ -1,4 +1,4 @@
-import { artifactSchema } from '@trickster/sdk';
+import { artifactSchema } from '@trickstarr/sdk';
 import { describe, expect, it } from 'vitest';
 import { MAX_MAGNET_LENGTH, readMagnet } from '../../src/application/artifacts/magnet.js';
 

@@ -17,8 +17,8 @@
   },
   "devDependencies": {
     "@trickster/server": "workspace:*",
-    "@trickster/provider-testing": "workspace:*",
-    "@trickster/sdk": "workspace:*",
+    "@trickstarr/provider-testing": "workspace:*",
+    "@trickstarr/sdk": "workspace:*",
     "@vitejs/plugin-vue": "6.1.2",
     "axe-core": "4.14.1",
     "happy-dom": "21.0.4",

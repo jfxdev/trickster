@@ -3,8 +3,8 @@ import {
   createFakeCache,
   createFakeLogger,
   createFixtureScraper,
-} from '@trickster/provider-testing';
-import { assertActive } from '@trickster/sdk';
+} from '@trickstarr/provider-testing';
+import { assertActive } from '@trickstarr/sdk';
 import type { ScraperFactory } from '@trickster/server';
 import { describe, expect, it } from 'vitest';
 import { createScopedContextFactory } from '../src/application/provider-context.js';

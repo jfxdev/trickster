@@ -1,4 +1,4 @@
-import type { Release, ReleaseRef } from '@trickster/sdk';
+import type { Release, ReleaseRef } from '@trickstarr/sdk';
 import type { ExecutionFailure, ProviderIdentity } from '../execution/provider-executor.js';
 import type { VerifiedIdentity } from '../identity/verified-identities.js';
 import type { Truncation } from '../instrumentation.js';

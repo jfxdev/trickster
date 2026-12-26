@@ -10,7 +10,7 @@ import {
   type ScraperHeaders,
   type ScraperRequest,
   type ScraperResponse,
-} from '@trickster/sdk';
+} from '@trickstarr/sdk';
 import { SourceFailure } from '../../application/network/failure.js';
 import type { Attempt } from '../../application/network/governor.js';
 import type { Dialer } from './dialer.js';

@@ -1,4 +1,4 @@
-import type { Artifact, Clock, Logger } from '@trickster/sdk';
+import type { Artifact, Clock, Logger } from '@trickstarr/sdk';
 import { areIncluded, includesHash, mainHash, type InfoHashes } from '../artifacts/info-hashes.js';
 import { readMagnet } from '../artifacts/magnet.js';
 import { ArtifactProblem } from '../artifacts/problem.js';

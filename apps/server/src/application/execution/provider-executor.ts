@@ -7,7 +7,7 @@ import {
   type RetryHint,
   type SearchPage,
   type SearchQuery,
-} from '@trickster/sdk';
+} from '@trickstarr/sdk';
 
 /** Failures the application finds itself, next to those a provider may declare. */
 export const EXECUTION_ERROR_CODES = [

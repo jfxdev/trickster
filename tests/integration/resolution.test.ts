@@ -10,7 +10,7 @@ import {
   type Clock,
   type Provider,
   type ReleaseCandidateInput,
-} from '@trickster/sdk';
+} from '@trickstarr/sdk';
 import {
   createApplication,
   staticProviderLoader,

@@ -1,4 +1,4 @@
-import type { Clock, Logger, ReleaseRef } from '@trickster/sdk';
+import type { Clock, Logger, ReleaseRef } from '@trickstarr/sdk';
 import { KNOWN_RELEASES_SHARE } from './application/cache/settings.js';
 import type { ProviderIdentity } from './application/execution/provider-executor.js';
 import type { ReleaseGuid } from './application/identity/release-guid.js';

@@ -1,4 +1,4 @@
-import { cursor as toCursor, searchPageSchema, type Clock } from '@trickster/sdk';
+import { cursor as toCursor, searchPageSchema, type Clock } from '@trickstarr/sdk';
 import type { CacheStore } from '../cache/cache-store.js';
 import { createResponseCache, type Encoded, type Loaded } from '../cache/response-cache.js';
 import { looksSensitive } from '../cache/sensitive.js';

@@ -1,4 +1,4 @@
-import type { Clock } from '@trickster/sdk';
+import type { Clock } from '@trickstarr/sdk';
 import { createRateLimiter } from '../network/token-bucket.js';
 import type { ApiSettings } from './settings.js';
 

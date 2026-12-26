@@ -3,7 +3,7 @@ import {
   readAttributes,
   type RecommendedAttributes,
   type Release,
-} from '@trickster/sdk';
+} from '@trickstarr/sdk';
 import { sameLanguage, yearOf } from '../search/filters.js';
 import { qualityLabel } from '../search/normalize.js';
 import type { RankingRequest } from './ranker.js';

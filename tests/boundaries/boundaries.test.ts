@@ -35,14 +35,14 @@ describe('provider boundary', () => {
     ['the server', "import '@trickster/server';"],
     ['server sources by path', "import '../../../apps/server/src/composition-root.js';"],
     ['another provider', "import '../../other/src/index.js';"],
-    ['an SDK deep path', "import '@trickster/sdk/dist/errors.js';"],
-    ['the testing toolkit at runtime', "import '@trickster/provider-testing';"],
+    ['an SDK deep path', "import '@trickstarr/sdk/dist/errors.js';"],
+    ['the testing toolkit at runtime', "import '@trickstarr/provider-testing';"],
     ['a network client', "import 'undici';"],
     ['a re-export', "export * from 'fastify';"],
     ['a named re-export', "export { x } from 'redis';"],
     ['a type import', "export type T = import('@trickster/server').Application;"],
     ['require syntax', "import fs = require('node:fs');\nexport { fs };"],
-    ['dynamic import', "export const load = () => import('@trickster/sdk');"],
+    ['dynamic import', "export const load = () => import('@trickstarr/sdk');"],
   ])('forbids %s', async (_name, code) => {
     await expect(broken(PROVIDER, code)).resolves.toContain('local/boundaries');
   });
@@ -59,7 +59,7 @@ describe('provider boundary', () => {
   });
 
   it('allows the SDK, a parsing library and local files', async () => {
-    const code = "import '@trickster/sdk';\nimport 'zod';\nimport './manifest.js';";
+    const code = "import '@trickstarr/sdk';\nimport 'zod';\nimport './manifest.js';";
     await expect(broken(PROVIDER, code)).resolves.toEqual([]);
   });
 
@@ -131,7 +131,7 @@ describe('layer boundaries', () => {
     for (const code of [
       `import { ReleaseDto } ${contract}`,
       "import type { Application } from '@trickster/server';",
-      "import type { SearchQuery } from '@trickster/sdk';",
+      "import type { SearchQuery } from '@trickstarr/sdk';",
       "import '../../../server/src/contract.js';",
       "import 'node:fs';",
       "import 'zod';",
@@ -227,7 +227,7 @@ describe('layer boundaries', () => {
   it('lets only the composition root register a provider package', async () => {
     const root = 'apps/server/src/composition-root.ts';
     await expect(broken(root, "import '@trickster/provider-mock';")).resolves.toEqual([]);
-    await expect(broken(root, "import '@trickster/provider-testing';")).resolves.toEqual([
+    await expect(broken(root, "import '@trickstarr/provider-testing';")).resolves.toEqual([
       'local/boundaries',
     ]);
   });
@@ -249,13 +249,16 @@ describe('the way to provider code', () => {
   };
 
   it.each([
-    ['provider objects', "import type { Provider } from '@trickster/sdk';"],
-    ['provider objects under another name', "import type { Provider as P } from '@trickster/sdk';"],
-    ['the SDK as a whole', "import type * as sdk from '@trickster/sdk';"],
-    ['provider objects by import type', "export type P = import('@trickster/sdk').Provider;"],
-    ['a re-export of provider objects', "export type { Provider } from '@trickster/sdk';"],
-    ['a re-export of the whole SDK', "export * from '@trickster/sdk';"],
-    ['contexts', "import type { ProviderContext } from '@trickster/sdk';"],
+    ['provider objects', "import type { Provider } from '@trickstarr/sdk';"],
+    [
+      'provider objects under another name',
+      "import type { Provider as P } from '@trickstarr/sdk';",
+    ],
+    ['the SDK as a whole', "import type * as sdk from '@trickstarr/sdk';"],
+    ['provider objects by import type', "export type P = import('@trickstarr/sdk').Provider;"],
+    ['a re-export of provider objects', "export type { Provider } from '@trickstarr/sdk';"],
+    ['a re-export of the whole SDK', "export * from '@trickstarr/sdk';"],
+    ['contexts', "import type { ProviderContext } from '@trickstarr/sdk';"],
     ['context factories', "import '@/application/provider-context.js';"],
     ['loaded code', "import '@/application/execution/executable-providers.js';"],
     ['registration', "import { registerProviders } from '@/application/provider-registry.js';"],
@@ -288,7 +291,7 @@ describe('the way to provider code', () => {
 
   it('is open to what a service needs', async () => {
     const code = [
-      "import type { ProviderManifest, SearchQuery } from '@trickster/sdk';",
+      "import type { ProviderManifest, SearchQuery } from '@trickstarr/sdk';",
       "import type { ProviderCalls } from '@/application/provider-calls.js';",
       "import type { ProviderRegistry } from '@/application/provider-registry.js';",
       "import type { ProviderIdentity } from '@/application/execution/provider-executor.js';",

@@ -2,7 +2,7 @@ import {
   createFakeLogger,
   createFixtureScraper,
   type FakeLogger,
-} from '@trickster/provider-testing';
+} from '@trickstarr/provider-testing';
 import {
   PROVIDER_ERROR_CODES,
   ProviderError,
@@ -10,7 +10,7 @@ import {
   searchQuerySchema,
   type Provider,
   type ProviderContext,
-} from '@trickster/sdk';
+} from '@trickstarr/sdk';
 import {
   ajvConfigValidator,
   createInProcessExecutor,

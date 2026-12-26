@@ -1,4 +1,4 @@
-import { ProviderError } from '@trickster/sdk';
+import { ProviderError } from '@trickstarr/sdk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { abortError, sleep, SourceFailure } from '../../src/application/network/failure.js';
 import { createGovernor, type GovernedCall } from '../../src/application/network/governor.js';

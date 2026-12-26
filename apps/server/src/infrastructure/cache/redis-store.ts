@@ -1,4 +1,4 @@
-import type { Logger } from '@trickster/sdk';
+import type { Logger } from '@trickstarr/sdk';
 import { createClient } from '@redis/client';
 import type { SharedStore } from '../../application/cache/cache-store.js';
 

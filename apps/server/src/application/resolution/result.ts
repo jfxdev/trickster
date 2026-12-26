@@ -1,4 +1,4 @@
-import type { Artifact, JsonValue, Provenance, RetryHint } from '@trickster/sdk';
+import type { Artifact, JsonValue, Provenance, RetryHint } from '@trickstarr/sdk';
 import type { ArtifactProblemCode } from '../artifacts/problem.js';
 import type { InfoHashes } from '../artifacts/info-hashes.js';
 import type { ExecutionErrorCode, ProviderIdentity } from '../execution/provider-executor.js';

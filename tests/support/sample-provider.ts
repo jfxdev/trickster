@@ -1,4 +1,4 @@
-import type { ConformanceScenarios } from '@trickster/provider-testing';
+import type { ConformanceScenarios } from '@trickstarr/provider-testing';
 import {
   artifactSchema,
   assertActive,
@@ -9,7 +9,7 @@ import {
   type Provider,
   type ProviderManifest,
   type ProviderManifestInput,
-} from '@trickster/sdk';
+} from '@trickstarr/sdk';
 
 export const SAMPLE_HOST = 'files.sample.example';
 const INFO_HASH = 'a'.repeat(40);

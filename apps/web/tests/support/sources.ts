@@ -1,4 +1,4 @@
-import { ProviderError, type JsonValue, type ReleaseCandidateInput } from '@trickster/sdk';
+import { ProviderError, type JsonValue, type ReleaseCandidateInput } from '@trickstarr/sdk';
 import type { FakeSource } from '../../../server/tests/support/api.js';
 
 // Invented works at invented sources. Nothing here exists.

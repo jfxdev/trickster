@@ -1,5 +1,5 @@
-import { createFixtureScraper } from '@trickster/provider-testing';
-import { ProviderError, type ProviderErrorCode } from '@trickster/sdk';
+import { createFixtureScraper } from '@trickstarr/provider-testing';
+import { ProviderError, type ProviderErrorCode } from '@trickstarr/sdk';
 import { describe, expect, it } from 'vitest';
 import { createRefusalLog, noticeRefusals } from '../../src/application/execution/refusals.js';
 import { SAMPLE_HOST, sampleManifest } from '../../../../tests/support/sample-provider.js';

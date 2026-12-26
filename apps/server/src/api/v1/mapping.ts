@@ -1,4 +1,4 @@
-import type { Provenance } from '@trickster/sdk';
+import type { Provenance } from '@trickstarr/sdk';
 import type {
   ExecutionFailure,
   ProviderIdentity,

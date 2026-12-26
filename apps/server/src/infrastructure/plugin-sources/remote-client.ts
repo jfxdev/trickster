@@ -1,4 +1,4 @@
-import { isProviderError, type Clock, type Logger, type ScraperResponse } from '@trickster/sdk';
+import { isProviderError, type Clock, type Logger, type ScraperResponse } from '@trickstarr/sdk';
 import { createGovernor } from '../../application/network/governor.js';
 import { DEFAULT_LIMITS } from '../../application/network/limits.js';
 import {

@@ -1,4 +1,4 @@
-import { createFakeClock } from '@trickster/provider-testing';
+import { createFakeClock } from '@trickstarr/provider-testing';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { API_KEY, PASSWORD } from '../../../../tests/support/env.js';
 import { fakeRelease } from '../../../../tests/support/fake-executor.js';

@@ -5,7 +5,7 @@ import {
   type JsonObject,
   type Release,
   type SearchQueryInput,
-} from '@trickster/sdk';
+} from '@trickstarr/sdk';
 import {
   createWeightedRanker,
   DEFAULT_RANKING,

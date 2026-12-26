@@ -1,4 +1,4 @@
-import type { createFixtureScraper } from '@trickster/provider-testing';
+import type { createFixtureScraper } from '@trickstarr/provider-testing';
 import type * as server from '@trickster/server';
 
 export interface PluginFiles {

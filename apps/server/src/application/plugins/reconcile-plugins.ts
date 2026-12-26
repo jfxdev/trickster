@@ -1,4 +1,4 @@
-import { isSdkCompatible, SDK_VERSION, type Clock } from '@trickster/sdk';
+import { isSdkCompatible, SDK_VERSION, type Clock } from '@trickstarr/sdk';
 import {
   PluginManagementError,
   type InstalledVersion,

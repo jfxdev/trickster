@@ -16,7 +16,7 @@ import {
   scraperRequestSchema,
   searchPageSchema,
   searchQuerySchema,
-} from '@trickster/sdk';
+} from '@trickstarr/sdk';
 
 const HASH = 'ABCDEF0123456789ABCDEF0123456789ABCDEF01';
 const metadata = { name: 'Invented Title', description: null, bio: null, releaseDate: null };

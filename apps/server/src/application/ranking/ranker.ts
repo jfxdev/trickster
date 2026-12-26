@@ -1,4 +1,4 @@
-import type { Release, SearchQuery } from '@trickster/sdk';
+import type { Release, SearchQuery } from '@trickstarr/sdk';
 import type { RankingPreferences } from './preferences.js';
 import type { Signal } from './settings.js';
 

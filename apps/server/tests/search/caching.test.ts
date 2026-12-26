@@ -1,5 +1,5 @@
-import { createFakeClock } from '@trickster/provider-testing';
-import { ProviderError, releaseRef, searchQuerySchema } from '@trickster/sdk';
+import { createFakeClock } from '@trickstarr/provider-testing';
+import { ProviderError, releaseRef, searchQuerySchema } from '@trickstarr/sdk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryStore } from '../../src/infrastructure/cache/memory-store.js';
 import { after, fakeRelease, type FakeProvider } from '../../../../tests/support/fake-executor.js';

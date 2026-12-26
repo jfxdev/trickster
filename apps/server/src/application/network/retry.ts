@@ -1,4 +1,4 @@
-import type { Clock } from '@trickster/sdk';
+import type { Clock } from '@trickstarr/sdk';
 
 const BASE_MS = 500;
 const CAP_MS = 8000;
