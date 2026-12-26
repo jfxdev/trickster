@@ -72,16 +72,16 @@ describe('two credentials', () => {
   it('keeps administration for the operator, and says nothing about what exists there', async () => {
     const { get } = await start({
       adminRoutes: (admin, _options, done) => {
-        admin.get('/plugins', () => ({ plugins: [] }));
+        admin.get('/more', () => ({ more: [] }));
         done();
       },
     });
-    expect((await get('/admin/plugins', basic())).json()).toEqual({ plugins: [] });
-    const [known, unknown] = [await get('/admin/plugins'), await get('/admin/nothing')];
+    expect((await get('/admin/more', basic())).json()).toEqual({ more: [] });
+    const [known, unknown] = [await get('/admin/more'), await get('/admin/nothing')];
     expect([known.statusCode, unknown.statusCode]).toEqual([401, 401]);
-    expect((await get('/api/plugins')).statusCode).toBe(404);
+    expect((await get('/api/more')).statusCode).toBe(404);
     // Nobody has described it, so it is not in the public document.
-    expect((await get('/openapi.json', basic())).body).not.toContain('plugins');
+    expect((await get('/openapi.json', basic())).body).not.toContain('/admin/more');
   });
 });
 

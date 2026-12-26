@@ -12,7 +12,7 @@ import { SIGNALS } from '../../application/ranking/settings.js';
 import { MAX_REFERENCE_LENGTH } from '../../application/resolution/reference.js';
 import { MAX_CURSOR_LENGTH } from '../../application/search/cursor.js';
 import { API_ERROR_CODES } from '../errors.js';
-import { named, namedSchemas } from '../schema.js';
+import { named } from '../schema.js';
 
 // The public contract of version 1. It is written down here and not derived from the types of the application,
 // so that a change inside cannot change it, or publish a new field, without anybody noticing.
@@ -360,6 +360,3 @@ export const errorResponseSchema = named(
     ],
   },
 );
-
-/** What the schemas of routes refer to. */
-export const SCHEMAS = namedSchemas();

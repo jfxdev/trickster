@@ -176,7 +176,25 @@ Diagnostics do not exist yet. #17 has to run them through `ProviderCalls`, which
 | Themes, phones, keyboard, accessibility                          | `styles/tokens.css`, `AppShell.vue`                      | `browser/accessibility.test.ts`: axe-core on every page; `browser/ui.test.ts` |
 | Size of the bundle                                               | `scripts/check-bundle.mjs`                               | `pnpm check:bundle` in CI                                                     |
 
-Managing plugins waits for #12, and diagnostics for #17.
+The UI does not use the operations of #12 yet, and diagnostics wait for #17.
+
+## #12 Administrative API
+
+| Criterion                                             | Implementation                                        | Evidence                                                                                  |
+| ----------------------------------------------------- | ----------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Every operation, for scripts and for the web UI       | `server/api/admin/routes.ts`, mounted twice (ADR 023) | `admin/plugins.test.ts`: the whole life of a plugin, with the password and with a session |
+| Only the password or a session, never the API key     | Scopes in `server/api/app.ts`                         | `admin/access.test.ts`: every operation, at both places                                   |
+| CSRF                                                  | `requireCsrfHeader`, `session-access.ts`              | `admin/access.test.ts`: changes that another site could cause                             |
+| TLS by default, trusted proxies, explicit opt-in      | `requireTls` in `server/api/access.ts`                | `admin/access.test.ts`: operator access without TLS; container smoke test                 |
+| Integrity, publisher and approval are kept apart      | `server/api/admin/dto.ts`, `mapping.ts`               | `admin/mapping.test.ts`: what leaves the server                                           |
+| Approval bound to digests, checked again              | `archiveDigest`; `selectVersion` with an approval     | `admin/plugins.test.ts`: another archive, other files                                     |
+| Uploads are streams with limits, and can be cancelled | `archiveOf` in `routes.ts`                            | `admin/uploads.test.ts`, over real connections                                            |
+| Stable codes with a status for every reason           | `server/api/admin/errors.ts`                          | `admin/mapping.test.ts`: the answer to a refusal                                          |
+| Concurrent changes, impossible transitions            | The store makes one change at a time (ADR 016)        | `admin/plugins.test.ts`: "that arrive at once …", "that contradict each other …"          |
+| In the OpenAPI document, without secrets of the UI    | `server/api/docs.ts`                                  | `api/docs.test.ts`                                                                        |
+| In the image                                          | `tests/container/admin-probe.mjs`                     | Container smoke test: install, restart, run, disable, remove                              |
+
+The command line of the original issue is postponed until after the MVP.
 
 ## Measurements
 
@@ -220,7 +238,7 @@ This is a review of the parts named here, not an exhaustive security audit.
 | -------------------------------------------------------------------- | ----------------------------- |
 | Publishing the packages and the image                                | #8                            |
 | Metrics endpoint, benchmarks on low-power hardware, final acceptance | #9                            |
-| Plugin sources, administration, reconciliation                       | #11 to #13                    |
+| Reconciliation, and using the administrative API in the web UI       | #13, #39                      |
 | Asking providers for new releases, and by identifiers                | No issue yet; changes the SDK |
 | Diagnostics                                                          | #17                           |
 | Developer CLI and a generated template                               | #18                           |

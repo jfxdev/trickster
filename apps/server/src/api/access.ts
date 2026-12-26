@@ -1,6 +1,6 @@
 import type { FastifyReply, FastifyRequest, onRequestAsyncHookHandler } from 'fastify';
 import type { AdmissionControl } from '../application/admission/admission.js';
-import type { Problem } from './errors.js';
+import { sendProblem, type Problem } from './errors.js';
 import type { FailureThrottle } from './failure-throttle.js';
 
 /** Compares in constant time. */
@@ -48,6 +48,52 @@ export function requireCredential(options: CredentialOptions): onRequestAsyncHoo
     return send(reply, { status: 401, code: 'UNAUTHORIZED', message });
   };
 }
+
+/**
+ * Whether the client reached the service with TLS. The server itself speaks plain HTTP, so only a trusted proxy can
+ * say so (`X-Forwarded-Proto`). From anybody else the header is ignored.
+ */
+export const isEncrypted = ({ protocol }: FastifyRequest): boolean =>
+  protocol.toLowerCase() === 'https';
+
+/**
+ * Refuses operators without TLS, before a password is asked for, read or compared. Connections from this machine are
+ * no exception, because those of a proxy that nobody has configured look the same.
+ */
+export function requireTls(allowInsecureHttp: boolean): onRequestAsyncHookHandler {
+  return async (request, reply) => {
+    if (allowInsecureHttp || isEncrypted(request)) return;
+    return sendProblem(reply, {
+      status: 403,
+      code: 'TLS_REQUIRED',
+      message:
+        'Operator access needs HTTPS through a trusted proxy (TRICKSTER_TRUSTED_PROXIES), ' +
+        'or TRICKSTER_ALLOW_INSECURE_HTTP=true for local use',
+    });
+  };
+}
+
+const SAFE_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD']);
+
+/** Whether a request only reads. Everything else needs protection against requests from other sites. */
+export const isRead = ({ method }: FastifyRequest): boolean => SAFE_METHODS.has(method);
+
+export const CSRF_HEADER = 'x-trickster-csrf';
+
+/**
+ * Browsers repeat the password of HTTP Basic on their own, also when another site causes the request. But a page of
+ * another site cannot add a header of its own without asking this server first, which never agrees.
+ */
+export const requireCsrfHeader: onRequestAsyncHookHandler = async (request, reply) => {
+  if (isRead(request)) return;
+  const { [CSRF_HEADER]: proof, 'sec-fetch-site': site } = request.headers;
+  if (proof === '1' && (site === undefined || site === 'same-origin')) return;
+  return sendProblem(reply, {
+    status: 403,
+    code: 'FORBIDDEN',
+    message: 'Changes need the header X-Trickster-CSRF: 1, and must not come from another site',
+  });
+};
 
 export function checkApiKey(apiKey: CredentialVerifier, presented: unknown) {
   if (presented === undefined) return 'missing';

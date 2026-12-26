@@ -11,6 +11,8 @@ afterAll(remove);
 
 interface Operation {
   readonly operationId: string;
+  readonly parameters?: readonly { readonly name: string; readonly in: string }[];
+  readonly requestBody?: { readonly content: unknown };
   readonly security?: readonly Readonly<Record<string, unknown>>[];
   readonly responses: Readonly<Record<string, { readonly description: string }>>;
 }
@@ -45,6 +47,22 @@ describe('/openapi.json', () => {
       'POST /api/v1/releases/{id}/resolve': ['ApiKey'],
       'GET /torznab/api': ['ApiKey', 'TorznabKey'],
       'GET /torznab/download': [],
+      ...Object.fromEntries(
+        [
+          'GET /admin/v1/plugins',
+          'GET /admin/v1/plugins/{id}',
+          'POST /admin/v1/plugin-previews',
+          'POST /admin/v1/plugin-previews/upload',
+          'POST /admin/v1/plugin-installations',
+          'POST /admin/v1/plugin-installations/upload',
+          'POST /admin/v1/plugins/{id}/enable',
+          'POST /admin/v1/plugins/{id}/disable',
+          'POST /admin/v1/plugins/{id}/update',
+          'POST /admin/v1/plugins/{id}/rollback',
+          'DELETE /admin/v1/plugins/{id}',
+          'DELETE /admin/v1/plugins/{id}/versions/{version}',
+        ].map((route) => [route, ['OperatorPassword']]),
+      ),
     });
   });
 
@@ -70,6 +88,41 @@ describe('/openapi.json', () => {
     for (const secret of [API_KEY, PASSWORD, 'trickster.example', '/tmp', 'yaml']) {
       expect(body).not.toContain(secret);
     }
+  });
+});
+
+describe('the description of administration', () => {
+  it('demands the header against other sites for every change, and archives for uploads', async () => {
+    const { get } = await start();
+    const { paths } = (await get('/openapi.json', basic())).json<Document>();
+    for (const [path, methods] of Object.entries(paths)) {
+      if (!path.startsWith('/admin')) continue;
+      for (const [method, { parameters = [], requestBody }] of Object.entries(methods)) {
+        const headers = parameters.filter((parameter) => parameter.in === 'header');
+        expect(headers, `${method} ${path}`).toEqual(
+          method === 'get'
+            ? []
+            : [expect.objectContaining({ name: 'x-trickster-csrf', required: true })],
+        );
+        if (path.endsWith('/upload')) {
+          expect(requestBody?.content).toEqual({
+            'application/gzip': {
+              schema: expect.objectContaining({ type: 'string', format: 'binary' }) as unknown,
+            },
+          });
+        }
+      }
+    }
+  });
+
+  it('has error codes of its own, and never calls a publisher verified', async () => {
+    const { get } = await start();
+    const { schemas } = (await get('/openapi.json', basic())).json<Document>().components;
+    expect(JSON.stringify(schemas['AdminErrorResponse'])).toContain('DIGEST_MISMATCH');
+    expect(JSON.stringify(schemas['ErrorResponse'])).not.toMatch(/DIGEST_MISMATCH|TLS_REQUIRED/);
+    expect(schemas['PluginPublisher']).toMatchObject({
+      properties: { identity: { enum: ['unverified'] } },
+    });
   });
 });
 

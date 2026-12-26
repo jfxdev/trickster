@@ -1,10 +1,18 @@
 /** Types of what the web UI sends and receives. Nothing here exists at run time. */
 export type {
-  LoginRequestDto,
+  LimitationDto,
+  PluginDto,
+  PluginInstallationDto,
+  PluginInstallationRequestDto,
+  PluginPreviewDto,
+  PluginPreviewRequestDto,
+  PluginRollbackRequestDto,
   PluginsResponseDto,
-  ServiceStatusDto,
-  SessionStateDto,
-} from './api/ui/dto.js';
+  PluginUpdateRequestDto,
+  UploadInstallationQueryDto,
+  UploadPreviewQueryDto,
+} from './api/admin/dto.js';
+export type { LoginRequestDto, ServiceStatusDto, SessionStateDto } from './api/ui/dto.js';
 export type { ApiErrorBody } from './api/errors.js';
 export type {
   AlternativeDto,

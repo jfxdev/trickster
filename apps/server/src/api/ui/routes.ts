@@ -1,13 +1,14 @@
 import { SDK_VERSION, type Clock } from '@trickster/sdk';
 import type { FastifyPluginAsync, FastifyRequest, onRequestAsyncHookHandler } from 'fastify';
-import { PluginManagementError } from '../../domain/managed-plugin.js';
 import type { CredentialVerifier } from '../access.js';
+import { createAdminRoutes } from '../admin/routes.js';
+import type { AdminServices } from '../admin/services.js';
 import { sendProblem } from '../errors.js';
 import type { FailureThrottle } from '../failure-throttle.js';
 import type { ApiServices } from '../services.js';
 import { createV1Routes } from '../v1/routes.js';
 import { UI_SCHEMAS, type LoginRequestDto, type ServiceStatusDto } from './dto.js';
-import { toPlugins, toSessionState } from './mapping.js';
+import { toSessionState } from './mapping.js';
 import type { UiServices } from './services.js';
 import {
   requireSameOrigin,
@@ -20,10 +21,13 @@ import { createSessionStore } from './sessions.js';
 export interface UiApiOptions {
   readonly services: ApiServices;
   readonly ui: UiServices;
+  readonly admin: AdminServices;
   readonly clock: Clock;
   readonly password: CredentialVerifier;
   /** Shared with the documentation, because it accepts the same password. */
   readonly throttle: FailureThrottle;
+  /** Decides whether the connection is good enough for a password or a session. */
+  readonly requireTls: onRequestAsyncHookHandler;
   readonly admit: onRequestAsyncHookHandler;
   readonly publicUrl: string | undefined;
   readonly isReady: () => boolean;
@@ -36,7 +40,7 @@ const NOT_FOUND = { status: 404, code: 'NOT_FOUND', message: 'No such resource' 
  * Neither the API key nor HTTP Basic works here, and the session works nowhere else.
  */
 export function createUiApi(options: UiApiOptions): FastifyPluginAsync {
-  const { services, ui, clock, password, throttle, admit, publicUrl, isReady } = options;
+  const { services, ui, admin, clock, password, throttle, admit, publicUrl, isReady } = options;
   const startedAt = new Date(clock.now()).toISOString();
   const sessions = createSessionStore(clock);
 
@@ -47,6 +51,7 @@ export function createUiApi(options: UiApiOptions): FastifyPluginAsync {
     });
     // Browsers send plain text to other sites without asking, but not JSON.
     api.removeContentTypeParser('text/plain');
+    api.addHook('onRequest', options.requireTls);
     api.addHook('onRequest', requireSameOrigin);
 
     api.get(
@@ -108,30 +113,13 @@ export function createUiApi(options: UiApiOptions): FastifyPluginAsync {
           version: ui.version,
           sdkVersion: SDK_VERSION,
           startedAt,
-          pluginMode: ui.pluginMode,
+          pluginMode: admin.managed === undefined ? 'manual' : 'managed',
         }),
       );
 
-      operator.get(
-        '/plugins',
-        { schema: { response: { 200: UI_SCHEMAS.pluginsResponse } } },
-        async (_request, reply) => {
-          try {
-            return toPlugins(await ui.plugins());
-          } catch (error) {
-            if (!(error instanceof PluginManagementError)) throw error;
-            return sendProblem(reply, {
-              status: 503,
-              code: 'UNAVAILABLE',
-              message: 'The plugin store cannot be read',
-              details: [error.reason],
-            });
-          }
-        },
-      );
-
-      // The same routes, DTOs and services as the public API.
+      // The same routes, DTOs and services as the public API, and as `/admin/v1`.
       await operator.register(createV1Routes(services), { prefix: '/v1' });
+      await operator.register(createAdminRoutes(admin, { access: 'session', csrfHeader: false }));
 
       // Everything else ends here, so that the fallback of the pages cannot answer for this scope.
       for (const path of ['/', '/*']) {

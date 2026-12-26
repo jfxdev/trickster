@@ -2,6 +2,7 @@ import type { FastifyReply } from 'fastify';
 import type { ProviderIdentity } from '../application/execution/provider-executor.js';
 import type { ResolutionErrorCode, ResolutionFailure } from '../application/resolution/result.js';
 import { AppError, type AppErrorCode } from '../domain/errors.js';
+import type { AdminErrorCode } from './admin/errors.js';
 
 /** Failures of the HTTP request itself. */
 export const REQUEST_ERROR_CODES = [
@@ -61,14 +62,13 @@ const RESOLUTION_STATUS: Readonly<Record<ResolutionErrorCode, number>> = {
 };
 export const RESOLUTION_ERROR_CODES = Object.keys(RESOLUTION_STATUS) as ResolutionErrorCode[];
 
-/** Only sent to the web UI, so these are not among the documented codes of the API. */
-type UiErrorCode = 'FORBIDDEN';
+type PublicErrorCode =
+  (typeof REQUEST_ERROR_CODES)[number] | ApplicationErrorCode | ResolutionErrorCode;
+/** Those of administration never occur in the public API, and have a list of their own. */
+export type ApiErrorCode = PublicErrorCode | AdminErrorCode;
 
-export type ApiErrorCode =
-  (typeof REQUEST_ERROR_CODES)[number] | ApplicationErrorCode | ResolutionErrorCode | UiErrorCode;
-
-export const API_ERROR_CODES: readonly ApiErrorCode[] = [
-  ...new Set<ApiErrorCode>([
+export const API_ERROR_CODES: readonly PublicErrorCode[] = [
+  ...new Set<PublicErrorCode>([
     ...REQUEST_ERROR_CODES,
     ...(Object.keys(APPLICATION_STATUS) as ApplicationErrorCode[]),
     ...RESOLUTION_ERROR_CODES,

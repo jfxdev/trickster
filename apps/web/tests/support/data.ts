@@ -122,15 +122,19 @@ export const pluginVersion = (version: string, more: Partial<Version> = {}): Ver
   artifactSha256: 'c'.repeat(64),
   sizeBytes: 12_300,
   installedAt: '2026-01-01T10:00:00.000Z',
+  integrity: { published: 'absent', limitations: ['UPLOADED'] },
+  publisher: { identity: 'unverified', limitations: ['UPLOADED'] },
   ...more,
 });
 
 export const plugin = (id: string, more: Partial<Plugin> = {}): Plugin => ({
   id,
+  state: 'active',
   enabled: true,
   desiredVersion: '1.0.0',
   previousVersion: null,
   activeVersion: '1.0.0',
+  activeCalls: 0,
   pendingActivation: false,
   versions: [pluginVersion('1.0.0')],
   ...more,
