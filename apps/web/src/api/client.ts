@@ -26,9 +26,10 @@ export class ApiError extends Error {
 
 export interface RequestOptions {
   readonly method?: 'GET' | 'POST' | 'DELETE';
-  /** Sent as JSON, except an archive, which is sent as it is. */
+  /** Sent as JSON, or as raw bytes for a Blob. */
   readonly body?: unknown;
   readonly signal?: AbortSignal | undefined;
+  readonly blobType?: 'application/octet-stream';
 }
 
 // Taken once: the page may show another path later, but the server stays where it is.
@@ -74,15 +75,18 @@ async function failureOf(response: Response): Promise<ApiError> {
   );
 }
 
-function contentOf(body: unknown): { readonly type: string; readonly content: BodyInit } {
+function contentOf(
+  body: unknown,
+  blobType: string,
+): { readonly type: string; readonly content: BodyInit } {
   return body instanceof Blob
-    ? { type: 'application/gzip', content: body }
+    ? { type: blobType, content: body }
     : { type: 'application/json', content: JSON.stringify(body) };
 }
 
 async function send(path: string, options: RequestOptions): Promise<Response> {
-  const { method = 'GET', body, signal } = options;
-  const sent = body === undefined ? undefined : contentOf(body);
+  const { method = 'GET', body, signal, blobType = 'application/gzip' } = options;
+  const sent = body === undefined ? undefined : contentOf(body, blobType);
   try {
     return await fetch(new URL(path, ROOT), {
       method,

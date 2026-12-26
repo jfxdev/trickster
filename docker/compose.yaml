@@ -11,6 +11,8 @@ services:
     environment:
       TRICKSTER_PASSWORD: ${TRICKSTER_PASSWORD:?set it in docker/.env, see docker/env.example}
       TRICKSTER_API_KEY: ${TRICKSTER_API_KEY:?set it in docker/.env, see docker/env.example}
+      TRICKSTER_PLUGIN_MODE: ${TRICKSTER_PLUGIN_MODE:-}
+      TRICKSTER_SAFE_MODE: ${TRICKSTER_SAFE_MODE:-}
       TRICKSTER_LOG_LEVEL: ${TRICKSTER_LOG_LEVEL:-info}
       TRICKSTER_REDIS_URL: ${TRICKSTER_REDIS_URL:-}
       # Links for Torznab clients start with this. See docs/reverse-proxy.md.

@@ -115,11 +115,13 @@ export function createUiApi(options: UiApiOptions): FastifyPluginAsync {
           sdkVersion: SDK_VERSION,
           startedAt,
           pluginMode:
-            admin.declarative !== undefined
+            admin.maintenance?.mode ??
+            (admin.declarative !== undefined
               ? 'declarative'
               : admin.managed === undefined
                 ? 'manual'
-                : 'managed',
+                : 'managed'),
+          safeMode: admin.maintenance?.safeMode ?? false,
         }),
       );
 

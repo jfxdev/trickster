@@ -4,6 +4,7 @@ export type {
   PluginDto,
   PluginInstallationDto,
   PluginInstallationRequestDto,
+  PluginPreflightDto,
   PluginPreviewDto,
   PluginPreviewRequestDto,
   PluginRollbackRequestDto,

@@ -1,11 +1,11 @@
 import vue from '@vitejs/plugin-vue';
 import { defineConfig } from 'vitest/config';
-import { withoutPrimeStyles } from './vite.config.js';
+import { withoutPrimeExtras } from './vite.config.js';
 
 /** Tests of components, in a simulated page. Those in a real browser are in tests/browser. */
 export default defineConfig({
   plugins: [vue()],
-  resolve: { alias: withoutPrimeStyles },
+  resolve: { alias: withoutPrimeExtras },
   test: {
     name: 'web',
     environment: 'happy-dom',

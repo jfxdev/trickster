@@ -20,6 +20,7 @@ const FINGERPRINT_LENGTH = 11;
 
 export interface SearchServiceOptions extends Pick<PlanningContext, 'priorityOf' | 'scopeOf'> {
   readonly calls: Pick<ProviderCalls, 'providers'>;
+  readonly safeMode?: boolean;
   readonly loader: PageLoader;
   readonly ranker: Ranker;
   readonly sealer: TokenSealer;
@@ -249,6 +250,9 @@ export function createSearchService(options: SearchServiceOptions): SearchServic
 
   async function admitted(request: SearchRequest, caller: AbortSignal): Promise<SearchResponse> {
     if (closed) throw new AppError('UNAVAILABLE', 'The service is shutting down');
+    if (options.safeMode === true) {
+      throw new AppError('UNAVAILABLE', 'External providers are unavailable in safe mode');
+    }
     if (running >= settings.maxSearches) {
       throw new AppError('OVERLOADED', 'Too many searches are running');
     }
@@ -270,7 +274,7 @@ export function createSearchService(options: SearchServiceOptions): SearchServic
       try {
         return await admitted(request, signal);
       } catch (error) {
-        const reason = refusalOf(error);
+        const reason = options.safeMode === true ? undefined : refusalOf(error);
         if (reason !== undefined) instrumentation.record({ type: 'refused-search', reason });
         throw error;
       }

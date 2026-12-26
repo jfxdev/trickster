@@ -110,7 +110,8 @@ Nothing from the last four rows reaches the browser or the image.
 - **PrimeVue stays at 4.** It is the last line under MIT. `check:licenses` refuses version 5, so an update cannot slip
   through. Only one component is used, behind `SidePanel.vue`, so replacing it stays a small task.
 - **Unstyled is not enough for the policy:** PrimeVue would still insert a `<style>` element and bundle its styles. The
-  build replaces both modules with empty ones.
+  build replaces both modules with empty ones. It does the same with the click effect that PrimeVue's buttons carry,
+  which is never turned on.
 - `@vue/test-utils` is left out. It brings dependencies with known vulnerabilities, and mounting an application takes
   twenty lines.
 
@@ -124,16 +125,18 @@ CI fails above **95 kB of JavaScript and 6 kB of CSS**, compressed (`pnpm check:
 
 |            | Raw      | Compressed | Budget |
 | ---------- | -------- | ---------- | ------ |
-| JavaScript | 281.5 kB | 93.4 kB    | 95 kB  |
-| CSS        | 18.1 kB  | 5.1 kB     | 6 kB   |
+| JavaScript | 284.8 kB | 94.4 kB    | 95 kB  |
+| CSS        | 18.4 kB  | 4.9 kB     | 6 kB   |
 
 About half of the JavaScript is Vue and its router, and a quarter is PrimeVue. At 1.6 Mbit/s, a slow mobile connection,
-the budget takes half a second, once: afterwards the files come from the cache. Managing plugins took 10.6 kB of it, of
-which 9.4 kB are loaded with its page; the other pages need 84.0 kB. **The remaining 1.6 kB was reserved for diagnostics (#17),** which
-will probably need savings or a decision about the budget. **The page of the plugins is loaded when it is opened,**
-because it is the largest, is rarely needed, and the search comes first. The others are one bundle, since splitting them
-off would save about 5 kB and cost a request for each. The budget still counts everything together. Whoever hits the
-limit should split first and raise it last.
+the budget takes half a second, once: afterwards the files come from the cache. The page of the plugins, with recovery
+(#19), takes 10.5 kB of it, and everything else 83.9 kB. Diagnostics (#17) and recovery together exceeded the budget, so
+the build now drops the unused click effect and keeps what the first page needs in one file, which compresses better.
+**0.6 kB are left,** so the next page will need savings or a decision about the budget.
+
+**The page of the plugins is loaded when it is opened,** because it is the largest, is rarely needed, and the search comes
+first. The others are one bundle, since splitting them off would save about 5 kB and cost a request for each. The budget
+still counts everything together. Whoever hits the limit should split first and raise it last.
 
 `import()` is refused everywhere but in the router, and there only with fixed paths. If a page is gone because the
 server was updated meanwhile, the browser loads the application again.

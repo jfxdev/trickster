@@ -6,12 +6,16 @@ import type {
   ScopedScraper,
 } from '@trickster/sdk';
 
-/** A provider that has been found but not yet executed. */
-export interface ProviderCandidate {
+/** Describes a provider without importing its code. */
+export interface ProviderDescription {
   /** Where it came from, for operator messages. */
   readonly origin: string;
   /** Declared manifest, readable without running provider code. */
   readonly manifest: unknown;
+}
+
+/** A provider that has been found but not yet executed. */
+export interface ProviderCandidate extends ProviderDescription {
   load(): Promise<unknown>;
 }
 

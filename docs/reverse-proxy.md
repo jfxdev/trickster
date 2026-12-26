@@ -61,14 +61,25 @@ server {
   client_max_body_size 17m;       # uploaded plugins; 2m is enough for everything else
   large_client_header_buffers 4 16k; # links and IDs are up to 5 KB long
 
+  proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+  proxy_set_header X-Forwarded-Proto $scheme;
+  proxy_read_timeout 150s;        # fetching a plugin may take two minutes, a search 30 seconds by default
+
   location / {
     proxy_pass http://127.0.0.1:8080;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    proxy_set_header X-Forwarded-Proto $scheme;
-    proxy_read_timeout 150s;      # fetching a plugin may take two minutes, a search 30 seconds by default
+  }
+
+  # Restoring a backup sends the whole plugin store, from the web UI or the API.
+  location ~ ^/(ui/api|admin/v1)/plugins/maintenance/restore$ {
+    client_max_body_size 264m;    # plugins.store.maxTotalBytes, 256 MiB by default, and 8 MiB for the rest
+    proxy_request_buffering off;  # Trickster checks the size itself, while it reads
+    proxy_pass http://127.0.0.1:8080;
   }
 }
 ```
+
+If you raise `plugins.store.maxTotalBytes`, raise the limit for the restore with it. Both locations need the same
+headers, so do not set others in only one of them: nginx would then drop those of the server there.
 
 With both on the same machine:
 
@@ -86,7 +97,8 @@ These examples follow the documentation of the two programs. CI does not run the
 ## Below a path
 
 The proxy must remove the path before it passes a request on. With `https://example.org/trickster` as the public URL
-and nginx, that is `location /trickster/ { proxy_pass http://127.0.0.1:8080/; … }`. Open the documentation with a slash
+and nginx, that is `location /trickster/ { proxy_pass http://127.0.0.1:8080/; … }`. The location for the restore then
+needs `rewrite ^/trickster(/.*)$ $1 break;` and the path in its pattern. Open the documentation with a slash
 at the end there: `/trickster/docs/`.
 
 The [web UI](web-ui.md) needs no setting there: open `/trickster/`, with the slash.

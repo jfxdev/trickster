@@ -27,6 +27,7 @@ export const status = (more: Partial<ServiceStatusDto> = {}): ServiceStatusDto =
   version: '1.2.3',
   sdkVersion: '0.2.0',
   startedAt: '2026-01-01T10:00:00.000Z',
+  safeMode: false,
   pluginMode: 'manual',
   ...more,
 });

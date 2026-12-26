@@ -14,7 +14,9 @@ interface Operation {
   readonly parameters?: readonly { readonly name: string; readonly in: string }[];
   readonly requestBody?: { readonly content: unknown };
   readonly security?: readonly Readonly<Record<string, unknown>>[];
-  readonly responses: Readonly<Record<string, { readonly description: string }>>;
+  readonly responses: Readonly<
+    Record<string, { readonly description: string; readonly content?: unknown }>
+  >;
 }
 interface Document {
   readonly paths: Readonly<Record<string, Readonly<Record<string, Operation>>>>;
@@ -53,6 +55,10 @@ describe('/openapi.json', () => {
           'POST /admin/v1/diagnostics/{id}',
           'GET /admin/v1/plugins',
           'GET /admin/v1/plugins/{id}',
+          'GET /admin/v1/plugins/maintenance/preflight',
+          'GET /admin/v1/plugins/maintenance/backup',
+          'POST /admin/v1/plugins/maintenance/restore',
+          'POST /admin/v1/plugins/maintenance/migrate',
           'POST /admin/v1/plugin-previews',
           'POST /admin/v1/plugin-previews/upload',
           'POST /admin/v1/plugin-installations',
@@ -97,6 +103,13 @@ describe('the description of administration', () => {
   it('demands the header against other sites for every change, and archives for uploads', async () => {
     const { get } = await start();
     const { paths } = (await get('/openapi.json', basic())).json<Document>();
+    const backup = paths['/admin/v1/plugins/maintenance/backup']?.['get']?.responses;
+    expect(backup?.['200']?.content).toEqual({
+      'application/octet-stream': { schema: { type: 'string', format: 'binary' } },
+    });
+    expect(backup?.['422']?.content).toMatchObject({
+      'application/json': expect.anything() as unknown,
+    });
     for (const [path, methods] of Object.entries(paths)) {
       if (!path.startsWith('/admin')) continue;
       for (const [method, { parameters = [], requestBody }] of Object.entries(methods)) {
@@ -106,9 +119,14 @@ describe('the description of administration', () => {
             ? []
             : [expect.objectContaining({ name: 'x-trickster-csrf', required: true })],
         );
-        if (path.endsWith('/upload')) {
+        const media = path.endsWith('/upload')
+          ? 'application/gzip'
+          : path.endsWith('/maintenance/restore')
+            ? 'application/octet-stream'
+            : undefined;
+        if (media !== undefined) {
           expect(requestBody?.content).toEqual({
-            'application/gzip': {
+            [media]: {
               schema: expect.objectContaining({ type: 'string', format: 'binary' }) as unknown,
             },
           });

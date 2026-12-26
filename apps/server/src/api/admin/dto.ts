@@ -326,3 +326,11 @@ export const adminErrorSchema = named(
     }),
   }),
 );
+
+export const pluginPreflightSchema = z.strictObject({
+  configVersion: z.int(),
+  lockfileVersion: z.int(),
+  migrationAvailable: z.boolean(),
+  backupVersion: z.int(),
+});
+export type PluginPreflightDto = z.output<typeof pluginPreflightSchema>;

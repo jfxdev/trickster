@@ -10,6 +10,7 @@ export interface VerifiedPlugin {
   readonly id: string;
   /** Parsed JSON that names the pinned ID. The registry still has to validate it. */
   readonly manifest: unknown;
+  readonly manifestFile: Buffer;
   /** Exactly the bytes that were hashed. Run these; do not read the file again. */
   readonly artifact: Buffer;
 }
@@ -38,7 +39,8 @@ export async function verifyPlugin(root: string, pin: PluginPin): Promise<Verifi
     return bytes;
   };
 
-  const manifest = parseManifest(await read(MANIFEST_FILE, MAX_MANIFEST_BYTES, pin.manifestSha256));
+  const manifestFile = await read(MANIFEST_FILE, MAX_MANIFEST_BYTES, pin.manifestSha256);
+  const manifest = parseManifest(manifestFile);
   if (manifest['id'] !== id) {
     throw new FileProblem('ID_MISMATCH', `${MANIFEST_FILE} declares another provider ID`);
   }
@@ -46,5 +48,5 @@ export async function verifyPlugin(root: string, pin: PluginPin): Promise<Verifi
     throw new FileProblem('VERSION_MISMATCH', `${MANIFEST_FILE} declares another version`);
   }
   const artifact = await read(ARTIFACT_FILE, MAX_ARTIFACT_BYTES, pin.artifactSha256);
-  return Object.freeze({ id, manifest, artifact });
+  return Object.freeze({ id, manifest, manifestFile, artifact });
 }

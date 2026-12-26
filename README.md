@@ -78,6 +78,7 @@ for third-party terms.
 | `TRICKSTER_PLUGIN_DIR`          | none        | Absolute path of the plugin directory; may be read-only                                              |
 | `TRICKSTER_PLUGIN_MODE`         | `manual`    | `managed` and `declarative` use the [persistent plugin store](docs/plugin-management.md)             |
 | `TRICKSTER_DATA_DIR`            | `/data`     | Absolute path of the persistent directory, on a local disk; used in managed and declarative modes    |
+| `TRICKSTER_SAFE_MODE`           | `false`     | [Start without external plugins](docs/plugin-management.md#safe-mode)                                |
 | `TRICKSTER_REDIS_URL`           | none        | Optional cache for what exceeds memory: [Searching](docs/search.md)                                  |
 
 Environment variables override the file. Unknown keys are rejected.

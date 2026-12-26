@@ -105,7 +105,11 @@ export async function createApplication(options: ApplicationOptions): Promise<Ap
   const configured = loadSettings(env);
   const root = createRootLogger(configured.logging.level, options.logDestination);
 
-  if (options.loader !== undefined && configured.pluginStore.mode !== 'manual') {
+  if (
+    !configured.safeMode &&
+    options.loader !== undefined &&
+    configured.pluginStore.mode !== 'manual'
+  ) {
     throw new AppError('CONFIG_INVALID', 'The plugin store cannot be combined with a loader');
   }
   const logger = createScopedLogger(root);
@@ -139,7 +143,9 @@ async function assemble(
   const registration =
     startup.registration ??
     (await registerProviders({
-      loader: options.loader ?? directoryProviderLoader(startup.source),
+      loader:
+        (configured.safeMode ? undefined : options.loader) ??
+        directoryProviderLoader(startup.source),
       settings: startup.providers,
       validator: ajvConfigValidator,
       logger: createScopedLogger(root),
@@ -245,6 +251,7 @@ async function assemble(
       logger: root,
       isReady: () => ready,
       admin: {
+        maintenance: startup.maintenance,
         diagnostics: createProviderDiagnostics({ calls, counters, history, network }),
         managed:
           plugins === undefined || acquisition === undefined ? undefined : { plugins, acquisition },

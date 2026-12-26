@@ -39,14 +39,23 @@ afterEach(async () => {
   data.remove();
 });
 
-async function start(desired: readonly object[], mode = 'declarative'): Promise<Application> {
+async function start(
+  desired: readonly object[],
+  mode = 'declarative',
+  safeMode = false,
+): Promise<Application> {
   await application?.stop();
   application = undefined;
   const config = join(data.base, 'trickster.yaml');
   const plugins = mode === 'declarative' ? { mode, desired, bundleDirectory: data.base } : { mode };
   writeFileSync(config, JSON.stringify({ version: 1, plugins }));
   application = await createApplication({
-    env: { ...ENV, TRICKSTER_CONFIG_FILE: config, TRICKSTER_DATA_DIR: data.root },
+    env: {
+      ...ENV,
+      TRICKSTER_CONFIG_FILE: config,
+      TRICKSTER_DATA_DIR: data.root,
+      TRICKSTER_SAFE_MODE: String(safeMode),
+    },
     network: network.overrides,
     uiDirectory: ui.directory,
     logDestination: captureLogs().destination,
@@ -281,5 +290,155 @@ describe('declarative plugins through the server', () => {
     const newPage = await search(replacement);
     expect(newPage.items[0]?.guid).toBe(old.guid);
     expect(newPage.items[0]?.release.metadata.name).toBe('new');
+  });
+});
+
+async function recovery(application: Application) {
+  const { app } = application;
+  const session = await signedIn(app);
+  const path = '/ui/api/plugins/maintenance/';
+  const get = (action: string) => app.inject({ url: path + action, headers: session.read });
+  return {
+    get,
+    migrate: (csrf = true) =>
+      app.inject({
+        method: 'POST',
+        url: path + 'migrate',
+        headers: csrf ? session.write : session.read,
+      }),
+    restore: (payload: Buffer) =>
+      app.inject({
+        method: 'POST',
+        url: path + 'restore?trusted=true',
+        headers: { ...session.write, 'content-type': 'application/octet-stream' },
+        payload,
+      }),
+  };
+}
+
+describe('declarative recovery', () => {
+  it(
+    'checks pins, migrates explicitly, and rolls back offline while preserving plugin identity',
+    { timeout: 30_000 },
+    async () => {
+      const { pin: first } = find('sample');
+      const { pin: second } = find('sample', '2.0.0');
+      await start([first]);
+      const enabled = await start([second]);
+      const found = await enabled.search.search(
+        { query: { title: 'reel', category: 'movie' } },
+        { signal },
+      );
+      const id = found.items[0]?.release.id ?? '';
+      expect(id).not.toBe('');
+      const original = lockfile();
+      const paths = artifactPaths();
+      rmSync(join(data.base, first.source.path));
+      rmSync(join(data.base, second.source.path));
+      network.reset();
+
+      const pending = await start([first], 'declarative', true);
+      expect(registry(pending)).toEqual([]);
+      expect(network.connections).toEqual([]);
+      await expect(pending.plugins?.enable('sample')).rejects.toMatchObject({
+        reason: 'PLUGINS_DECLARATIVE',
+      });
+      const stale = await recovery(pending);
+      const v1 = await stale.get('backup');
+      expect(v1.statusCode).toBe(200);
+      for (const response of [
+        await stale.get('preflight'),
+        await stale.migrate(),
+        await stale.restore(v1.rawPayload),
+      ]) {
+        expect(response.json()).toMatchObject({ error: { code: 'PREFLIGHT_FAILED' } });
+      }
+      expect(lockfile()).toBe(original);
+      expect(artifactPaths()).toEqual(paths);
+
+      const safe = await recovery(await start([second], 'declarative', true));
+      expect((await safe.get('preflight')).json()).toMatchObject({
+        lockfileVersion: 1,
+        migrationAvailable: true,
+      });
+      expect((await safe.migrate(false)).statusCode).toBe(403);
+      const migration = await safe.migrate();
+      expect(migration.statusCode, migration.body).toBe(204);
+      expect((await safe.get('preflight')).json()).toMatchObject({
+        lockfileVersion: 2,
+        migrationAvailable: false,
+      });
+      const migrated = lockfile();
+      expect(JSON.parse(migrated)).toMatchObject({
+        schemaVersion: 2,
+        artifactLayout: 'versioned-digests',
+        mode: 'declarative',
+      });
+      expect(readFileSync(join(data.root, 'plugins/recovery/plugins.lock.json'), 'utf8')).toBe(
+        original,
+      );
+      expect(artifactPaths()).toEqual(paths);
+      expect((await safe.migrate()).statusCode).toBe(204);
+      expect(lockfile()).toBe(migrated);
+
+      const restarted = await start([second]);
+      expect(lockfile()).toBe(migrated);
+      await expect(restarted.resolution.resolve(id, { signal })).resolves.toMatchObject({
+        ok: true,
+      });
+      expect(registry(await start([first]))).toEqual([['sample', '1.0.0']]);
+      expect(data.state()).toMatchObject({ schemaVersion: 2 });
+      expect(registry(await start([second]))).toEqual([['sample', '2.0.0']]);
+      const rollback = await recovery(await start([second], 'declarative', true));
+      const v2 = await rollback.get('backup');
+      expect(v2.statusCode).toBe(200);
+      writeFileSync(data.lockfile, 'damaged');
+      expect((await rollback.restore(v2.rawPayload)).statusCode).toBe(204);
+      expect((await rollback.get('preflight')).json()).toMatchObject({ lockfileVersion: 2 });
+      expect((await rollback.restore(v1.rawPayload)).statusCode).toBe(204);
+      expect((await rollback.get('preflight')).json()).toMatchObject({ lockfileVersion: 1 });
+      const restored = await start([second]);
+      await expect(restored.resolution.resolve(id, { signal })).resolves.toMatchObject({
+        ok: true,
+      });
+      expect(registry(await start([first]))).toEqual([['sample', '1.0.0']]);
+      expect(network.connections).toEqual([]);
+    },
+  );
+
+  it('refuses cross-mode restore and preserves an unverified retained version during a rejected migration', async () => {
+    const { pin: first } = find('sample');
+    const { pin: second } = find('sample', '2.0.0');
+    await start([first]);
+    await start([second]);
+    const declarative = await recovery(await start([second], 'declarative', true));
+    const backup = await declarative.get('backup');
+    expect(backup.statusCode).toBe(200);
+
+    const before = lockfile();
+    const old = artifactPaths().find((path) => path.includes('/1.0.0/')) ?? 'missing';
+    rmSync(join(data.root, old));
+    const refused = await declarative.migrate();
+    expect(refused.json()).toMatchObject({ error: { code: 'ARTIFACT_INVALID' } });
+    expect(lockfile()).toBe(before);
+
+    const managed = await recovery(await start([], 'managed', true));
+    const wrongStore = await managed.restore(backup.rawPayload);
+    expect(wrongStore.json()).toMatchObject({ error: { code: 'LOCKFILE_UNSUPPORTED' } });
+    expect(lockfile()).toBe(before);
+    const originalData = data;
+    data = dataDirectory();
+    try {
+      const empty = await recovery(await start([], 'managed', true));
+      expect((await empty.restore(backup.rawPayload)).json()).toMatchObject({
+        error: { code: 'LOCKFILE_UNSUPPORTED' },
+      });
+      expect(data.files()).toEqual([]);
+    } finally {
+      await application?.stop();
+      application = undefined;
+      data.remove();
+      data = originalData;
+    }
   });
 });
