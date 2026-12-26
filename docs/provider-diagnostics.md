@@ -16,7 +16,8 @@ Inspect a staged plugin's manifest through the plugin installation preview.
   counters live in memory and start over on restart.
 - **Reset circuit** clears ordinary failure state after cooldown, while both the provider and the
   source are idle. Queued calls count as pending work. Rate limits, challenge and access restrictions,
-  and their automatic recovery probes stay in force. Reset leaves rate buckets, cache invalidations, history and metrics intact.
+  and their automatic recovery probes stay in force until a probe succeeds, even if a probe fails
+  for an ordinary reason. Reset leaves rate buckets, cache invalidations, history and metrics intact.
   A disabled, draining or stopped provider remains unavailable. Reset itself sends no source request.
 
 Health and test search use the same provider queue, deadlines and scoped network limits as discovery

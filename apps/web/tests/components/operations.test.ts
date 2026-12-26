@@ -181,6 +181,24 @@ describe('diagnostics', () => {
     expect(page.text()).not.toContain('Reset circuit');
   });
 
+  it('keeps the diagnostic failure and retry hint when the status refresh fails', async () => {
+    server.routes['GET v1/providers'] = { providers: [provider('one')] };
+    server.routes['GET diagnostics/one'] = detail;
+    server.routes['POST diagnostics/one'] = {
+      kind: 'failure',
+      code: 'RATE_LIMITED',
+      message: 'The source limits the rate of requests',
+      retryAfterMs: 61_000,
+    };
+    const page = await openApp('/diagnostics');
+    await page.fill('Provider', 'one');
+    server.routes['GET diagnostics/one'] = broken;
+    await page.click('Probe health');
+    expect(server.to('GET diagnostics/one')).toHaveLength(2);
+    expect(page.text()).toContain('RATE_LIMITED');
+    expect(page.text()).toContain('Try again in 2 min.');
+  });
+
   it('handles reset explanations and failed requests', async () => {
     server.routes['GET v1/providers'] = { providers: [provider('one')] };
     server.routes['GET diagnostics/one'] = broken;

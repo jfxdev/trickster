@@ -72,7 +72,7 @@ export interface SourceState {
  * until the cooldown passes, and then lets exactly one request through to find out.
  */
 export function createSourceState(clock: Clock): SourceState {
-  let suspended: { reason: Reason; until: number } | undefined;
+  let suspended: { reason: Reason; until: number; protected: boolean } | undefined;
   // Why tickets of an earlier generation were overtaken, kept after the source has recovered.
   let latest: Reason = 'failures';
   let probing = false;
@@ -98,11 +98,13 @@ export function createSourceState(clock: Clock): SourceState {
     const level = extending ? Math.max(0, strikes - 1) : strikes;
     const wait = retryHint(retryAfterMs ?? Math.min(maxMs, baseMs * 2 ** level)).retryAfterMs;
     const until = clock.now() + Math.max(wait, 1000);
-    if (extending) {
-      suspended = { reason, until: Math.max(suspended?.until ?? 0, until) };
-      return;
-    }
-    suspended = { reason, until };
+    // An ordinary failure during recovery may change the cooldown, but cannot make it resettable.
+    suspended = {
+      reason,
+      until: extending ? Math.max(suspended?.until ?? 0, until) : until,
+      protected: reason !== 'failures' || suspended?.protected === true,
+    };
+    if (extending) return;
     strikes += 1;
     generation += 1;
     failures = 0;
@@ -145,7 +147,7 @@ export function createSourceState(clock: Clock): SourceState {
     },
     reset: () => {
       if (suspended !== undefined) {
-        if (suspended.reason !== 'failures') return 'protected';
+        if (suspended.protected) return 'protected';
         if (suspended.until > clock.now()) return 'cooldown';
         if (probing) return 'busy';
       } else if (failures === 0) {

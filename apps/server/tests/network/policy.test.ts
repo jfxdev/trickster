@@ -220,7 +220,7 @@ describe('source state', () => {
     ['rate-limited', 60_000],
     ['challenge', 900_000],
     ['denied', 300_000],
-  ] as const)('retains %s restrictions before and after the cooldown', (reason, cooldown) => {
+  ] as const)('retains %s restrictions until a recovery probe succeeds', (reason, cooldown) => {
     const state = createSourceState(clock);
     state.settle(state.admit(), reason);
     expect(state.reset()).toBe('protected');
@@ -230,7 +230,16 @@ describe('source state', () => {
     const probe = state.admit();
     expect(probe.probe).toBe(true);
     expect(() => state.admit()).toThrow('suspended');
-    state.settle(probe, 'success');
+    state.settle(probe, 'failure');
+    expect(state.snapshot()).toEqual({
+      health: 'unavailable',
+      breaker: 'open',
+      retryAfterMs: 60_000,
+    });
+    vi.advanceTimersByTime(60_000);
+    expect(state.snapshot().breaker).toBe('half-open');
+    expect(state.reset()).toBe('protected');
+    state.settle(state.admit(), 'success');
     expect(state.reset()).toBe('unchanged');
   });
 

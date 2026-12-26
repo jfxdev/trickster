@@ -28,9 +28,8 @@ const {
   id.value === '' ? Promise.resolve(undefined) : inspectProvider(id.value, signal),
 );
 const notice = shallowRef<string | ApiError>();
-const alert = computed(
-  () =>
-    listError.value ?? error.value ?? (notice.value instanceof ApiError ? notice.value : undefined),
+const alert = computed(() =>
+  notice.value instanceof ApiError ? notice.value : (listError.value ?? error.value),
 );
 const action = shallowRef<AbortController>();
 const inactive = computed(() => !!action.value || status.value?.lifecycle !== 'ready');
