@@ -91,8 +91,10 @@ without a new version, CI warns and npm keeps what it has.
 
 ### What has to be true
 
-`release.yml` checks this in every run and lists what is missing. `pnpm check:release` does the same for your files. What
-cannot be confirmed counts as a blocker.
+`release.yml` checks this in every run and lists what is missing. What cannot be confirmed counts as a blocker.
+`pnpm check:release` lists the settings, the recorded blockers and the state of the packages, for your files. It does
+**not** look at the gates of a commit, `check:browser --strict`, or the smoke test and scan of the image with its version:
+see the runs of _Candidate_ and _Release_ for these. It needs Node.js 22.18 or later.
 
 | For        | Condition                                                                                          |
 | ---------- | -------------------------------------------------------------------------------------------------- |
@@ -113,8 +115,9 @@ Only the maintainer can do this.
    (three times), _Web UI (WebKit)_, _Image (amd64)_ and _Packages, licenses and advisories_. Block force pushes and
    deletion. _Torznab applications_ only runs for some changes, so do not require it.
 2. **Protect the versions:** a tag ruleset for `refs/tags/[0-9]*` with _Restrict updates_ and _Restrict deletions_, active
-   and with an empty bypass list. Do not restrict creation, or the workflow cannot create tags.
-3. **Environment:** create `release`, allow the branch `main` only, and add neither reviewers nor a wait timer.
+   with an empty bypass list and no excluded tags. The gate accepts this pattern, `refs/tags/*` and _All tags_. Do not restrict creation, or the workflow cannot create tags.
+3. **Environment:** create `release`. Under _Selected branches and tags_ add `main` and nothing else; _Protected branches
+   only_ is refused, because it admits every protected branch. Add neither reviewers nor a wait timer.
 4. **Immutable releases:** turn them on in the settings of the repository. The workflow adds all files before it publishes
    a release, so it works with them.
 5. **Actions:** leave the default permissions of the token at reading. The workflows ask for what they need.
@@ -124,6 +127,10 @@ Only the maintainer can do this.
    from `release/blockers.json` in a pull request, and close #9 as completed.
 
 The gate cannot see bypass lists or whether immutable releases are on. Check these yourself.
+
+**Watch the first release of a commit that changes a workflow file.** The pipeline tags commits with the token of the
+workflow. Whether GitHub lets that token tag such a commit is not verified. If it refuses, nothing is reserved or
+released, and the run says so.
 
 #### The first version on npm
 
@@ -142,16 +149,16 @@ The real versions then all come from the pipeline, with provenance.
 
 Look at the summary of the latest run of _Release_: it lists every commit without a complete release and the reason.
 
-| What it says                               | What to do                                                                                                         |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
-| `failed its checks`                        | Run the failed jobs of its _Candidate_ again if it was a coincidence. Otherwise fix it in a new commit             |
-| `waiting for its checks`, `without checks` | Nothing. Missing checks are started after an hour                                                                  |
-| `incomplete`                               | Nothing. The next run finishes it, at the latest after an hour                                                     |
-| `given up`                                 | Fix the cause, then start _Release_ with the full SHA as `commit`                                                  |
-| `held by its own blockers`                 | Nothing. A later commit without the blocker is released                                                            |
-| `The tag … was not made by a release`      | Find out who made it. Its number is skipped                                                                        |
-| `… in the registry, not …`                 | Somebody changed a version in GHCR. Find out who, and delete the wrong tag. The next run puts the right image back |
-| `npm has other content as …`               | That version was published from elsewhere. Raise the version of the package                                        |
+| What it says                               | What to do                                                                                                                                                                                  |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `failed its checks`                        | Run the failed jobs of its _Candidate_ again if it was a coincidence. Otherwise fix it in a new commit                                                                                      |
+| `waiting for its checks`, `without checks` | Nothing. Missing checks are started after an hour                                                                                                                                           |
+| `incomplete`                               | Nothing. The next run finishes it, at the latest after an hour                                                                                                                              |
+| `given up`                                 | Fix the cause, then start _Release_ with the full SHA as `commit`                                                                                                                           |
+| `held by its own blockers`                 | Nothing. A later commit without the blocker is released                                                                                                                                     |
+| `The tag … was not made by a release`      | Find out who made it. Its number is skipped                                                                                                                                                 |
+| `… in the registry, not …`                 | Somebody changed a version in GHCR. Find out who, and delete the wrong tag. The next run puts the right image back, unless the commit is `given up`: then start _Release_ with its full SHA |
+| `npm has other content as …`               | That version was published from elsewhere. Raise the version of the package                                                                                                                 |
 
 - **Withdraw a release:** versions do not change, so revert the commit. The next release becomes `latest`. Until then,
   operators can pin the version before it. To stop all releases at once, disable the workflow _Release_ or add a blocker.

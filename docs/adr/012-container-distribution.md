@@ -44,7 +44,8 @@ CI job, and publishing both.
 - **Microsoft's Playwright image.** Maintained, but contains three browsers and development tools, and
   runs as root by default.
 - **Debian with its own Chromium.** Avoids the licensing question about Google's build and gets security
-  updates faster, but it is not the build Playwright is tested with. It stays an option.
+  updates faster, but it is not the build Playwright is tested with. It stays an option: measured, and recommended if
+  Google does not confirm its terms, in [licensing](../licensing.md#options). The maintainer decides.
 - **Distroless or Alpine.** Smaller, but the browser needs glibc and some 40 libraries. LLVM, which Mesa
   pulls in, is the largest package in the image, but removing it would break package dependencies.
 - **Playwright's published seccomp profile.** Allows every kind of namespace and `setns`, and is based

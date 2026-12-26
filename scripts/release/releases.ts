@@ -26,9 +26,17 @@ export interface Releases {
   }): Promise<void>;
 }
 
+/** GitHub does not list more than this. */
+export const LISTED = 10_000;
+
 export function createReleases(github: GitHubClient): Releases {
   // GitHub finds drafts only in the list, not by their tag.
-  const all = async () => (await github.list('releases', { limit: 5000 })) as Entry[];
+  const all = async () => {
+    const entries = (await github.list('releases', { limit: LISTED })) as Entry[];
+    // A version that is missing here would look unfinished and be released again.
+    if (entries.length >= LISTED) throw new Error('There are more releases than GitHub lists');
+    return entries;
+  };
   return {
     async published() {
       return new Set((await all()).filter(({ draft }) => !draft).map((entry) => entry.tag_name));

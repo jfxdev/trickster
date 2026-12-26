@@ -4,7 +4,7 @@
 //   6. move `latest`, unless a newer commit has it
 // Until step 2 nothing is decided. From then on everything that is needed is in Git and in the registry, so
 // any later run can finish the release without building again.
-import { compareCalVer } from './calver.ts';
+import { compareCalVer, parseCalVer } from './calver.ts';
 import type { Ledger, Reservation } from './ledger.ts';
 import { newestRelease, place } from './plan.ts';
 import type { ImageLabels, Registry } from './registry.ts';
@@ -63,9 +63,12 @@ export function reserveImage(
     if (own.version === version && own.digest === digest) return digest;
     throw new ReleaseError('STALE_PLAN', `${commit} already is ${own.version}`);
   }
-  const later = [...reservations.map((entry) => entry.version), ...foreign].find(
-    (taken) => compareCalVer(taken, version) >= 0,
-  );
+  // Somebody's tag for another day does not concern this one. It must not stop all releases until that day.
+  const day = parseCalVer(version)?.day;
+  const later = [
+    ...reservations.map((entry) => entry.version),
+    ...foreign.filter((tag) => parseCalVer(tag)?.day === day),
+  ].find((taken) => compareCalVer(taken, version) >= 0);
   if (later !== undefined) {
     throw new ReleaseError(
       'VERSION_TAKEN',

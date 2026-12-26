@@ -115,6 +115,16 @@ describe('publishing to npm', () => {
     expect(published).toEqual([]);
   });
 
+  it('publishes the toolkit only if npm has the SDK it was tested with', async () => {
+    await expect(publish(['provider-testing'])).rejects.toThrow('does not have @trickstarr/sdk');
+    packages.get(SDK)?.set('0.2.0', entry('other content'));
+    await expect(publish(['provider-testing'])).rejects.toThrow('other content');
+    expect(published).toEqual([]);
+    packages.get(SDK)?.set('0.2.0', entry('trickstarr-sdk-0.2.0.tgz'));
+    await publish(['provider-testing']);
+    expect(published).toEqual([`${TOOLKIT}@0.2.0 latest`]);
+  });
+
   it('publishes only the tarballs that were tested', async () => {
     writeFileSync(join(directory, 'trickstarr-sdk-0.2.0.tgz'), 'changed');
     await expect(publish()).rejects.toThrow('not the tarball that was tested');
@@ -224,15 +234,20 @@ describe('choosing packages', () => {
     expect(await chosen()).toEqual(['', '', 'none']);
   });
 
+  const conclude = (commit: string, results: string[], validate = '') =>
+    world.run('conclude', {
+      IMAGE_OUTCOME: JSON.stringify({ commit: '', results: [] }),
+      PACKAGES_OUTCOME: JSON.stringify({ commit, results }),
+      VALIDATE: validate,
+    });
+  /** Ends early, because there are no tarballs. */
+  const start = (commit: string) =>
+    world.run('npm', { COMMIT: commit, PACKAGES: 'sdk', DIRECTORY: '/nowhere' });
+
   it('tries another commit with the same version after a failure, and ends after three', async () => {
     const first = world.commit();
     const second = world.commit();
-    const fail = async (commit: string) => {
-      await world.run('conclude', {
-        IMAGE_OUTCOME: JSON.stringify({ commit: '', results: [] }),
-        PACKAGES_OUTCOME: JSON.stringify({ commit, results: ['success', 'failure'] }),
-      });
-    };
+    const fail = (commit: string) => conclude(commit, ['success', 'failure']);
     await fail(first);
     expect((await chosen())[0]).toBe(second);
     for (const commit of [second, second, second, first, first]) await fail(commit);
@@ -241,14 +256,100 @@ describe('choosing packages', () => {
     expect(world.statuses.every(({ context }) => context === 'release/packages')).toBe(true);
   });
 
+  it('takes the commit that a person asks for, not an older one that is ready, too', async () => {
+    const first = world.commit();
+    const second = world.commit();
+    expect((await chosen())[0]).toBe(first);
+    expect((await world.run('plan', { REQUESTED_COMMIT: second }))['packages-commit']).toBe(second);
+  });
+
+  it('finds the commit that a person asks for, however many came after it', async () => {
+    const first = world.commit({ files: MANIFESTS('0.1.5') });
+    for (let count = 0; count < 50; count += 1) {
+      world.commit({ files: MANIFESTS('0.1.0'), checks: 'none' });
+    }
+    expect(await chosen()).toEqual(['', '', 'none']);
+    expect((await world.run('plan', { REQUESTED_COMMIT: first }))['packages-commit']).toBe(first);
+  });
+
+  it('starts missing checks itself, even while the image is blocked', async () => {
+    const date = new Date(NOON.getTime() - DAY);
+    const cancelled = world.commit({ checks: 'cancelled', date });
+    world.commit({ checks: 'none', date });
+    const plan = await world.run('plan');
+    expect([plan.validate, plan.packages]).toEqual([cancelled, '']);
+    await conclude('', [], plan.validate);
+    expect(world.dispatched).toEqual([
+      { workflow: 'candidate.yml', inputs: { commit: cancelled } },
+    ]);
+    world.checks(cancelled, 'success');
+    expect(await chosen()).toEqual([cancelled, 'sdk provider-testing', 'none']);
+  });
+
+  it('gives a new commit time for its checks, and ends after three cancelled ones', async () => {
+    const commit = world.commit({ checks: 'none' });
+    expect((await world.run('plan')).validate).toBe('');
+    world.now = new Date(NOON.getTime() + DAY);
+    expect((await world.run('plan')).validate).toBe(commit);
+    for (let count = 0; count < 3; count += 1) world.checks(commit, 'cancelled');
+    expect((await world.run('plan')).validate).toBe('');
+  });
+
+  describe('that npm has already', () => {
+    /** The run starts, and npm takes both packages. */
+    const upload = async (commit: string) => {
+      await expect(start(commit)).rejects.toThrow('SHA256SUMS');
+      release('0.2.0');
+    };
+
+    it('takes up a run again that ended before they were verified', async () => {
+      const commit = world.commit();
+      await upload(commit);
+      world.commit();
+      expect(await chosen()).toEqual([commit, 'sdk provider-testing', 'none']);
+      await conclude(commit, ['success', 'success', 'cancelled']);
+      expect((await chosen())[0]).toBe(commit);
+      await conclude(commit, ['success', 'success', 'success']);
+      expect(await chosen()).toEqual(['', '', 'none']);
+    });
+
+    it('verifies them again after a failure, three times at most, and then if a person asks', async () => {
+      const commit = world.commit();
+      await upload(commit);
+      for (let count = 0; count < 3; count += 1) {
+        expect((await chosen())[0]).toBe(commit);
+        await start(commit).catch(() => undefined);
+        await conclude(commit, ['success', 'success', 'failure']);
+      }
+      expect(await chosen()).toEqual(['', '', 'none']);
+      const asked = await world.run('plan', { REQUESTED_COMMIT: commit });
+      expect([asked['packages-commit'], asked.packages]).toEqual([commit, 'sdk provider-testing']);
+    });
+
+    it('is content if any commit with these versions was verified', async () => {
+      const first = world.commit();
+      const second = world.commit();
+      await conclude(first, ['failure']);
+      await upload(second);
+      await conclude(second, ['success', 'success', 'success']);
+      expect(await chosen()).toEqual(['', '', 'none']);
+      world.commit({ files: MANIFESTS('0.3.0') });
+      expect((await chosen())[1]).toBe('sdk provider-testing');
+    });
+  });
+
   it('leaves old commits alone', async () => {
     world.commit({ date: new Date(NOON.getTime() - 40 * DAY) });
     expect(await chosen()).toEqual(['', '', 'none']);
   });
 
-  it('runs from the workflow', async () => {
-    await expect(world.run('npm', { PACKAGES: 'sdk', DIRECTORY: '/nowhere' })).rejects.toThrow(
-      'SHA256SUMS',
-    );
+  it('says that it starts before anything can be at npm', async () => {
+    const commit = world.commit();
+    await expect(start(commit)).rejects.toThrow('SHA256SUMS');
+    expect(world.statuses).toEqual([
+      { sha: commit, context: 'release/packages', state: 'pending' },
+    ]);
+    world.failing.add(`POST statuses/${commit}`);
+    await expect(start(commit)).rejects.toThrow('POST statuses');
   });
 });

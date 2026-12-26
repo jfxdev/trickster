@@ -190,29 +190,87 @@ export interface PackageVersion {
   readonly isPrivate: boolean;
 }
 
+/** How the last attempt at a commit went. `pending`: it was started, and nobody knows how it ended. */
+export type Attempt = 'pending' | 'failure' | 'success';
+
 export interface PackageInput extends Common {
   readonly targets: readonly PackageTarget[];
   readonly manifest: (commit: string, target: PackageTarget) => PackageVersion | undefined;
   /** Published versions; `undefined` if npm does not know the package. */
   readonly published: ReadonlyMap<PackageTarget, ReadonlySet<string> | undefined>;
   readonly blockers: (commit: string, target: PackageTarget) => readonly string[];
+  readonly attempt: (commit: string) => Promise<Attempt | undefined>;
 }
 
 export interface PackagePlan {
   readonly commit?: string;
   readonly targets: readonly PackageTarget[];
+  readonly validate: readonly string[];
+}
+
+/** Commits with the same versions whose attempts are looked at. The first ones are those that get published. */
+const ATTEMPTED = 10;
+
+/**
+ * Commits whose versions npm has, but that were never seen to work from there. That npm has a version only says
+ * that the upload arrived.
+ */
+async function unverified(
+  input: PackageInput,
+  commits: readonly Commit[],
+): Promise<ReadonlySet<string>> {
+  const { targets, requested } = input;
+  // Both are needed, because the check installs both.
+  if (!targets.includes('sdk') || !targets.includes('provider-testing')) return new Set();
+  const byVersions = groupBy(commits, ({ sha }) => {
+    const versions = targets.map((target) => {
+      const manifest = input.manifest(sha, target);
+      const isPublished =
+        manifest?.isPrivate === false &&
+        input.published.get(target)?.has(manifest.version) === true &&
+        input.blockers(sha, target).length === 0;
+      return isPublished ? manifest.version : undefined;
+    });
+    return versions.includes(undefined) ? undefined : versions.join(' ');
+  });
+  const found = new Set<string>();
+  for (const [versions, group] of byVersions) {
+    if (versions === undefined) continue;
+    const open: string[] = [];
+    let isVerified = false;
+    for (const [index, { sha }] of group.entries()) {
+      if (index >= ATTEMPTED && sha !== requested) continue;
+      const attempt = await input.attempt(sha);
+      isVerified = attempt === 'success';
+      if (isVerified) break;
+      if (attempt !== undefined || sha === requested) open.push(sha);
+    }
+    if (!isVerified) for (const sha of open) found.add(sha);
+  }
+  return found;
 }
 
 /**
- * The oldest commit with a version that npm does not have. Packages are only published when their version
- * changes, so most commits have nothing to offer.
+ * The oldest commit with a version that npm does not have, or that was not verified yet. Packages are only
+ * published when their version changes, so most commits have nothing to offer.
  */
 export async function planPackages(input: PackageInput): Promise<PackagePlan> {
   const { now, history, requested } = input;
-  let best: (PackagePlan & { readonly failures: number }) | undefined;
-  for (const { sha, date } of history.slice(0, LOOKBACK).toReversed()) {
-    if (now.getTime() - date.getTime() > WINDOW && sha !== requested) continue;
-    const targets: PackageTarget[] = [];
+  const validate: string[] = [];
+  let best: { commit: string; targets: PackageTarget[]; failures: number } | undefined;
+  // What a person asks for comes first, however old it is.
+  const commits = [
+    ...history.filter(({ sha }) => sha === requested),
+    ...history
+      .slice(0, LOOKBACK)
+      .filter(({ sha }) => sha !== requested)
+      .toReversed(),
+  ];
+  const resumable = await unverified(input, commits);
+  for (const { sha, date } of commits) {
+    const age = now.getTime() - date.getTime();
+    if (age > WINDOW && sha !== requested) continue;
+    const targets: PackageTarget[] = resumable.has(sha) ? [...input.targets] : [];
     for (const target of input.targets) {
       const manifest = input.manifest(sha, target);
       const published = input.published.get(target);
@@ -226,13 +284,19 @@ export async function planPackages(input: PackageInput): Promise<PackagePlan> {
         (sdk !== undefined && input.published.get('sdk')?.has(sdk) === true);
       if (hasSdk) targets.push(target);
     }
-    if (targets.length === 0 || (await input.validation(sha)) !== 'passed') continue;
+    if (targets.length === 0) continue;
+    const validation = await input.validation(sha);
+    // One is enough: the commits after it mostly have the same versions.
+    if (validation === 'missing' && age > GRACE && best === undefined && validate.length === 0) {
+      validate.push(sha);
+    }
+    if (validation !== 'passed') continue;
     const failures = sha === requested ? -1 : await input.failures(sha);
     if (failures >= ATTEMPTS || (best !== undefined && best.failures <= failures)) continue;
     best = { commit: sha, targets, failures };
     if (failures <= 0) break;
   }
-  return best?.commit === undefined
-    ? { targets: [] }
-    : { commit: best.commit, targets: best.targets };
+  return best === undefined
+    ? { targets: [], validate }
+    : { commit: best.commit, targets: best.targets, validate };
 }

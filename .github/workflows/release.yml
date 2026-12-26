@@ -197,6 +197,7 @@ jobs:
     permissions:
       contents: read
       id-token: write # npm trusted publishing and provenance. There is no npm token.
+      statuses: write # Marks the start, so that an interrupted run is noticed.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -212,6 +213,8 @@ jobs:
       - name: Publish the tested tarballs that npm does not have
         run: node scripts/release/cli.ts npm
         env:
+          GITHUB_TOKEN: ${{ github.token }}
+          COMMIT: ${{ needs.plan.outputs.packages-commit }}
           PACKAGES: ${{ needs.plan.outputs.packages }}
           DIRECTORY: out
 

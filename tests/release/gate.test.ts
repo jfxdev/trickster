@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
-  matchesRef,
   recordedBlockers,
   repositoryBlockers,
   REQUIRED_CHECKS,
@@ -90,7 +89,7 @@ describe('the release gate', () => {
       [
         environment({
           protection_rules: [{ type: 'required_reviewers' }],
-          deployment_branch_policy: { protected_branches: true },
+          deployment_branch_policy: { protected_branches: false, custom_branch_policies: true },
         }),
       ],
     ],
@@ -99,7 +98,32 @@ describe('the release gate', () => {
       'environment "release"',
       [custom, policies({ name: 'main' }, { name: 'topic/*' })],
     ],
-    ['an environment without a list', 'environment "release"', [custom]],
+    [
+      'an environment for all protected branches',
+      'environment "release"',
+      [
+        environment({
+          deployment_branch_policy: { protected_branches: true, custom_branch_policies: false },
+        }),
+      ],
+    ],
+    [
+      'a ruleset for some versions only',
+      'No active ruleset',
+      [ruleset({ conditions: { ref_name: { include: ['refs/tags/2026.*'] } } })],
+    ],
+    [
+      'a ruleset without one version',
+      'No active ruleset',
+      [
+        ruleset({
+          conditions: {
+            ref_name: { include: ['refs/tags/[0-9]*'], exclude: ['refs/tags/2026.12.26.1'] },
+          },
+        }),
+      ],
+    ],
+    ['an environment without a list', 'environment "release"', [custom, policies()]],
     ['no ruleset', 'No active ruleset', [['rulesets?includes_parents=true', []]]],
     [
       'a ruleset that is off',
@@ -138,17 +162,16 @@ describe('the release gate', () => {
     expect((await repositoryBlockers(world.github)).image).toEqual([]);
   });
 
-  it.each([
-    ['refs/tags/*', 'refs/tags/2026.12.26', true],
-    ['refs/tags/20[0-9][0-9].*', 'refs/tags/2026.12.26.1', true],
-    ['refs/tags/????.??.??', 'refs/tags/2026.12.26', true],
-    ['refs/tags/2026.12.26', 'refs/tags/2026x12.26', false],
-    ['refs/*', 'refs/tags/2026.12.26', false],
-    ['refs/**', 'refs/tags/2026.12.26', true],
-    ['refs/tags/v[', 'refs/tags/v[', true],
-  ])('%s covers %s: %s', (pattern, ref, expected) => {
-    expect(matchesRef(pattern, ref)).toBe(expected);
-  });
+  it.each(['~ALL', 'refs/tags/**', 'refs/tags/*', 'refs/tags/[0-9]*'])(
+    'takes %s for a protection of every version',
+    async (pattern) => {
+      const include = ['refs/tags/v*', pattern];
+      for (const [path, value] of [ruleset({ conditions: { ref_name: { include } } })]) {
+        world.settings.set(path, value);
+      }
+      expect((await repositoryBlockers(world.github)).image).toEqual([]);
+    },
+  );
 
   it.each([undefined, 'not JSON', '[]', '{"image":"none"}', '{"image":[1]}'])(
     'takes %s for a blocker',

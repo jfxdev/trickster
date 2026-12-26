@@ -55,18 +55,11 @@ function missingProtection(rules: readonly Rule[]): string[] {
   ];
 }
 
-/** Matches like GitHub does it for rulesets: `*` and `?` stop at a slash, `**` does not. */
-export function matchesRef(pattern: string, ref: string): boolean {
-  if (pattern === '~ALL') return true;
-  const source = pattern.replace(/\*\*|[*?]|\[[^\]]*\]|[^*?[]+|\[/g, (part) => {
-    if (part === '**') return '.*';
-    if (part === '*') return '[^/]*';
-    if (part === '?') return '[^/]';
-    if (part.length > 1 && part.startsWith('[')) return part;
-    return part.replace(/[.+^${}()|\\[\]]/g, '\\$&');
-  });
-  return new RegExp(`^${source}$`).test(ref);
-}
+/**
+ * Patterns that cover every version there can ever be. Others may do so too, but trying some versions on them
+ * would not prove it.
+ */
+const ALL_VERSIONS = ['~ALL', 'refs/tags/**', 'refs/tags/*', 'refs/tags/[0-9]*'];
 
 /** Settings of the repository that no file in it can hold, and the acceptance of the MVP. */
 export async function repositoryBlockers(github: GitHubClient): Promise<Blockers> {
@@ -112,7 +105,6 @@ export async function repositoryBlockers(github: GitHubClient): Promise<Blockers
         | {
             protection_rules?: Rule[];
             deployment_branch_policy?: {
-              protected_branches?: boolean;
               custom_branch_policies?: boolean;
             } | null;
           }
@@ -122,7 +114,8 @@ export async function repositoryBlockers(github: GitHubClient): Promise<Blockers
       const rules = environment.protection_rules ?? [];
       if (rules.some(({ type }) => type === 'required_reviewers' || type === 'wait_timer'))
         return false;
-      if (policy.protected_branches === true) return true;
+      // "Protected branches" would admit every other protected branch, too.
+      if (policy.custom_branch_policies !== true) return false;
       const branches = await github.list(`environments/${ENVIRONMENT}/deployment-branch-policies`, {
         key: 'branch_policies',
       });
@@ -138,17 +131,13 @@ export async function repositoryBlockers(github: GitHubClient): Promise<Blockers
     'No active ruleset keeps the tags of releases from being changed or deleted.',
     async () => {
       const rulesets = (await github.list('rulesets?includes_parents=true')) as Ruleset[];
-      const samples = ['refs/tags/2026.12.26', 'refs/tags/2027.01.05.12'];
       for (const { id, target, enforcement } of rulesets) {
         if (target !== 'tag' || enforcement !== 'active') continue;
         const ruleset = (await github.get(`rulesets/${String(id)}`)) as Ruleset | undefined;
         const { include = [], exclude = [] } = ruleset?.conditions?.ref_name ?? {};
         const types = new Set((ruleset?.rules ?? []).map(({ type }) => type));
-        const covered = samples.every(
-          (ref) =>
-            include.some((pattern) => matchesRef(pattern, ref)) &&
-            !exclude.some((pattern) => matchesRef(pattern, ref)),
-        );
+        const covered =
+          exclude.length === 0 && include.some((pattern) => ALL_VERSIONS.includes(pattern));
         if (covered && types.has('update') && types.has('deletion')) return true;
       }
       return false;

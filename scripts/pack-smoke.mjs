@@ -44,8 +44,14 @@ try {
     }
   }
   const tarball = (prefix) => {
-    const found = readdirSync(tarballs).find((file) => file.startsWith(prefix));
-    assert.ok(found, `missing tarball ${prefix}`);
+    const all = readdirSync(tarballs).filter((file) => file.startsWith(prefix));
+    // Left behind by an earlier version. Which one is meant, only a person can say.
+    assert.equal(
+      all.length,
+      1,
+      `one tarball ${prefix} is needed, found: ${all.join(', ') || 'none'}`,
+    );
+    const [found] = all;
     const listing = run('tar', ['-tzf', join(tarballs, found)], work).split('\n');
     assert.ok(listing.includes('package/LICENSE'), `${found} has no LICENSE`);
     assert.ok(listing.includes('package/dist/index.d.ts'), `${found} has no declarations`);

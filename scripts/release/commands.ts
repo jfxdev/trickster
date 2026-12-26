@@ -13,7 +13,13 @@ import {
 import type { GitHubClient } from './github.ts';
 import type { Commit, Ledger } from './ledger.ts';
 import { PACKAGES, publishPackages, type Npm } from './packages.ts';
-import { planImage, planPackages, type ImagePlan, type PackageVersion } from './plan.ts';
+import {
+  planImage,
+  planPackages,
+  type Attempt,
+  type ImagePlan,
+  type PackageVersion,
+} from './plan.ts';
 import { completeRelease, reserveImage } from './publish.ts';
 import type { Registry } from './registry.ts';
 import type { Releases } from './releases.ts';
@@ -117,18 +123,32 @@ export async function listBlockers(context: Context): Promise<Blockers> {
   return blockers;
 }
 
-async function failureCounter(
-  github: GitHubClient,
-  target: keyof typeof STATUS,
-): Promise<(commit: string) => Promise<number>> {
-  return Promise.resolve(async (commit: string) => {
-    const statuses = (await github.list(`commits/${commit}/statuses`)) as {
-      context?: string;
-      state?: string;
-    }[];
-    return statuses.filter((entry) => entry.context === STATUS[target] && entry.state === 'failure')
-      .length;
-  });
+interface Attempts {
+  readonly failures: (commit: string) => Promise<number>;
+  readonly attempt: (commit: string) => Promise<Attempt | undefined>;
+}
+
+function readAttempts(github: GitHubClient, target: keyof typeof STATUS): Attempts {
+  const known = new Map<string, Promise<(string | undefined)[]>>();
+  /** Newest first. */
+  const states = (commit: string) => {
+    const found =
+      known.get(commit) ??
+      github
+        .list(`commits/${commit}/statuses`)
+        .then((statuses) =>
+          (statuses as { context?: string; state?: string }[])
+            .filter(({ context }) => context === STATUS[target])
+            .map(({ state }) => state),
+        );
+    known.set(commit, found);
+    return found;
+  };
+  return {
+    failures: async (commit) =>
+      (await states(commit)).filter((state) => state === 'failure').length,
+    attempt: async (commit) => (await states(commit))[0] as Attempt | undefined,
+  };
 }
 
 function logPlan(log: Context['log'], plan: ImagePlan): void {
@@ -189,7 +209,7 @@ export async function plan(context: Context): Promise<void> {
       image: (tag) => registry.digest(tag),
       blockers: (commit) => recordedBlockers(ledger, commit).image,
       validation,
-      failures: await failureCounter(github, 'image'),
+      failures: readAttempts(github, 'image').failures,
     });
     logPlan(log, image);
   }
@@ -203,7 +223,7 @@ export async function plan(context: Context): Promise<void> {
     published,
     blockers: (commit, target) => recordedBlockers(ledger, commit)[target],
     validation,
-    failures: await failureCounter(github, 'packages'),
+    ...readAttempts(github, 'packages'),
   });
 
   log('');
@@ -224,7 +244,8 @@ export async function plan(context: Context): Promise<void> {
   output('version', version);
   output('planned-at', now.toISOString());
   output('remaining', String(image.remaining));
-  output('validate', image.validate.join(' '));
+  // The packages ask for themselves: a blocked image looks at no checks at all.
+  output('validate', [...new Set([...image.validate, ...packages.validate])].join(' '));
   output('packages', packages.targets.join(' '));
   output('packages-commit', packages.commit ?? '');
 }
@@ -282,6 +303,13 @@ export async function complete(context: Context): Promise<void> {
 
 export async function publishToNpm(context: Context): Promise<void> {
   const names = required(context, 'PACKAGES').split(' ');
+  // From here on npm may have the packages, whatever happens to this run. Only `conclude` says how it ended.
+  await context.github.send('POST', `statuses/${commitOf(required(context, 'COMMIT'))}`, {
+    context: STATUS.packages,
+    state: 'pending',
+    target_url: required(context, 'RUN_URL'),
+    description: 'Being published, and not verified yet.',
+  });
   await publishPackages({
     npm: context.npm,
     directory: required(context, 'DIRECTORY'),
