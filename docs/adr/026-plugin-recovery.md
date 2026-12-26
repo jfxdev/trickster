@@ -1,6 +1,6 @@
 # ADR 026: Plugin safe mode and verified recovery
 
-Status: proposed for issue #19.
+Status: accepted (issue #19)
 
 ## Decision
 

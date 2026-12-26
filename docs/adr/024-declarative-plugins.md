@@ -1,6 +1,6 @@
 # ADR 024: Declarative plugins and runtime identity
 
-Status: proposed in issue #13. Builds on ADRs 010, 016, 019 and 022.
+Status: accepted (issue #13). Builds on ADRs 010, 016, 019 and 022.
 
 ## Decision
 

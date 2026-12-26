@@ -24,7 +24,7 @@ The web UI, `/docs` and `/admin` answer `TLS_REQUIRED` without that proxy. To us
 
 ## Settings
 
-Everything in the [README](../README.md#configuration) applies. The image itself sets
+Everything in [Configuration](configuration.md) applies. The image itself sets
 `TRICKSTARR_HOST=0.0.0.0` and `TRICKSTARR_PORT=8080`; environment variables win over a configuration
 file, so `server:` in a mounted file has no effect. To use a file, mount it read-only and set
 `TRICKSTARR_CONFIG_FILE`. Plugins need one, because their allowlist is part of it.

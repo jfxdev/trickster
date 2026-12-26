@@ -288,10 +288,10 @@ This is a review of the parts named here, not an exhaustive security audit.
 
 ## Left to other issues
 
-| What                                                                              | Issue                         |
-| --------------------------------------------------------------------------------- | ----------------------------- |
-| Benchmarks on low-power hardware, end-to-end tests of the image, final acceptance | #9                            |
-| Reconciliation                                                                    | #13                           |
-| Asking providers for new releases, and by identifiers                             | No issue yet; changes the SDK |
-| Developer CLI and a generated template                                            | #18                           |
-| Safe mode, which replaces editing the lockfile by hand                            | #19                           |
+| What                                                                              | Issue |
+| --------------------------------------------------------------------------------- | ----- |
+| Benchmarks on low-power hardware, end-to-end tests of the image, final acceptance | #9    |
+| Developer CLI and a generated template                                            | #18   |
+| Asking providers for new releases, and by identifiers                             | #43   |
+
+Declarative reconciliation (#13) and safe mode (#19) are done. [Final acceptance](final-acceptance.md) has their evidence.

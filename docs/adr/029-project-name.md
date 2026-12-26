@@ -1,6 +1,6 @@
 # ADR 029: the project is called Trickstarr
 
-Status: accepted
+Status: accepted (issue #8)
 
 ## Context
 

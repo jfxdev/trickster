@@ -1,6 +1,6 @@
-# 025 — Provider diagnostics
+# ADR 025: Provider diagnostics
 
-Status: accepted for issue #17
+Status: accepted (issue #17)
 
 Diagnostics use the same password-only scopes as plugin administration. The embedded UI uses its
 existing session and CSRF token. Swagger uses HTTP Basic and the administrative CSRF header.

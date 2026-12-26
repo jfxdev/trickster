@@ -1,7 +1,6 @@
 # @trickstarr/provider-testing
 
-Offline fakes and the conformance checks for providers. It is a development dependency only and is
-not published yet.
+Offline fakes and the conformance checks for providers. It is a development dependency only.
 
 ```ts
 import { describeProviderConformance } from '@trickstarr/provider-testing';

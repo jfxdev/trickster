@@ -53,10 +53,6 @@ seems to contain a credential, is not cached.
 `application.counters.snapshot()` returns totals since startup for searches, ranking, provider calls, the cache
 and truncated pagination.
 
-## For the issue that builds on this
-
-- **#9:** publish the counters. Their names contain provider IDs and fixed words only.
-
 ## Settings
 
 All optional. These are the defaults, with the highest accepted value:
