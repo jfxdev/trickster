@@ -25,7 +25,7 @@ import {
   type UploadInstallationQueryDto,
   type UploadPreviewQueryDto,
 } from './dto.js';
-import { adminProblem, NOT_MANAGED } from './errors.js';
+import { adminProblem, DECLARATIVE, NOT_MANAGED } from './errors.js';
 import { toInstallation, toPlugin, toPlugins, toPreview, UNMANAGED_PLUGINS } from './mapping.js';
 import type { AdminServices } from './services.js';
 
@@ -47,7 +47,7 @@ const DESCRIPTIONS = {
   401: 'Not the operator. The API key is not accepted here',
   403: 'Without TLS (`TLS_REQUIRED`), or a change without the header against other sites (`FORBIDDEN`)',
   404: 'No such plugin or version, or the source has no such package',
-  409: 'It contradicts what is installed, or plugins are not managed here (`PLUGINS_NOT_MANAGED`)',
+  409: 'It contradicts what is installed, or the configured plugin mode disallows it',
   413: 'The request, the archive or something in it is too large',
   415: 'Not the expected type of content',
   422: 'The content is not the approved one, or cannot be used by this service',
@@ -124,7 +124,7 @@ async function* archiveOf({ raw, headers }: FastifyRequest): AsyncGenerator<Uint
  * other sites. Every rule about plugins is in the services; what is decided here is only how they are asked.
  */
 export function createAdminRoutes(
-  { managed }: AdminServices,
+  { managed, declarative }: AdminServices,
   { access, csrfHeader }: AdminRouteOptions,
 ): FastifyPluginAsync {
   /** What all operations have in common. */
@@ -154,7 +154,9 @@ export function createAdminRoutes(
     reply: FastifyReply,
     work: (services: Managed) => Promise<T>,
   ): Promise<T | FastifyReply> =>
-    managed === undefined ? sendProblem(reply, NOT_MANAGED) : work(managed);
+    managed === undefined
+      ? sendProblem(reply, declarative === undefined ? NOT_MANAGED : DECLARATIVE)
+      : work(managed);
 
   const change = (
     reply: FastifyReply,
@@ -177,6 +179,7 @@ export function createAdminRoutes(
     ...errors(...ACQUISITION_ERRORS, 507),
   };
 
+  const readStore = managed ?? declarative;
   const reads = (admin: FastifyInstance): void => {
     admin.get(
       '/plugins',
@@ -193,8 +196,13 @@ export function createAdminRoutes(
           false,
         ),
       },
-      async () =>
-        managed === undefined ? UNMANAGED_PLUGINS : toPlugins(await managed.plugins.status()),
+      async () => {
+        if (readStore === undefined) return UNMANAGED_PLUGINS;
+        const status = await readStore.plugins.status();
+        return declarative === undefined
+          ? toPlugins(status)
+          : toPlugins(status, 'declarative', declarative.error);
+      },
     );
 
     admin.get(
@@ -213,13 +221,13 @@ export function createAdminRoutes(
           false,
         ),
       },
-      (request: PluginRequest, reply) =>
-        withStore(reply, async ({ plugins }) => {
-          const status = await plugins.status();
-          const plugin = status.plugins.find(({ id }) => id === request.params.id);
-          if (plugin !== undefined) return toPlugin(plugin);
-          throw new PluginManagementError('UNKNOWN_PLUGIN', 'the plugin is not installed');
-        }),
+      async (request: PluginRequest, reply) => {
+        if (readStore === undefined) return sendProblem(reply, NOT_MANAGED);
+        const status = await readStore.plugins.status();
+        const plugin = status.plugins.find(({ id }) => id === request.params.id);
+        if (plugin !== undefined) return toPlugin(plugin);
+        throw new PluginManagementError('UNKNOWN_PLUGIN', 'the plugin is not installed');
+      },
     );
   };
 

@@ -61,7 +61,11 @@ const attention = computed(() =>
       <dd class="mono">{{ status.data.value.sdkVersion }}</dd>
       <dt>Plugins</dt>
       <dd>
-        {{ status.data.value.pluginMode === 'managed' ? 'Plugin store' : 'Configuration file' }}
+        {{
+          { managed: 'Plugin store', manual: 'Configuration file', declarative: 'Declarative' }[
+            status.data.value.pluginMode
+          ]
+        }}
       </dd>
     </dl>
     <p v-else class="muted">Asking the server…</p>

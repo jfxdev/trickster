@@ -10,16 +10,22 @@ export interface PluginPackage {
   readonly artifact: Uint8Array;
 }
 
+export interface PluginAddition {
+  readonly id: string;
+  /** Must have the generation of this change. */
+  readonly version: InstalledVersion;
+  readonly files: PluginPackage;
+}
+
 export interface PluginChange {
   /** The complete new state. */
   readonly state: PluginState;
   /** Content of a version of the new state that has to be stored first. */
-  readonly add?: {
-    readonly id: string;
-    /** Must have the `generation` of this change. */
-    readonly version: InstalledVersion;
-    readonly files: PluginPackage;
-  };
+  readonly add?: PluginAddition;
+  /** The additions for a complete declarative reconciliation. */
+  readonly additions?: readonly PluginAddition[];
+  /** Checks the staged state after file promotion, before the lockfile refers to it. */
+  readonly beforeCommit?: (source: PluginSource) => Promise<void>;
 }
 
 /**

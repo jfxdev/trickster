@@ -364,9 +364,7 @@ describe('settings', () => {
     expect(
       loadSettings({ ...env, TRICKSTER_DATA_DIR: '/from/env', TRICKSTER_PLUGIN_MODE: 'manual' }),
     ).toMatchObject({ pluginStore: { mode: 'manual', dataDirectory: '/from/env' } });
-    expect(() => loadSettings({ TRICKSTER_PLUGIN_MODE: 'declarative' })).toThrow(
-      'TRICKSTER_PLUGIN_MODE',
-    );
+    expect(() => loadSettings({ TRICKSTER_PLUGIN_MODE: 'declarative' })).toThrow('plugins.desired');
   });
 
   it.each(Object.entries<number>({ ...PLUGIN_STORE_CEILINGS }))(
@@ -381,6 +379,72 @@ describe('settings', () => {
       expect(() => load(0)).toThrow(`plugins.store.${name}`);
     },
   );
+
+  const declaration = {
+    id: 'sample',
+    version: '1.0.0',
+    trusted: true,
+    enabled: true,
+    archiveDigest: 'a'.repeat(64),
+    manifestSha256: 'b'.repeat(64),
+    artifactSha256: 'c'.repeat(64),
+    source: { type: 'local', path: 'fixtures/sample.tgz' },
+  };
+
+  const declare = (
+    desired: readonly unknown[],
+    plugins: Record<string, unknown> = {},
+    providers: Record<string, unknown> = {},
+  ) =>
+    loadSettings(
+      file(
+        'declaration.yaml',
+        JSON.stringify({
+          version: 1,
+          plugins: { mode: 'declarative', bundleDirectory: '/bundles', desired, ...plugins },
+          providers,
+        }),
+      ),
+    );
+
+  it('requires an explicit list and permits an empty declaration', () => {
+    expect(declare([])).toMatchObject({
+      pluginStore: { mode: 'declarative' },
+      declaration: { desired: [], bundleDirectory: '/bundles' },
+    });
+    expect(declare([declaration]).declaration?.desired).toEqual([declaration]);
+    expect(() => declare([declaration, declaration])).toThrow('unique plugin IDs');
+    expect(() => declare([declaration], { bundleDirectory: undefined })).toThrow('bundleDirectory');
+    expect(() => declare([], { mode: 'manual' })).toThrow('only allowed in declarative mode');
+    expect(() => declare([], { mode: 'managed' })).toThrow('only allowed in declarative mode');
+    expect(() => declare([], { directory: '/manual' })).toThrow('plugins.directory');
+    expect(() => declare([], {}, { sample: { enabled: false } })).toThrow(
+      'providers.sample.enabled',
+    );
+  });
+
+  it.each([
+    { version: 'latest' },
+    { version: '^1.0.0' },
+    { source: { type: 'npm', package: 'sample', version: 'latest' } },
+    {
+      source: {
+        type: 'github',
+        repository: 'owner/repo',
+        tag: 'v1',
+        asset: 'plugin.tgz',
+        url: 'https://example.com',
+      },
+    },
+    { source: { type: 'local', path: '../sample.tgz' } },
+    { source: { type: 'local', path: '/sample.tgz' } },
+    { trusted: false },
+    { archiveDigest: 'missing' },
+    { manifestSha256: 'a' },
+    { artifactSha256: 'b' },
+  ])('rejects an unpinned or unsafe declaration %j', (override) => {
+    expect(() => declare([{ ...declaration, ...override }])).toThrow('plugins.desired');
+  });
 
   it('refuses a second opinion about managed plugins', () => {
     const digests = `manifestSha256: ${'a'.repeat(64)}, artifactSha256: ${'a'.repeat(64)}`;

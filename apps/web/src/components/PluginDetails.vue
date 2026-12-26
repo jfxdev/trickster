@@ -15,7 +15,7 @@ import type { Operation } from '../plugins/operations.js';
 import NoticeBox from './NoticeBox.vue';
 import StatusTag from './StatusTag.vue';
 
-const { plugin } = defineProps<{ plugin: Plugin }>();
+const { plugin, readOnly } = defineProps<{ plugin: Plugin; readOnly?: boolean }>();
 const emit = defineEmits<{ ask: [Operation]; update: [] }>();
 
 const state = computed(() => stateOf(plugin));
@@ -51,7 +51,7 @@ const integrityOf = ({ source }: Version): string | undefined =>
     <NoticeBox v-if="plugin.pendingActivation" tone="warn" title="Restart required">
       {{ RESTART_TEXT }}
     </NoticeBox>
-    <div class="actions">
+    <div v-if="!readOnly" class="actions">
       <button
         v-if="plugin.enabled"
         type="button"
@@ -130,7 +130,7 @@ const integrityOf = ({ source }: Version): string | undefined =>
       <dt>Manifest SHA-256</dt>
       <dd class="mono wrap">{{ version.manifestSha256 }}</dd>
     </dl>
-    <div v-if="plugin.desiredVersion !== version.version" class="actions">
+    <div v-if="!readOnly && plugin.desiredVersion !== version.version" class="actions">
       <button
         type="button"
         class="button"

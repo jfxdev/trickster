@@ -1,5 +1,7 @@
 import { AppError } from './errors.js';
 
+export type PluginStoreMode = 'managed' | 'declarative';
+
 /** Identifies the content of a plugin. Lowercase hexadecimal SHA-256 digests. */
 export interface PluginDigests {
   readonly manifestSha256: string;
@@ -119,6 +121,7 @@ export type PluginLifecycleState =
   | 'stopped';
 
 export type PluginManagementReason =
+  | 'PLUGINS_DECLARATIVE'
   /** The data directory or something in it cannot be used. */
   | 'STORE_UNAVAILABLE'
   /** It cannot be made sure that only one process uses the data directory. */

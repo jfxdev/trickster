@@ -42,6 +42,9 @@ export async function verifyPlugin(root: string, pin: PluginPin): Promise<Verifi
   if (manifest['id'] !== id) {
     throw new FileProblem('ID_MISMATCH', `${MANIFEST_FILE} declares another provider ID`);
   }
+  if (pin.version !== undefined && manifest['version'] !== pin.version) {
+    throw new FileProblem('VERSION_MISMATCH', `${MANIFEST_FILE} declares another version`);
+  }
   const artifact = await read(ARTIFACT_FILE, MAX_ARTIFACT_BYTES, pin.artifactSha256);
   return Object.freeze({ id, manifest, artifact });
 }

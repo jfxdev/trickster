@@ -100,6 +100,7 @@ describe('the list', () => {
   it.each([
     ['manual', 'Plugins come from the configuration file', 0],
     ['managed', 'has no catalog', 1],
+    ['declarative', 'No plugins are declared', 0],
   ] as const)('explains an empty list in %s mode', async (mode, text, installs) => {
     server.routes['GET plugins'] = plugins({ mode });
     const page = await openApp('/plugins');
