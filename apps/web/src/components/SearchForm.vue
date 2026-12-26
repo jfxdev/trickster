@@ -73,7 +73,7 @@ watch(
     <p v-if="formIssues.title" :id="`${id}-issue`" class="issue">{{ formIssues.title }}</p>
 
     <div class="options">
-      <fieldset class="categories">
+      <fieldset class="tabs">
         <legend class="sr-only">Category</legend>
         <label v-for="category in CATEGORIES" :key="category.value">
           <input v-model="form.category" type="radio" name="category" :value="category.value" />
@@ -153,46 +153,6 @@ watch(
   justify-content: space-between;
   gap: var(--space-2);
   margin-top: var(--space-2);
-}
-
-.categories {
-  display: flex;
-}
-
-.categories label {
-  position: relative;
-  cursor: pointer;
-}
-
-.categories input {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.categories span {
-  display: grid;
-  place-items: center;
-  height: var(--control);
-  padding: 0 var(--space-3);
-  border-bottom: 2px solid transparent;
-  color: var(--text-muted);
-}
-
-.categories label:hover span {
-  color: var(--text);
-}
-
-.categories input:checked + span {
-  border-color: var(--strong);
-  color: var(--text);
-  font-weight: 600;
-}
-
-.categories input:focus-visible + span {
-  outline: 2px solid var(--strong);
-  outline-offset: -2px;
 }
 
 .count {

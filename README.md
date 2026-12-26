@@ -104,7 +104,7 @@ providers:
 
 See [External providers](docs/external-providers.md#install-a-plugin) for installing a plugin. A persistent
 [plugin store](docs/plugin-management.md), which fetches plugins from npm, GitHub or an upload, is managed with the
-[administrative API](docs/plugin-management.md#the-administrative-api). The web UI shows it, but cannot change it yet.
+[administrative API](docs/plugin-management.md#the-administrative-api). The [web UI](docs/web-ui.md#plugins) does the same with fewer keystrokes.
 
 ## Search
 

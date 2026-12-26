@@ -56,6 +56,7 @@ const ERRORS: Readonly<Record<string, string>> = {
   INVALID_ARTIFACT: 'The artifact was refused',
   TIMEOUT: 'The source took too long',
   UNAVAILABLE: 'Not available now',
+  TLS_REQUIRED: 'A secure connection is required',
 };
 export const errorTitle = (code: string): string => ERRORS[code] ?? 'Something went wrong';
 

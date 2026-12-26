@@ -31,6 +31,7 @@ import { createUiPages } from './ui/pages.js';
 import { createUiApi } from './ui/routes.js';
 import type { UiServices } from './ui/services.js';
 import { namedSchemas } from './schema.js';
+import { endOpenConnections } from './open-connections.js';
 import { createV1Routes } from './v1/routes.js';
 // Name the schemas that `namedSchemas` returns. Routes take only types from them.
 import './admin/dto.js';
@@ -149,6 +150,7 @@ export function buildApp(options: AppOptions) {
       });
     },
   });
+  endOpenConnections(app);
   for (const schema of namedSchemas()) app.addSchema(schema);
 
   app.addHook('onRequest', async (_request, reply) => {

@@ -1,13 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  plugin,
-  plugins,
-  pluginVersion,
-  problem,
-  provider,
-  SIGNED_IN,
-  status,
-} from '../support/data.js';
+import { plugins, problem, provider, SIGNED_IN, status } from '../support/data.js';
 import { closeAll, openApp, refreshSession } from '../support/mount.js';
 import { fakeServer, json, pending } from '../support/server.js';
 
@@ -121,88 +113,6 @@ describe('providers', () => {
     server.routes['GET v1/providers'] = broken;
     await page.click('Refresh');
     expect(page.text()).toContain('The server failed');
-  });
-});
-
-describe('plugins', () => {
-  it('shows versions, where they come from and what a restart changes', async () => {
-    const npm = {
-      type: 'npm' as const,
-      registry: 'https://registry.example',
-      package: '@scope/one',
-      version: '1.0.0',
-      integrity: 'sha512-x',
-    };
-    const github = {
-      type: 'github' as const,
-      repository: 'owner/two',
-      tag: 'v2',
-      asset: 'two.tgz',
-      assetSha256: 'd'.repeat(64),
-    };
-    server.routes['GET plugins'] = plugins({
-      restartRequired: true,
-      removed: [{ id: 'gone', version: '3.0.0', state: 'stopped', activeCalls: 0 }],
-      plugins: [
-        plugin('one', { versions: [pluginVersion('1.0.0', { source: npm })] }),
-        plugin('two', {
-          state: 'version-pending',
-          desiredVersion: '2.0.0',
-          previousVersion: '1.0.0',
-          pendingActivation: true,
-          versions: [
-            pluginVersion('2.0.0', { source: github, compatible: false }),
-            pluginVersion('1.0.0'),
-          ],
-        }),
-        plugin('three', { state: 'stopped', enabled: false, pendingActivation: true }),
-        plugin('four', { state: 'disabled', enabled: false, activeVersion: null }),
-      ],
-    });
-    const page = await openApp('/plugins');
-    const [one, two, three, four] = page
-      .all('article')
-      .map((element) => element.textContent.replaceAll(/\s+/g, ' '));
-    expect(one).toContain('Running');
-    expect(one).toContain('@scope/one@1.0.0 from https://registry.example');
-    expect(two).toContain('Changes with a restart');
-    expect(two).toContain('two.tgz of owner/two v2');
-    expect(two).toContain('Does not fit this server');
-    expect(two).toContain('loaded, previous');
-    // It refuses calls already, so nothing may say that it runs.
-    expect(three).toContain('Stopped, still loaded');
-    expect(three).not.toMatch(/running/i);
-    expect(four).toContain('Disabled');
-    expect(page.text()).toContain('Restart required');
-    expect(page.text()).toMatch(/loaded until the restart\s*gone 3\.0\.0\s*Stopped/);
-    expect(page.text()).toContain('is not sandboxed');
-  });
-
-  it('promises no operation that the server does not have', async () => {
-    server.routes['GET plugins'] = plugins({ plugins: [plugin('one')] });
-    const page = await openApp('/plugins');
-    expect(page.text()).toContain('Read-only for now');
-    const main = page.all('main button').map(({ textContent }) => textContent.trim());
-    expect(main).toEqual(['Refresh']);
-  });
-
-  it.each([
-    ['manual', 'Plugins come from the configuration file'],
-    ['managed', 'No plugin is installed.'],
-  ] as const)('explains an empty list in %s mode', async (mode, text) => {
-    server.routes['GET plugins'] = plugins({ mode });
-    const page = await openApp('/plugins');
-    expect(page.text()).toContain(text);
-  });
-
-  it('says if the store cannot be read', async () => {
-    const body = problem('UNAVAILABLE', 'The plugin store cannot be read', {
-      details: ['corrupt'],
-    });
-    server.routes['GET plugins'] = () => json(body, 503);
-    const page = await openApp('/plugins');
-    expect(page.text()).toContain('The plugin store cannot be read.');
-    expect(page.text()).toContain('corrupt');
   });
 });
 

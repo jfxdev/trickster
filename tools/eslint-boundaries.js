@@ -4,7 +4,7 @@ import { dirname, relative, resolve, sep } from 'node:path';
  * Import policy per layer. `bare` lists the module specifiers a layer may import (anything else,
  * including Node built-ins and SDK deep paths, is rejected). `within` lists the directories that
  * relative imports must stay inside. `types` lists modules of which only types may be imported.
- * `dynamic` permits `import()`.
+ * `dynamic` permits `import()`, and `lazy` permits it for a path that is written out and allowed.
  */
 function policyFor(file) {
   const [top, name, folder, ...rest] = file.split('/');
@@ -40,6 +40,8 @@ function policyFor(file) {
       // The DTOs of the server. Its code never gets into the browser.
       types: [/^@trickster\/server\/contract$/],
       within: ['apps/web/src'],
+      // Pages that are loaded when they are opened. They are files of the same build.
+      lazy: file === 'apps/web/src/router.ts',
     };
   }
   if (top === 'apps' && name === 'server' && folder === 'src') {
@@ -202,7 +204,7 @@ export default {
     const path = relative(context.cwd, context.filename).split(sep).join('/');
     const policy = policyFor(path);
     if (policy === undefined) return {};
-    const { layer, bare, within, types = [], dynamic = false } = policy;
+    const { layer, bare, within, types = [], dynamic = false, lazy = false } = policy;
 
     /** The module's file, or its specifier if it is a package. */
     const target = (specifier) =>
@@ -250,7 +252,8 @@ export default {
       ExportNamedDeclaration: (node) => check(node, node.source),
       ExportAllDeclaration: (node) => check(node, node.source),
       ImportExpression: (node) => {
-        if (!dynamic) context.report({ node, messageId: 'dynamic', data: { layer } });
+        if (lazy) check(node, node.source);
+        else if (!dynamic) context.report({ node, messageId: 'dynamic', data: { layer } });
       },
       TSImportType: (node) => check(node, node.source ?? node.argument?.literal),
       TSExternalModuleReference: (node) => check(node, node.expression),

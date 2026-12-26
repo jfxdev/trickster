@@ -4,7 +4,7 @@ import { formatDuration } from '../app/format.js';
 import { errorTitle } from '../app/labels.js';
 import NoticeBox from './NoticeBox.vue';
 
-const { error, title } = defineProps<{ error: ApiError; title?: string }>();
+const { error, title } = defineProps<{ error: ApiError; title?: string | undefined }>();
 </script>
 
 <template>

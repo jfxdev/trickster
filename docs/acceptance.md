@@ -161,7 +161,7 @@ which builds synthetic plugins, installs them as uploaded archives and restarts 
 
 Diagnostics do not exist yet. #17 has to run them through `ProviderCalls`, which the import rules enforce.
 
-## #39 Web UI, first phase
+## #39 Web UI
 
 | Criterion                                                        | Implementation                                           | Evidence                                                                      |
 | ---------------------------------------------------------------- | -------------------------------------------------------- | ----------------------------------------------------------------------------- |
@@ -172,11 +172,14 @@ Diagnostics do not exist yet. #17 has to run them through `ProviderCalls`, which
 | Search, filters, ranking, pages, partial and empty results       | `discovery`, `DiscoverView.vue`                          | `components/discover.test.ts`; `browser/ui.test.ts`: the whole way            |
 | Metadata, provenance, resolution                                 | `ReleaseDetails.vue`, `ResolutionResult.vue`             | `components/details.test.ts`                                                  |
 | Metadata is text, artwork is not loaded, strict policy           | Lint, `api/ui/pages.ts`                                  | `tests/boundaries`; browser tests fail on any foreign request or violation    |
-| Providers and plugins, read-only                                 | `ProvidersView.vue`, `PluginsView.vue`                   | `components/operations.test.ts`: "promises no operation …"                    |
+| Providers                                                        | `ProvidersView.vue`                                      | `components/operations.test.ts`                                               |
+| Installing from npm, GitHub and a file, with bound approval      | `PluginInstall.vue`, `PluginTrust.vue`                   | `components/plugins.test.ts`: installing; `browser/plugins.test.ts`           |
+| Enabling, disabling, updating, rolling back and removing         | `PluginDetails.vue`, `plugins/operations.ts`             | Same; the browser test restarts the real server in between                    |
+| States as the server reports them, restart required              | `plugins/lifecycle.ts`                                   | `components/plugins.test.ts`                                                  |
 | Themes, phones, keyboard, accessibility                          | `styles/tokens.css`, `AppShell.vue`                      | `browser/accessibility.test.ts`: axe-core on every page; `browser/ui.test.ts` |
 | Size of the bundle                                               | `scripts/check-bundle.mjs`                               | `pnpm check:bundle` in CI                                                     |
 
-The UI does not use the operations of #12 yet, and diagnostics wait for #17.
+Diagnostics wait for #17. Real devices with iOS have not been tried.
 
 ## #12 Administrative API
 
@@ -238,7 +241,7 @@ This is a review of the parts named here, not an exhaustive security audit.
 | -------------------------------------------------------------------- | ----------------------------- |
 | Publishing the packages and the image                                | #8                            |
 | Metrics endpoint, benchmarks on low-power hardware, final acceptance | #9                            |
-| Reconciliation, and using the administrative API in the web UI       | #13, #39                      |
+| Reconciliation                                                       | #13                           |
 | Asking providers for new releases, and by identifiers                | No issue yet; changes the SDK |
 | Diagnostics                                                          | #17                           |
 | Developer CLI and a generated template                               | #18                           |

@@ -29,7 +29,8 @@ const pagesOf = ({ pagination }: Provider) =>
   <template v-else-if="data">
     <EmptyState v-if="data.length === 0" title="An empty stage.">
       Trickster comes without providers. They are plugins that you choose, for sources that you may
-      use. For now they are installed through the configuration file.
+      use, on the <RouterLink to="/plugins">Plugins</RouterLink> page or through the configuration
+      file.
     </EmptyState>
     <article v-for="provider in data" :key="provider.id" class="section">
       <header>

@@ -43,7 +43,7 @@ const attention = computed(() =>
   </div>
 
   <NoticeBox v-if="plugins.data.value?.restartRequired" tone="warn" title="Restart required">
-    Changes to the plugins take effect when Trickster starts again.
+    What runs differs from what is chosen, until Trickster starts again.
     <RouterLink to="/plugins">See the plugins</RouterLink>
   </NoticeBox>
 

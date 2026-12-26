@@ -15,7 +15,7 @@ export function enableShortcuts(on: boolean): void {
 const SEQUENCE_MS = 1000;
 
 function isBusy(target: EventTarget | null): boolean {
-  if (document.querySelector('[role="dialog"]') !== null) return true;
+  if (document.querySelector('[role="dialog"], dialog[open]') !== null) return true;
   return target instanceof HTMLElement && target.closest('input, textarea, select') !== null;
 }
 

@@ -26,6 +26,7 @@ export class ApiError extends Error {
 
 export interface RequestOptions {
   readonly method?: 'GET' | 'POST' | 'DELETE';
+  /** Sent as JSON, except an archive, which is sent as it is. */
   readonly body?: unknown;
   readonly signal?: AbortSignal | undefined;
 }
@@ -73,17 +74,24 @@ async function failureOf(response: Response): Promise<ApiError> {
   );
 }
 
+function contentOf(body: unknown): { readonly type: string; readonly content: BodyInit } {
+  return body instanceof Blob
+    ? { type: 'application/gzip', content: body }
+    : { type: 'application/json', content: JSON.stringify(body) };
+}
+
 async function send(path: string, options: RequestOptions): Promise<Response> {
   const { method = 'GET', body, signal } = options;
+  const sent = body === undefined ? undefined : contentOf(body);
   try {
     return await fetch(new URL(path, ROOT), {
       method,
       headers: {
         accept: 'application/json',
-        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+        ...(sent === undefined ? {} : { 'content-type': sent.type }),
         ...(method === 'GET' || csrfToken === null ? {} : { 'x-csrf-token': csrfToken }),
       },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      ...(sent === undefined ? {} : { body: sent.content }),
       ...(signal === undefined ? {} : { signal }),
       credentials: 'same-origin',
       cache: 'no-store',

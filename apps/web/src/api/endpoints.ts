@@ -9,7 +9,6 @@ import type {
 import { request } from './client.js';
 
 export type Provider = ProvidersResponseDto['providers'][number];
-export type Plugin = PluginsResponseDto['plugins'][number];
 export type ProviderReport = SearchResponseDto['providers'][number];
 export type Category = Provider['categories'][number];
 
