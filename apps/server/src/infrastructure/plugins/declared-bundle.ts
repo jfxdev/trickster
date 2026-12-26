@@ -6,7 +6,7 @@ import {
   isSafeRelativePath,
   readCanonicalFile,
   resolveRoot,
-} from '../plugins/confined-file.js';
+} from './confined-file.js';
 
 /** Reads one archive named by the mounted configuration, below the operator's bundle directory. */
 export async function readLocalBundle(

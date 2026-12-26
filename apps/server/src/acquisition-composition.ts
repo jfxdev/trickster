@@ -15,7 +15,7 @@ import {
 import { contentHasher } from './infrastructure/content-hasher.js';
 import { archiveReader } from './infrastructure/plugin-sources/archive-reader.js';
 import { createArtifactSources } from './infrastructure/plugin-sources/artifact-sources.js';
-import { readLocalBundle } from './infrastructure/plugin-sources/declared-bundle.js';
+import { readLocalBundle } from './infrastructure/plugins/declared-bundle.js';
 import type { NetworkOverrides } from './infrastructure/scraper/network-runtime.js';
 
 interface ArtifactStartupOptions {
