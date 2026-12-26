@@ -1,5 +1,5 @@
 import { releaseRef, type JsonObject, type SearchField } from '@trickstarr/sdk';
-import type { SearchRequest, SearchResponse } from '@trickster/server';
+import type { SearchRequest, SearchResponse } from '@trickstarr/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { after, fakeRelease, type FakeProvider } from '../../../../tests/support/fake-executor.js';
 import { createHarness, MOVIE, names, paged, refs } from '../support/search.js';

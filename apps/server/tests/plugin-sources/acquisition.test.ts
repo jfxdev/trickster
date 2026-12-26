@@ -4,7 +4,7 @@ import {
   type ArchiveApproval,
   type ArtifactSelection,
   type PluginAcquisitionReason,
-} from '@trickster/server';
+} from '@trickstarr/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   GITHUB_ASSET_ROUTE,

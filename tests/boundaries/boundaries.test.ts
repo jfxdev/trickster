@@ -32,7 +32,7 @@ const PROVIDER = 'providers/mock/src/provider.ts';
 describe('provider boundary', () => {
   it.each([
     ['a Node built-in', "import 'node:fs';"],
-    ['the server', "import '@trickster/server';"],
+    ['the server', "import '@trickstarr/server';"],
     ['server sources by path', "import '../../../apps/server/src/composition-root.js';"],
     ['another provider', "import '../../other/src/index.js';"],
     ['an SDK deep path', "import '@trickstarr/sdk/dist/errors.js';"],
@@ -40,7 +40,7 @@ describe('provider boundary', () => {
     ['a network client', "import 'undici';"],
     ['a re-export', "export * from 'fastify';"],
     ['a named re-export', "export { x } from 'redis';"],
-    ['a type import', "export type T = import('@trickster/server').Application;"],
+    ['a type import', "export type T = import('@trickstarr/server').Application;"],
     ['require syntax', "import fs = require('node:fs');\nexport { fs };"],
     ['dynamic import', "export const load = () => import('@trickstarr/sdk');"],
   ])('forbids %s', async (_name, code) => {
@@ -65,7 +65,7 @@ describe('provider boundary', () => {
 
   it('restricts provider tests too', async () => {
     await expect(
-      broken('providers/mock/tests/provider.test.ts', "import '@trickster/server';"),
+      broken('providers/mock/tests/provider.test.ts', "import '@trickstarr/server';"),
     ).resolves.toEqual(['local/boundaries']);
   });
 });
@@ -74,7 +74,7 @@ describe('layer boundaries', () => {
   it.each([
     ['SDK', 'packages/sdk/src/text.ts', "import 'fastify';"],
     ['SDK', 'packages/sdk/src/text.ts', "import 'node:fs';"],
-    ['toolkit', 'packages/provider-testing/src/fakes.ts', "import '@trickster/server';"],
+    ['toolkit', 'packages/provider-testing/src/fakes.ts', "import '@trickstarr/server';"],
     ['domain', 'apps/server/src/domain/errors.ts', "import '../infrastructure/config.js';"],
     ['application', 'apps/server/src/application/ports.ts', "import 'fastify';"],
     [
@@ -83,8 +83,8 @@ describe('layer boundaries', () => {
       "import '../infrastructure/logger.js';",
     ],
     ['API', 'apps/server/src/api/errors.ts', "import '../infrastructure/logger.js';"],
-    ['core', 'apps/server/src/application/ports.ts', "import '@trickster/provider-mock';"],
-    ['wiring', 'apps/server/src/run.ts', "import '@trickster/provider-mock';"],
+    ['core', 'apps/server/src/application/ports.ts', "import '@trickstarr/provider-mock';"],
+    ['wiring', 'apps/server/src/run.ts', "import '@trickstarr/provider-mock';"],
   ])('constrains the %s layer in %s', async (_layer, file, code) => {
     await expect(broken(file, code)).resolves.toContain('local/boundaries');
   });
@@ -126,12 +126,12 @@ describe('layer boundaries', () => {
 
   it('lets the web UI see nothing of the server but its types', async () => {
     const file = 'apps/web/src/api/endpoints.ts';
-    const contract = "from '@trickster/server/contract';";
+    const contract = "from '@trickstarr/server/contract';";
     await expect(broken(file, `import type { ReleaseDto } ${contract}`)).resolves.toEqual([]);
     await expect(broken(file, `export type { ReleaseDto } ${contract}`)).resolves.toEqual([]);
     for (const code of [
       `import { ReleaseDto } ${contract}`,
-      "import type { Application } from '@trickster/server';",
+      "import type { Application } from '@trickstarr/server';",
       "import type { SearchQuery } from '@trickstarr/sdk';",
       "import '../../../server/src/contract.js';",
       "import 'node:fs';",
@@ -219,7 +219,7 @@ describe('layer boundaries', () => {
     for (const code of [
       'export const load = (url: string) => import(url);',
       "export const load = () => import('https://elsewhere.example/page.js');",
-      "export const load = () => import('@trickster/server');",
+      "export const load = () => import('@trickstarr/server');",
     ]) {
       await expect(broken('apps/web/src/router.ts', code)).resolves.toEqual(['local/boundaries']);
     }
@@ -227,7 +227,7 @@ describe('layer boundaries', () => {
 
   it('lets only the composition root register a provider package', async () => {
     const root = 'apps/server/src/composition-root.ts';
-    await expect(broken(root, "import '@trickster/provider-mock';")).resolves.toEqual([]);
+    await expect(broken(root, "import '@trickstarr/provider-mock';")).resolves.toEqual([]);
     await expect(broken(root, "import '@trickstarr/provider-testing';")).resolves.toEqual([
       'local/boundaries',
     ]);

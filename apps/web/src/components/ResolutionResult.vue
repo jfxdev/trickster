@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { ResolutionDto } from '@trickster/server/contract';
+import type { ResolutionDto } from '@trickstarr/server/contract';
 import { Copy, Download, ExternalLink } from '@lucide/vue';
 import { computed, ref, useId, useTemplateRef } from 'vue';
 import { fileName, formatBytes, formatTime, formatValue, UNKNOWN } from '../app/format.js';

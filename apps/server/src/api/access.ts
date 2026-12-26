@@ -67,8 +67,8 @@ export function requireTls(allowInsecureHttp: boolean): onRequestAsyncHookHandle
       status: 403,
       code: 'TLS_REQUIRED',
       message:
-        'Operator access needs HTTPS through a trusted proxy (TRICKSTER_TRUSTED_PROXIES), ' +
-        'or TRICKSTER_ALLOW_INSECURE_HTTP=true for local use',
+        'Operator access needs HTTPS through a trusted proxy (TRICKSTARR_TRUSTED_PROXIES), ' +
+        'or TRICKSTARR_ALLOW_INSECURE_HTTP=true for local use',
     });
   };
 }
@@ -78,7 +78,7 @@ const SAFE_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD']);
 /** Whether a request only reads. Everything else needs protection against requests from other sites. */
 export const isRead = ({ method }: FastifyRequest): boolean => SAFE_METHODS.has(method);
 
-export const CSRF_HEADER = 'x-trickster-csrf';
+export const CSRF_HEADER = 'x-trickstarr-csrf';
 
 /**
  * Browsers repeat the password of HTTP Basic on their own, also when another site causes the request. But a page of
@@ -91,7 +91,7 @@ export const requireCsrfHeader: onRequestAsyncHookHandler = async (request, repl
   return sendProblem(reply, {
     status: 403,
     code: 'FORBIDDEN',
-    message: 'Changes need the header X-Trickster-CSRF: 1, and must not come from another site',
+    message: 'Changes need the header X-Trickstarr-CSRF: 1, and must not come from another site',
   });
 };
 

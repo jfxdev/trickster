@@ -93,8 +93,8 @@ describe('changes that another site could cause', () => {
     for (const [method, path] of CHANGES) {
       for (const headers of [
         {},
-        { 'x-trickster-csrf': '' },
-        { 'x-trickster-csrf': '0' },
+        { 'x-trickstarr-csrf': '' },
+        { 'x-trickstarr-csrf': '0' },
         { ...CSRF, 'sec-fetch-site': 'cross-site' },
         { ...CSRF, 'sec-fetch-site': 'same-site' },
       ]) {
@@ -133,7 +133,7 @@ describe('changes that another site could cause', () => {
       headers: {
         origin: 'https://other.example',
         'access-control-request-method': 'POST',
-        'access-control-request-headers': 'x-trickster-csrf',
+        'access-control-request-headers': 'x-trickstarr-csrf',
       },
     });
     expect(response.statusCode).toBe(401);
@@ -164,7 +164,7 @@ describe('a session', () => {
 describe('operator access without TLS', () => {
   const PROXY = '127.0.0.1';
   const strict = (env: ApiOptions['env'] = {}) =>
-    start({ env: { TRICKSTER_ALLOW_INSECURE_HTTP: undefined, ...env } });
+    start({ env: { TRICKSTARR_ALLOW_INSECURE_HTTP: undefined, ...env } });
   const https = { 'x-forwarded-proto': 'https' };
   const PLACES = ['/docs', '/openapi.json', '/admin', '/admin/v1/plugins', '/ui/api/session'];
 
@@ -188,14 +188,14 @@ describe('operator access without TLS', () => {
   });
 
   it('is not hidden by headers of somebody who is not a trusted proxy', async () => {
-    const { get } = await strict({ TRICKSTER_TRUSTED_PROXIES: '10.0.0.1' });
+    const { get } = await strict({ TRICKSTARR_TRUSTED_PROXIES: '10.0.0.1' });
     for (const headers of [https, { ...https, 'x-forwarded-for': '10.0.0.1' }]) {
       expect((await get('/admin/v1/plugins', { ...basic(), ...headers })).statusCode).toBe(403);
     }
   });
 
   it('is told by a trusted proxy, which has the last word', async () => {
-    const { get } = await strict({ TRICKSTER_TRUSTED_PROXIES: PROXY });
+    const { get } = await strict({ TRICKSTARR_TRUSTED_PROXIES: PROXY });
     const status = async (proto?: string) =>
       (
         await get('/admin/v1/plugins', {
@@ -216,8 +216,8 @@ describe('operator access without TLS', () => {
 
   it('gives sessions whose cookie never travels without it', async () => {
     const { app } = await strict({
-      TRICKSTER_TRUSTED_PROXIES: PROXY,
-      TRICKSTER_PUBLIC_URL: 'http://a.example',
+      TRICKSTARR_TRUSTED_PROXIES: PROXY,
+      TRICKSTARR_PUBLIC_URL: 'http://a.example',
     });
     const response = await login(app, PASSWORD, { ...https, origin: 'null' });
     expect(response.statusCode).toBe(200);
@@ -231,7 +231,7 @@ describe('operator access without TLS', () => {
   });
 
   it('can be allowed explicitly', async () => {
-    const { get, app } = await strict({ TRICKSTER_ALLOW_INSECURE_HTTP: 'true' });
+    const { get, app } = await strict({ TRICKSTARR_ALLOW_INSECURE_HTTP: 'true' });
     expect((await get('/admin/v1/plugins', basic())).statusCode).toBe(200);
     expect((await login(app)).statusCode).toBe(200);
   });

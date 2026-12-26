@@ -1,17 +1,17 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { mockProvider } from '@trickster/provider-mock';
+import { mockProvider } from '@trickstarr/provider-mock';
 import { createFixtureScraper } from '@trickstarr/provider-testing';
 import { ProviderError, releaseSchema } from '@trickstarr/sdk';
-import { createApplication, staticProviderLoader, type Application } from '@trickster/server';
+import { createApplication, staticProviderLoader, type Application } from '@trickstarr/server';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { startFakeRedis } from '../../apps/server/tests/support/fake-redis.js';
 import { scenarios } from '../../providers/mock/tests/scenarios.js';
 import { captureLogs, ENV } from '../support/env.js';
 import { sampleProvider, sampleScenarios } from '../support/sample-provider.js';
 
-const directory = mkdtempSync(join(tmpdir(), 'trickster-search-'));
+const directory = mkdtempSync(join(tmpdir(), 'trickstarr-search-'));
 const running: Application[] = [];
 afterEach(async () => {
   await Promise.all(running.splice(0).map((application) => application.stop()));
@@ -28,12 +28,12 @@ providers:
 
 /** The whole service; only the network is replaced. */
 async function start({ yaml = PROVIDERS, env = {}, sampleFails = false } = {}) {
-  const path = join(directory, 'trickster.yaml');
+  const path = join(directory, 'trickstarr.yaml');
   writeFileSync(path, `version: 1\n${yaml}`);
   const logs = captureLogs();
   const requests: string[] = [];
   const application = await createApplication({
-    env: { ...ENV, TRICKSTER_CONFIG_FILE: path, ...env },
+    env: { ...ENV, TRICKSTARR_CONFIG_FILE: path, ...env },
     loader: staticProviderLoader([mockProvider, sampleProvider()]),
     scrapers: {
       create: (manifest, { signal }) => {
@@ -108,7 +108,7 @@ describe('a search through the whole service', () => {
     expect(names(second)[0]).toBe('Harbor of Clocks');
 
     const rotated = await start({
-      env: { TRICKSTER_API_KEY: `${ENV['TRICKSTER_API_KEY'] ?? ''}9` },
+      env: { TRICKSTARR_API_KEY: `${ENV['TRICKSTARR_API_KEY'] ?? ''}9` },
     });
     await expect(rotated.search(nextCursor)).rejects.toMatchObject({ code: 'INVALID_CURSOR' });
     const reweighted = await start({
@@ -148,7 +148,7 @@ describe('with Redis', () => {
 
   it('uses no page of an earlier run, and shows Redis neither queries nor results', async () => {
     const redis = await startFakeRedis();
-    const env = { TRICKSTER_REDIS_URL: redis.url };
+    const env = { TRICKSTARR_REDIS_URL: redis.url };
     const before = await start({ env });
     await connected(before.logs);
     const expected = names(await before.search());
@@ -165,7 +165,7 @@ describe('with Redis', () => {
     expect(entries.length).toBeGreaterThan(0);
     for (const [key, value] of entries) {
       expect(key).toMatch(
-        /^trickster:[\w-]{12}\.1\.0:search:1:(?:mock:0\.2\.0|sample:1\.0\.0):0:[\w-]{43}$/,
+        /^trickstarr:[\w-]{12}\.1\.0:search:1:(?:mock:0\.2\.0|sample:1\.0\.0):0:[\w-]{43}$/,
       );
       expect(value).toMatch(/^[\w-]+$/);
       expect(Buffer.from(value, 'base64url').toString('latin1')).not.toMatch(/Reel|Lighthouse/);
@@ -177,7 +177,7 @@ describe('with Redis', () => {
 
   it('never sees an artifact or anything about a resolution', async () => {
     const redis = await startFakeRedis();
-    const { application, logs, search } = await start({ env: { TRICKSTER_REDIS_URL: redis.url } });
+    const { application, logs, search } = await start({ env: { TRICKSTARR_REDIS_URL: redis.url } });
     await connected(logs);
     const { items } = await search();
     const before = new Map(redis.values);
@@ -193,7 +193,7 @@ describe('with Redis', () => {
 
   it('keeps probes to itself', async () => {
     const redis = await startFakeRedis();
-    const { application, logs } = await start({ env: { TRICKSTER_REDIS_URL: redis.url } });
+    const { application, logs } = await start({ env: { TRICKSTARR_REDIS_URL: redis.url } });
     await connected(logs);
     await application.health.check('sample', new AbortController().signal);
     expect(redis.values.size).toBe(0);
@@ -220,7 +220,7 @@ describe('with Redis', () => {
   ])('leaves no connection behind when the application cannot %s', async (_step, routes) => {
     const redis = await startFakeRedis();
     const options = {
-      env: { ...ENV, TRICKSTER_REDIS_URL: redis.url },
+      env: { ...ENV, TRICKSTARR_REDIS_URL: redis.url },
       loader: staticProviderLoader([]),
       logDestination: captureLogs().destination,
     };
@@ -234,7 +234,7 @@ describe('with Redis', () => {
   it('keeps searching and caching when Redis goes away', async () => {
     const redis = await startFakeRedis();
     const { search, logs, requests, application } = await start({
-      env: { TRICKSTER_REDIS_URL: redis.url },
+      env: { TRICKSTARR_REDIS_URL: redis.url },
     });
     await connected(logs);
     await redis.stop();

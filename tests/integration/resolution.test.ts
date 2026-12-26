@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { mockProvider } from '@trickster/provider-mock';
+import { mockProvider } from '@trickstarr/provider-mock';
 import {
   artifactSchema,
   ProviderError,
@@ -16,7 +16,7 @@ import {
   staticProviderLoader,
   type Application,
   type SearchResponse,
-} from '@trickster/server';
+} from '@trickstarr/server';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
   reply,
@@ -29,7 +29,7 @@ import { captureLogs, ENV } from '../support/env.js';
 import { fakeRelease } from '../support/fake-executor.js';
 import { SAMPLE_HOST, sampleManifest, sampleProvider } from '../support/sample-provider.js';
 
-const directory = mkdtempSync(join(tmpdir(), 'trickster-resolution-'));
+const directory = mkdtempSync(join(tmpdir(), 'trickstarr-resolution-'));
 const running: Application[] = [];
 let network: FixtureNetwork;
 
@@ -83,7 +83,7 @@ async function start(
     clock,
   }: { env?: object; yaml?: string; enabled?: boolean; clock?: Clock } = {},
 ) {
-  const path = join(directory, 'trickster.yaml');
+  const path = join(directory, 'trickstarr.yaml');
   const settings = Object.fromEntries(providers.map((p) => [p.manifest.id, { enabled }]));
   writeFileSync(path, `version: 1\nproviders: ${JSON.stringify(settings)}\n${yaml}`);
   const logs = captureLogs();
@@ -91,8 +91,8 @@ async function start(
     env: {
       ...process.env,
       ...ENV,
-      TRICKSTER_LOG_LEVEL: 'debug',
-      TRICKSTER_CONFIG_FILE: path,
+      TRICKSTARR_LOG_LEVEL: 'debug',
+      TRICKSTARR_CONFIG_FILE: path,
       ...env,
     },
     loader: staticProviderLoader(providers),
@@ -226,7 +226,7 @@ describe('references', () => {
     const { received } = network;
     received.length = 0;
     const changed = [
-      await start([first], { env: { TRICKSTER_API_KEY: `${ENV['TRICKSTER_API_KEY'] ?? ''}9` } }),
+      await start([first], { env: { TRICKSTARR_API_KEY: `${ENV['TRICKSTARR_API_KEY'] ?? ''}9` } }),
       await start([torrentProvider('first', {}, '1.0.1')]),
       await start([torrentProvider('second')]),
       await start([first], { enabled: false }),

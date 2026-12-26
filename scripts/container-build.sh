@@ -10,7 +10,7 @@ archive=${1:?Usage: container-build.sh <archive.tar> [options]}
 shift
 cd "$(dirname "$0")/.."
 
-builder=${TRICKSTER_BUILDER:-trickster}
+builder=${TRICKSTARR_BUILDER:-trickstarr}
 docker buildx inspect "$builder" > /dev/null 2>&1 ||
   docker buildx create --name "$builder" --driver docker-container --driver-opt "image=$BUILDKIT"
 

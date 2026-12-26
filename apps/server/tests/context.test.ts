@@ -5,7 +5,7 @@ import {
   createFixtureScraper,
 } from '@trickstarr/provider-testing';
 import { assertActive } from '@trickstarr/sdk';
-import type { ScraperFactory } from '@trickster/server';
+import type { ScraperFactory } from '@trickstarr/server';
 import { describe, expect, it } from 'vitest';
 import { createScopedContextFactory } from '../src/application/provider-context.js';
 import { systemClock } from '../src/infrastructure/system-clock.js';

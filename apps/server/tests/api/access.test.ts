@@ -45,7 +45,7 @@ describe('two credentials', () => {
         const response = await get(url, headers);
         expect(response.statusCode).toBe(401);
         expect(response.headers['www-authenticate']).toBe(
-          'Basic realm="Trickster", charset="UTF-8"',
+          'Basic realm="Trickstarr", charset="UTF-8"',
         );
       }
     },
@@ -65,7 +65,7 @@ describe('two credentials', () => {
 
   it('accepts a password with colons', async () => {
     const password = 'three cats: two dogs: one bird';
-    const { get } = await start({ env: { TRICKSTER_PASSWORD: password } });
+    const { get } = await start({ env: { TRICKSTARR_PASSWORD: password } });
     expect((await get('/openapi.json', basic(password))).statusCode).toBe(200);
   });
 
@@ -123,7 +123,7 @@ describe('throttling of failed attempts', () => {
     // Injected requests come from 127.0.0.1.
     const { get } = await start({
       clock: createFakeClock(),
-      env: { TRICKSTER_TRUSTED_PROXIES: '127.0.0.1, 10.0.0.0/8' },
+      env: { TRICKSTARR_TRUSTED_PROXIES: '127.0.0.1, 10.0.0.0/8' },
     });
     let last = 1;
     // Whatever a client writes itself is left of the address the proxy has seen.
@@ -148,7 +148,7 @@ describe('addresses in responses', () => {
   it('come from the configuration, whatever a request or a trusted proxy says', async () => {
     const { get } = await start({
       sources: [{ id: 'one', find: () => ({ items: [fakeRelease('one:1')] }) }],
-      env: { TRICKSTER_TRUSTED_PROXIES: '127.0.0.1' },
+      env: { TRICKSTARR_TRUSTED_PROXIES: '127.0.0.1' },
     });
     const feed = await get('/torznab/api?t=search&q=reel', hostile);
     expect(feed.body).toContain(`<link>${PUBLIC_URL}/torznab/download?`);
@@ -165,11 +165,11 @@ describe('addresses in responses', () => {
   it('are not guessed when nobody has said how to reach the service', async () => {
     const { get } = await start({
       sources: [{ id: 'one' }],
-      env: { TRICKSTER_PUBLIC_URL: undefined },
+      env: { TRICKSTARR_PUBLIC_URL: undefined },
     });
     const response = await get('/torznab/api?t=search&q=reel', hostile);
     expect(response.statusCode).toBe(503);
-    expect(response.body).toContain('TRICKSTER_PUBLIC_URL');
+    expect(response.body).toContain('TRICKSTARR_PUBLIC_URL');
     expect(response.body).not.toContain('evil');
     expect((await get(CAPS)).statusCode).toBe(200);
   });
@@ -180,7 +180,7 @@ describe('addresses in responses', () => {
   ])('follow from the address it listens on when that is certain: %s', async (host, url) => {
     const { get } = await start({
       sources: [{ id: 'one', find: () => ({ items: [fakeRelease('one:1')] }) }],
-      env: { TRICKSTER_PUBLIC_URL: undefined, TRICKSTER_HOST: host, TRICKSTER_PORT: '8080' },
+      env: { TRICKSTARR_PUBLIC_URL: undefined, TRICKSTARR_HOST: host, TRICKSTARR_PORT: '8080' },
     });
     expect((await get('/torznab/api?t=search&q=reel')).body).toContain(`${url}/torznab/download?`);
   });

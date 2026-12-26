@@ -1,5 +1,5 @@
 {
-  "name": "@trickster/web",
+  "name": "@trickstarr/web",
   "version": "0.1.0",
   "private": true,
   "license": "MIT",
@@ -16,7 +16,7 @@
     "vue-router": "5.7.7"
   },
   "devDependencies": {
-    "@trickster/server": "workspace:*",
+    "@trickstarr/server": "workspace:*",
     "@trickstarr/provider-testing": "workspace:*",
     "@trickstarr/sdk": "workspace:*",
     "@vitejs/plugin-vue": "6.1.2",

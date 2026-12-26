@@ -1,13 +1,13 @@
 # Licensing of the distributed artifacts
 
-Trickster's own code is MIT licensed. This page covers what the container image and the npm packages
+Trickstarr's own code is MIT licensed. This page covers what the container image and the npm packages
 carry besides it. It records what was checked and is not legal advice.
 
 ## Container image
 
 | Component                   | License                                                    | Where its text is in the image             |
 | --------------------------- | ---------------------------------------------------------- | ------------------------------------------ |
-| Trickster                   | MIT                                                        | `/licenses/LICENSE`                        |
+| Trickstarr                  | MIT                                                        | `/licenses/LICENSE`                        |
 | Node.js and what it bundles | MIT and others                                             | `/licenses/node/LICENSE`                   |
 | npm packages                | MIT, ISC, BSD-3-Clause, Apache-2.0, BlueOak-1.0.0, MPL-2.0 | `LICENSE` in each package, `node_modules/` |
 | Bundled into the web UI     | MIT and ISC                                                | `/licenses/web/license.md`                 |
@@ -27,7 +27,7 @@ copied from `swagger-ui-dist` 5.34.0, and in the image in `/licenses/swagger-ui/
 `@fastify/swagger-ui` must update them, too.**
 
 The web UI contains Vue, Vue Router, PrimeVue 4 (all MIT) and icons of Lucide (ISC; some come from Feather, MIT). The
-symbol of Trickster is Lucide's `VenetianMask`, unmodified except for its stroke width. The build collects the
+symbol of Trickstarr is Lucide's `VenetianMask`, unmodified except for its stroke width. The build collects the
 notices of everything that is in the bundle. **PrimeVue 5 and later need a paid license** and must not be used;
 `check:licenses` refuses them.
 
@@ -63,7 +63,7 @@ The image contains `easylist.txt` and `easyprivacy.txt` by **The EasyList author
 [Creative Commons Attribution-ShareAlike 3.0 Unported](https://creativecommons.org/licenses/by-sa/3.0/)
 license. They are separate files in `/app/apps/server/assets/filters/vendor/`, byte for byte as
 published in the `ghostery/adblocker` repository at the commit named in `filters.lock.json`, and they
-stay under their own license. The MIT license of Trickster does not cover them.
+stay under their own license. The MIT license of Trickstarr does not cover them.
 
 Checked on 2026-12-25 at <https://easylist.to/pages/licence.html>, which both files name as their
 license: unless noted otherwise, the contents of the EasyList repository are licensed under

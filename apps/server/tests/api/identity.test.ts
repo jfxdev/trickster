@@ -20,7 +20,7 @@ describe('release GUIDs', () => {
     const response = await app.inject({
       method: 'POST',
       url: '/api/v1/search',
-      headers: { 'x-api-key': env['TRICKSTER_API_KEY'] ?? API_KEY },
+      headers: { 'x-api-key': env['TRICKSTARR_API_KEY'] ?? API_KEY },
       payload: { query: { category: 'movie', title: 'reel' } },
     });
     await application.stop();
@@ -37,11 +37,11 @@ describe('release GUIDs', () => {
     const upgraded = await publicIds(source({ version: '2.0.0' }, 'b'.repeat(40)));
     expect(upgraded.guid).toBe(first.guid);
     const password = await publicIds(source(), {
-      TRICKSTER_PASSWORD: `other ${randomBytes(16).toString('hex')}`,
+      TRICKSTARR_PASSWORD: `other ${randomBytes(16).toString('hex')}`,
     });
     expect(password.guid).toBe(first.guid);
     const rotated = await publicIds(source(), {
-      TRICKSTER_API_KEY: randomBytes(24).toString('hex'),
+      TRICKSTARR_API_KEY: randomBytes(24).toString('hex'),
     });
     expect(rotated.guid).not.toBe(first.guid);
   });

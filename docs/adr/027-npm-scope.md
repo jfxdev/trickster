@@ -1,6 +1,6 @@
 # ADR 027: npm scope of the published packages
 
-Status: accepted (issue #8)
+Status: accepted (issue #8). [ADR 028](028-project-name.md) later renamed the rest of the project too.
 
 ## Context
 

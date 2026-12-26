@@ -25,8 +25,8 @@ export default defineConfig({
           alias: {
             '@trickstarr/sdk': source('packages/sdk/src/index.ts'),
             '@trickstarr/provider-testing': source('packages/provider-testing/src/index.ts'),
-            '@trickster/provider-mock': source('providers/mock/src/index.ts'),
-            '@trickster/server': source('apps/server/src/index.ts'),
+            '@trickstarr/provider-mock': source('providers/mock/src/index.ts'),
+            '@trickstarr/server': source('apps/server/src/index.ts'),
           },
         },
         test: {

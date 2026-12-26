@@ -1,7 +1,7 @@
 /** The only things that this application stores in the browser. Neither says anything about its use. */
 export type Preference = 'theme' | 'shortcuts';
 
-const keyOf = (name: Preference): string => `trickster.${name}`;
+const keyOf = (name: Preference): string => `trickstarr.${name}`;
 
 export function readPreference(name: Preference): string | null {
   try {

@@ -4,8 +4,8 @@ import { testDiagnostics } from '../support/diagnostics.js';
 import { describePluginLife } from '../support/plugin-life.js';
 
 // The engine of Safari. It has to be installed, so these tests run only where somebody asks for them, as CI does:
-// `playwright-core install --with-deps webkit`, then TRICKSTER_TEST_WEBKIT=true. It is not Safari on a real phone.
-const wanted = process.env['TRICKSTER_TEST_WEBKIT'] === 'true';
+// `playwright-core install --with-deps webkit`, then TRICKSTARR_TEST_WEBKIT=true. It is not Safari on a real phone.
+const wanted = process.env['TRICKSTARR_TEST_WEBKIT'] === 'true';
 
 describe.skipIf(!wanted)('in WebKit', async () => {
   if (!wanted) return;

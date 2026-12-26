@@ -28,7 +28,7 @@ describe('session', () => {
   it('asks for the password first, and then shows the page that was wanted', async () => {
     const page = await openApp('/providers');
     expect(page.router.currentRoute.value.path).toBe('/sign-in');
-    expect(document.title).toBe('Sign in · trickster.');
+    expect(document.title).toBe('Sign in · trickstarr.');
     expect(page.all('nav')).toHaveLength(0);
     expect(server.to('GET v1/providers')).toHaveLength(0);
 
@@ -137,7 +137,7 @@ describe('shell', () => {
       await page.click(name);
       // The page of the plugins is loaded when it is opened, which may take longer.
       await vi.waitFor(() => {
-        expect(document.title).toBe(`${name} · trickster.`);
+        expect(document.title).toBe(`${name} · trickstarr.`);
       });
       expect(page.one('nav [aria-current="page"]').textContent.trim()).toBe(name);
     }
@@ -165,7 +165,7 @@ describe('shell', () => {
     expect(root.dataset['theme']).toBe('light');
     await page.click('Theme: light. Change to dark');
     expect(root.dataset['theme']).toBe('dark');
-    expect(localStorage.getItem('trickster.theme')).toBe('dark');
+    expect(localStorage.getItem('trickstarr.theme')).toBe('dark');
     await page.click('Theme: dark. Change to system');
     expect(root.dataset['theme']).toBeUndefined();
     expect(localStorage.length).toBe(0);
@@ -229,7 +229,7 @@ describe('shortcuts', () => {
     box.checked = false;
     box.dispatchEvent(new Event('change'));
     await page.click('Close');
-    expect(localStorage.getItem('trickster.shortcuts')).toBe('off');
+    expect(localStorage.getItem('trickstarr.shortcuts')).toBe('off');
     await page.press('g');
     await page.press('p');
     expect(page.router.currentRoute.value.path).toBe('/overview');
@@ -239,6 +239,6 @@ describe('shortcuts', () => {
     expect(again.checked).toBe(false);
     again.checked = true;
     again.dispatchEvent(new Event('change'));
-    expect(localStorage.getItem('trickster.shortcuts')).toBeNull();
+    expect(localStorage.getItem('trickstarr.shortcuts')).toBeNull();
   });
 });

@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { createApplication, type Application, type SearchResponse } from '@trickster/server';
+import { createApplication, type Application, type SearchResponse } from '@trickstarr/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tgz } from '../../apps/server/tests/support/archive.js';
 import { dataDirectory } from '../../apps/server/tests/support/plugin-store.js';
@@ -25,14 +25,14 @@ afterEach(async () => {
 });
 
 async function start(): Promise<Application> {
-  const file = join(data.base, 'trickster.yaml');
+  const file = join(data.base, 'trickstarr.yaml');
   writeFileSync(file, 'version: 1\n');
   const application = await createApplication({
     env: {
       ...ENV,
-      TRICKSTER_CONFIG_FILE: file,
-      TRICKSTER_PLUGIN_MODE: 'managed',
-      TRICKSTER_DATA_DIR: data.root,
+      TRICKSTARR_CONFIG_FILE: file,
+      TRICKSTARR_PLUGIN_MODE: 'managed',
+      TRICKSTARR_DATA_DIR: data.root,
     },
     logDestination: logs.destination,
   });

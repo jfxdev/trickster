@@ -26,9 +26,9 @@ export async function createPluginStage(ui: Ui) {
     running = await ui.start({
       sources: [],
       env: {
-        TRICKSTER_PLUGIN_MODE: 'managed',
-        TRICKSTER_DATA_DIR: data.root,
-        TRICKSTER_PORT: port,
+        TRICKSTARR_PLUGIN_MODE: 'managed',
+        TRICKSTARR_DATA_DIR: data.root,
+        TRICKSTARR_PORT: port,
       },
       network: network.overrides,
     });

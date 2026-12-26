@@ -1,5 +1,5 @@
 import { ProviderError, releaseRef } from '@trickstarr/sdk';
-import { MAX_RELEVANCE_BYTES, type IdentityLedger } from '@trickster/server';
+import { MAX_RELEVANCE_BYTES, type IdentityLedger } from '@trickstarr/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeRelease, type FakeProvider } from '../../../../tests/support/fake-executor.js';
 import { createHarness, MOVIE, names, page, paged, refs } from '../support/search.js';

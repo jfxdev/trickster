@@ -26,7 +26,7 @@ const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'));
 const run = (command, args, cwd) =>
   execFileSync(command, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
 
-const work = mkdtempSync(join(tmpdir(), 'trickster-pack-'));
+const work = mkdtempSync(join(tmpdir(), 'trickstarr-pack-'));
 const plugins = join(work, 'plugins');
 const installed = join(plugins, 'external');
 try {
@@ -153,7 +153,7 @@ try {
   assert.equal(error instanceof host.ProviderError, false, 'the plugin should carry its own SDK');
   assert.equal(host.isProviderError(error), true, 'the host must still recognize the error');
   assert.equal(error.code, 'UNSUPPORTED_CAPABILITY');
-  assert.match(error.stack, /trickster-plugin:external/);
+  assert.match(error.stack, /trickstarr-plugin:external/);
   assert.doesNotMatch(error.stack, /base64/, 'a stack trace must not repeat the bundle');
 
   // The same plugin behind the server's own execution boundary.

@@ -1,4 +1,4 @@
-# Run Trickster in a container
+# Run Trickstarr in a container
 
 One container, no database, cache or other service. No official image is published yet, so you build
 it. It serves the [REST API](api.md), [Torznab](torznab.md) and their documentation at `/docs`.
@@ -15,18 +15,18 @@ curl http://127.0.0.1:8080/healthz
 ```
 
 The port is only open on the same machine. Before opening it further, put a reverse proxy with TLS in
-front, and set `TRICKSTER_PUBLIC_URL` and `TRICKSTER_TRUSTED_PROXIES`: see
+front, and set `TRICKSTARR_PUBLIC_URL` and `TRICKSTARR_TRUSTED_PROXIES`: see
 [Behind a reverse proxy](reverse-proxy.md).
 
 The web UI, `/docs` and `/admin` answer `TLS_REQUIRED` without that proxy. To use them on this machine alone, set
-`TRICKSTER_ALLOW_INSECURE_HTTP=true` in `docker/.env`.
+`TRICKSTARR_ALLOW_INSECURE_HTTP=true` in `docker/.env`.
 
 ## Settings
 
 Everything in the [README](../README.md#configuration) applies. The image itself sets
-`TRICKSTER_HOST=0.0.0.0` and `TRICKSTER_PORT=8080`; environment variables win over a configuration
+`TRICKSTARR_HOST=0.0.0.0` and `TRICKSTARR_PORT=8080`; environment variables win over a configuration
 file, so `server:` in a mounted file has no effect. To use a file, mount it read-only and set
-`TRICKSTER_CONFIG_FILE`. Plugins need one, because their allowlist is part of it.
+`TRICKSTARR_CONFIG_FILE`. Plugins need one, because their allowlist is part of it.
 
 Secrets are read from environment variables, which anyone who may use Docker on the host can see with
 `docker inspect`. Reading them from files (Docker secrets) is still to be done in issue #8. To rotate
@@ -100,18 +100,40 @@ The health check asks `/healthz`. A source that refuses or fails does not make t
 Without Compose:
 
 ```sh
-docker run -d --name trickster --env-file docker/.env -p 127.0.0.1:8080:8080 \
-  --read-only --tmpfs /tmp:rw,noexec,nosuid,nodev,size=512m,mode=1777 -v trickster-data:/data \
+docker run -d --name trickstarr --env-file docker/.env -p 127.0.0.1:8080:8080 \
+  --read-only --tmpfs /tmp:rw,noexec,nosuid,nodev,size=512m,mode=1777 -v trickstarr-data:/data \
   --cap-drop ALL --security-opt no-new-privileges:true --security-opt seccomp=docker/seccomp.json \
-  --memory 2g --memory-swap 2g --cpus 2 --pids-limit 512 --stop-timeout 15 trickster:local
+  --memory 2g --memory-swap 2g --cpus 2 --pids-limit 512 --stop-timeout 15 trickstarr:local
 ```
+
+## From Trickster to Trickstarr
+
+The project used to be called Trickster ([ADR 028](adr/028-project-name.md)). The old names no longer work. To keep
+an instance that you built before that:
+
+1. Before you update the checkout, stop it: `docker compose -f docker/compose.yaml down`. Do not add `-v`, which
+   deletes the plugin store.
+2. Update, and rename **every** `TRICKSTER_*` variable in `docker/.env` to `TRICKSTARR_*`. An old one is ignored
+   without a warning. Keep the values; with the same API key, clients recognize the releases they have seen.
+3. Copy the plugin store to the volume with the new name, if you use managed or declarative mode:
+
+   ```sh
+   docker volume create trickstarr_data
+   docker run --rm -v trickster_data:/from:ro -v trickstarr_data:/to alpine cp -a /from/. /to/
+   ```
+
+4. Build and start as [above](#start). Compose notes that it did not create the volume, and uses it.
+5. Scripts for the administrative API send `X-Trickstarr-CSRF: 1`. If a mounted file, a proxy or a client uses the
+   old host or container name, change that too.
+
+Delete `trickster_data` once the new instance works.
 
 ## Platforms
 
-| Platform                       | State                                                                                                  |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------ |
-| `linux/amd64`                  | Built and smoke-tested by CI on Ubuntu 24.04                                                           |
-| `linux/arm64`                  | Cannot be built. Planned for after the MVP: [issue #38](https://github.com/jfxdev/trickster/issues/38) |
-| Other architectures            | Cannot be built: no browser is pinned for them                                                         |
-| Podman, rootless Docker, NAS   | Not tested. The custom seccomp profile and user namespaces must both work                              |
-| Docker Desktop, macOS, Windows | Not tested                                                                                             |
+| Platform                       | State                                                                                                   |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------- |
+| `linux/amd64`                  | Built and smoke-tested by CI on Ubuntu 24.04                                                            |
+| `linux/arm64`                  | Cannot be built. Planned for after the MVP: [issue #38](https://github.com/jfxdev/trickstarr/issues/38) |
+| Other architectures            | Cannot be built: no browser is pinned for them                                                          |
+| Podman, rootless Docker, NAS   | Not tested. The custom seccomp profile and user namespaces must both work                               |
+| Docker Desktop, macOS, Windows | Not tested                                                                                              |

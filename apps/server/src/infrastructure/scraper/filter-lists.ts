@@ -39,7 +39,8 @@ function read(location: URL): string | undefined {
 
 /** Loads the built-in list and every downloaded list that matches its pinned digest. */
 export function loadFilterLists(directory: URL = FILTER_DIRECTORY): FilterLists {
-  const builtIn = read(new URL('trickster.txt', directory)) ?? invalid('trickster.txt is missing');
+  const builtIn =
+    read(new URL('trickstarr.txt', directory)) ?? invalid('trickstarr.txt is missing');
   const source = read(new URL('filters.lock.json', directory)) ?? invalid('the lock is missing');
   let json: unknown;
   try {

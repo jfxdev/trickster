@@ -64,8 +64,8 @@ so the browser is not behind a milestone. There is no advisory for `playwright-c
 
 ```sh
 scripts/container-build.sh image.tar
-skopeo copy oci-archive:image.tar docker-daemon:trickster:local
-node scripts/container-smoke.mjs trickster:local
+skopeo copy oci-archive:image.tar docker-daemon:trickstarr:local
+node scripts/container-smoke.mjs trickstarr:local
 ```
 
 `docker compose build` is enough to run it; the script adds the pinned BuildKit, SBOM and provenance.
@@ -75,11 +75,11 @@ node scripts/container-smoke.mjs trickster:local
 `release.yml` has two modes. Started by hand it is a rehearsal: it lists what blocks a release, builds
 and tests everything, and publishes nothing. A tag publishes one target:
 
-| Tag                           | Publishes                                                             |
-| ----------------------------- | --------------------------------------------------------------------- |
-| `v<version>`                  | `ghcr.io/jfxdev/trickster:<version>`, amd64, with SBOM and provenance |
-| `sdk-v<version>`              | `@trickstarr/sdk`                                                     |
-| `provider-testing-v<version>` | `@trickstarr/provider-testing`, after the SDK it depends on           |
+| Tag                           | Publishes                                                              |
+| ----------------------------- | ---------------------------------------------------------------------- |
+| `v<version>`                  | `ghcr.io/jfxdev/trickstarr:<version>`, amd64, with SBOM and provenance |
+| `sdk-v<version>`              | `@trickstarr/sdk`                                                      |
+| `provider-testing-v<version>` | `@trickstarr/provider-testing`, after the SDK it depends on            |
 
 Exactly the archive and tarballs that were tested are uploaded. Only the publishing job can write. The
 image goes out with the workflow's own token. The packages use npm trusted publishing, so there is no
@@ -112,8 +112,8 @@ counts as a blocker:
 ### Verify a release
 
 ```sh
-gh attestation verify oci://ghcr.io/jfxdev/trickster:<version> --repo jfxdev/trickster
-docker buildx imagetools inspect ghcr.io/jfxdev/trickster:<version> --format '{{ json .SBOM }}'
+gh attestation verify oci://ghcr.io/jfxdev/trickstarr:<version> --repo jfxdev/trickstarr
+docker buildx imagetools inspect ghcr.io/jfxdev/trickstarr:<version> --format '{{ json .SBOM }}'
 npm audit signatures
 ```
 

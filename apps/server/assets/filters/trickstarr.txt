@@ -1,4 +1,4 @@
-! Rules written for Trickster, under the repository's MIT license. They are always active, so that
+! Rules written for Trickstarr, under the repository's MIT license. They are always active, so that
 ! a build without the downloaded lists still blocks the most common advertising and tracking.
 ||doubleclick.net^
 ||googlesyndication.com^

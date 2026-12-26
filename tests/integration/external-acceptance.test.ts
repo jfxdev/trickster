@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createFixtureScraper } from '@trickstarr/provider-testing';
-import * as server from '@trickster/server';
+import * as server from '@trickstarr/server';
 import { build } from 'esbuild';
 import { afterAll, describe, it } from 'vitest';
 import { createWorld, STEPS } from '../support/external-acceptance.mjs';
@@ -44,7 +44,7 @@ describe('the life of an external provider', () => {
     server,
     createFixtureScraper,
     build: bundle,
-    directory: realpathSync(mkdtempSync(join(tmpdir(), 'trickster-acceptance-'))),
+    directory: realpathSync(mkdtempSync(join(tmpdir(), 'trickstarr-acceptance-'))),
   });
   afterAll(() => {
     world.dispose();

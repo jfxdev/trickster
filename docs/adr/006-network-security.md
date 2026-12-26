@@ -58,7 +58,7 @@ without the key Chromium refuses the connection.
 **Access to the proxy.** Each context has its own random 256-bit password, compared in constant time
 and forgotten with the context. Every connection must present it before anything else happens;
 others get `407` and are closed. Playwright would also answer a source's own `401` with these
-credentials, so authentication challenges are removed from responses. Trickster never logs them.
+credentials, so authentication challenges are removed from responses. Trickstarr never logs them.
 
 | Bound, per context                                                | Value                                 |
 | ----------------------------------------------------------------- | ------------------------------------- |

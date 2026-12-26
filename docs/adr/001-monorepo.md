@@ -15,8 +15,8 @@ One pnpm workspace, one Docker image:
 | --------------------------- | ------------------------------ | ------------------------------------------------ |
 | `packages/sdk`              | `@trickstarr/sdk`              | `zod`, `semver`                                  |
 | `packages/provider-testing` | `@trickstarr/provider-testing` | SDK, `ajv`, `ajv-formats`                        |
-| `providers/mock`            | `@trickster/provider-mock`     | SDK, `zod`; the toolkit in tests only            |
-| `apps/server`               | `@trickster/server`            | SDK and server libraries; no provider at runtime |
+| `providers/mock`            | `@trickstarr/provider-mock`    | SDK, `zod`; the toolkit in tests only            |
+| `apps/server`               | `@trickstarr/server`           | SDK and server libraries; no provider at runtime |
 
 Inside the server, `api -> application -> domain/SDK`, and `infrastructure` implements
 application ports. Only `composition-root.ts` wires them together. Lint and `pnpm check:deps`

@@ -3,7 +3,7 @@ import { isEncrypted, isRead } from '../access.js';
 import { sendProblem } from '../errors.js';
 import { sameSecret, type SessionStore } from './sessions.js';
 
-const COOKIE = 'trickster_session';
+const COOKIE = 'trickstarr_session';
 const TOKEN = /^[\w-]{43}$/;
 
 /** The session token of a request. Of several cookies with the name, the browser puts the closest path first. */

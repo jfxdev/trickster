@@ -11,7 +11,7 @@ import {
   type PluginManagementStatus,
   type PluginManager,
   type PluginState,
-} from '@trickster/server';
+} from '@trickstarr/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { contentHasher } from '../../src/infrastructure/content-hasher.js';
 import { hang } from '../../../../tests/support/fake-executor.js';

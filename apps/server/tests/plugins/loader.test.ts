@@ -19,7 +19,7 @@ import {
   type PluginPin,
   type PluginProblem,
   type ProviderSettings,
-} from '@trickster/server';
+} from '@trickstarr/server';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { importArtifact } from '../../src/infrastructure/plugins/import-artifact.js';
 import { pluginDirectory, sha256 } from '../../../../tests/support/plugin-directory.js';

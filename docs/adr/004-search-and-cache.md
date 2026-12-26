@@ -117,7 +117,7 @@ What a running search has collected already is returned. It was the answer to a 
 
 ### Optional Redis
 
-Redis is a second level behind the local cache, used only if `TRICKSTER_REDIS_URL` is set. It holds what no
+Redis is a second level behind the local cache, used only if `TRICKSTARR_REDIS_URL` is set. It holds what no
 longer fits into memory. A command may take 250 ms. During an outage commands are skipped at once, the local
 cache goes on, one line is logged, and the connection is retried in the background.
 

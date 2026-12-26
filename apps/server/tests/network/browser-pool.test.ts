@@ -51,7 +51,7 @@ describe('browser pool', () => {
   it('runs pages inside the sandbox, without the server’s secrets', async () => {
     const launch = vi.spyOn(chromium, 'launch');
     const pool = start({
-      env: { ...process.env, TRICKSTER_API_KEY: 'do-not-pass-on' },
+      env: { ...process.env, TRICKSTARR_API_KEY: 'do-not-pass-on' },
       // Lets the browser report its own command line.
       args: ['--enable-automation'],
     });

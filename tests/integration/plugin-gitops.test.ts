@@ -1,6 +1,6 @@
 import { readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { createApplication, type Application } from '@trickster/server';
+import { createApplication, type Application } from '@trickstarr/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   githubSelection,
@@ -46,15 +46,15 @@ async function start(
 ): Promise<Application> {
   await application?.stop();
   application = undefined;
-  const config = join(data.base, 'trickster.yaml');
+  const config = join(data.base, 'trickstarr.yaml');
   const plugins = mode === 'declarative' ? { mode, desired, bundleDirectory: data.base } : { mode };
   writeFileSync(config, JSON.stringify({ version: 1, plugins }));
   application = await createApplication({
     env: {
       ...ENV,
-      TRICKSTER_CONFIG_FILE: config,
-      TRICKSTER_DATA_DIR: data.root,
-      TRICKSTER_SAFE_MODE: String(safeMode),
+      TRICKSTARR_CONFIG_FILE: config,
+      TRICKSTARR_DATA_DIR: data.root,
+      TRICKSTARR_SAFE_MODE: String(safeMode),
     },
     network: network.overrides,
     uiDirectory: ui.directory,
@@ -134,7 +134,7 @@ describe('declarative plugins through the server', () => {
       method: 'POST',
       url: '/admin/v1/plugin-previews',
       payload: { source: npmSelection },
-      headers: { ...basic(), 'x-trickster-csrf': '1' },
+      headers: { ...basic(), 'x-trickstarr-csrf': '1' },
     });
     expect(api.statusCode).toBe(409);
     await expect(restarted.plugins?.enable('second')).rejects.toMatchObject({

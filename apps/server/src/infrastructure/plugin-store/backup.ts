@@ -168,7 +168,7 @@ export async function readBackup(
   const file = reader(input, signal);
   try {
     const header = await file.take(HEADER_BYTES);
-    if (!header.subarray(0, MAGIC.length).equals(MAGIC)) invalid('this is not a Trickster backup');
+    if (!header.subarray(0, MAGIC.length).equals(MAGIC)) invalid('this is not a Trickstarr backup');
     if (header.readUInt8(MAGIC.length) !== BACKUP_SCHEMA_VERSION) {
       invalid('this backup uses an unsupported format version');
     }

@@ -1,5 +1,5 @@
 {
-  "name": "@trickster/provider-mock",
+  "name": "@trickstarr/provider-mock",
   "version": "0.2.0",
   "description": "Synthetic provider used as a test fixture and authoring example",
   "private": true,

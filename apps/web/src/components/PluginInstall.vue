@@ -214,10 +214,10 @@ const choose = (event: Event): void => {
         />
         <p class="muted">
           <template v-if="form.type === 'local'">
-            The file is sent to your Trickster server, and to nobody else.
+            The file is sent to your Trickstarr server, and to nobody else.
           </template>
           <template v-else>
-            Trickster downloads exactly this from the public source. Private ones have to be
+            Trickstarr downloads exactly this from the public source. Private ones have to be
             uploaded.
           </template>
           Nothing is installed or run at this step.

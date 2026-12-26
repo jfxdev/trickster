@@ -12,7 +12,7 @@ import {
   type RankingPreferences,
   type RankingWeights,
   type Relevance,
-} from '@trickster/server';
+} from '@trickstarr/server';
 import { normalizeDescribed } from '../../src/application/search/normalize.js';
 import { fakeRelease } from '../../../../tests/support/fake-executor.js';
 

@@ -432,7 +432,7 @@ describe('invalid changes', () => {
 
 describe('if the configuration lists the plugins', () => {
   it('shows that, and refuses every change', async () => {
-    const { send, upload, state } = await start({ env: { TRICKSTER_PLUGIN_MODE: 'manual' } });
+    const { send, upload, state } = await start({ env: { TRICKSTARR_PLUGIN_MODE: 'manual' } });
     expect(await state()).toEqual({
       mode: 'manual',
       restartRequired: false,

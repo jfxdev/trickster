@@ -19,7 +19,7 @@ import { ajvConfigValidator } from '../src/infrastructure/config-validator.js';
 import { loadSecrets } from '../src/infrastructure/secrets.js';
 import { API_KEY, ENV, PASSWORD } from '../../../tests/support/env.js';
 
-const directory = mkdtempSync(join(tmpdir(), 'trickster-config-'));
+const directory = mkdtempSync(join(tmpdir(), 'trickstarr-config-'));
 afterAll(() => {
   rmSync(directory, { recursive: true, force: true });
 });
@@ -27,7 +27,7 @@ afterAll(() => {
 function file(name: string, content: string): NodeJS.ProcessEnv {
   const path = join(directory, name);
   writeFileSync(path, content);
-  return { TRICKSTER_CONFIG_FILE: path };
+  return { TRICKSTARR_CONFIG_FILE: path };
 }
 
 describe('secrets', () => {
@@ -43,14 +43,16 @@ describe('secrets', () => {
   });
 
   it.each([
-    ['missing', {}, 'TRICKSTER_PASSWORD is required'],
-    ['a short password', { TRICKSTER_PASSWORD: 'short' }, 'at least 12'],
-    ['a short key', { TRICKSTER_API_KEY: 'abc123' }, 'at least 32'],
-    ['a key with spaces', { TRICKSTER_API_KEY: `${API_KEY} x` }, 'invalid characters'],
-    ['an oversized password', { TRICKSTER_PASSWORD: 'abcde'.repeat(60) }, 'invalid characters'],
-    ['a placeholder', { TRICKSTER_PASSWORD: 'changeme-please-now' }, 'insecure default'],
-    ['a repeated character', { TRICKSTER_API_KEY: 'a'.repeat(40) }, 'insecure default'],
-    ['equal secrets', { TRICKSTER_PASSWORD: API_KEY }, 'must differ'],
+    ['missing', {}, 'TRICKSTARR_PASSWORD is required'],
+    ['a short password', { TRICKSTARR_PASSWORD: 'short' }, 'at least 12'],
+    ['a short key', { TRICKSTARR_API_KEY: 'abc123' }, 'at least 32'],
+    ['a key with spaces', { TRICKSTARR_API_KEY: `${API_KEY} x` }, 'invalid characters'],
+    ['an oversized password', { TRICKSTARR_PASSWORD: 'abcde'.repeat(60) }, 'invalid characters'],
+    ['a placeholder', { TRICKSTARR_PASSWORD: 'changeme-please-now' }, 'insecure default'],
+    ['the name of the project', { TRICKSTARR_PASSWORD: 'trickstarr-2026' }, 'insecure default'],
+    ['the former name', { TRICKSTARR_PASSWORD: 'trickster-2026' }, 'insecure default'],
+    ['a repeated character', { TRICKSTARR_API_KEY: 'a'.repeat(40) }, 'insecure default'],
+    ['equal secrets', { TRICKSTARR_PASSWORD: API_KEY }, 'must differ'],
   ])('rejects %s', (name, override, message) => {
     const env = name === 'missing' ? {} : { ...ENV, ...override };
     expect(() => loadSecrets(env)).toThrow(message);
@@ -58,14 +60,14 @@ describe('secrets', () => {
 });
 
 describe('secrets of the search', () => {
-  const load = (url: string) => loadSecrets({ ...ENV, TRICKSTER_REDIS_URL: url });
+  const load = (url: string) => loadSecrets({ ...ENV, TRICKSTARR_REDIS_URL: url });
 
   it('derives a key per purpose that follows the secret', () => {
     const { apiKey } = loadSecrets(ENV);
     expect(apiKey.deriveKey('a')).toHaveLength(32);
     expect(apiKey.deriveKey('a')).toEqual(loadSecrets(ENV).apiKey.deriveKey('a'));
     expect(apiKey.deriveKey('a')).not.toEqual(apiKey.deriveKey('b'));
-    const rotated = loadSecrets({ ...ENV, TRICKSTER_API_KEY: `${API_KEY}x` });
+    const rotated = loadSecrets({ ...ENV, TRICKSTARR_API_KEY: `${API_KEY}x` });
     expect(apiKey.deriveKey('a')).not.toEqual(rotated.apiKey.deriveKey('a'));
   });
 
@@ -86,7 +88,7 @@ describe('secrets of the search', () => {
     'redis://%:41@cache',
     'redis://cache?x=hunter2',
   ])('rejects %s as a Redis URL without repeating it', (url) => {
-    expect(() => load(url)).toThrow('TRICKSTER_REDIS_URL must be');
+    expect(() => load(url)).toThrow('TRICKSTARR_REDIS_URL must be');
     expect(() => load(url)).not.toThrow('hunter2');
   });
 });
@@ -189,7 +191,9 @@ describe('settings', () => {
       pluginStore: { mode: 'manual', dataDirectory: '/data', limits: DEFAULT_PLUGIN_STORE },
       providers: {},
     });
-    expect(loadSettings({ TRICKSTER_CONFIG_FILE: '', TRICKSTER_PORT: '' }).server.port).toBe(8080);
+    expect(loadSettings({ TRICKSTARR_CONFIG_FILE: '', TRICKSTARR_PORT: '' }).server.port).toBe(
+      8080,
+    );
   });
 
   it('reads the file, and the environment takes precedence', () => {
@@ -230,9 +234,9 @@ describe('settings', () => {
     });
     const overridden = loadSettings({
       ...env,
-      TRICKSTER_HOST: '::1',
-      TRICKSTER_PORT: '1234',
-      TRICKSTER_LOG_LEVEL: 'warn',
+      TRICKSTARR_HOST: '::1',
+      TRICKSTARR_PORT: '1234',
+      TRICKSTARR_LOG_LEVEL: 'warn',
     });
     expect(overridden.server).toMatchObject({ host: '::1', port: 1234 });
     expect(overridden.logging.level).toBe('warn');
@@ -249,8 +253,8 @@ describe('settings', () => {
     });
     const overridden = loadSettings({
       ...env,
-      TRICKSTER_PUBLIC_URL: 'http://192.0.2.1:8080',
-      TRICKSTER_TRUSTED_PROXIES: ' 172.18.0.2, fd00::/8 ',
+      TRICKSTARR_PUBLIC_URL: 'http://192.0.2.1:8080',
+      TRICKSTARR_TRUSTED_PROXIES: ' 172.18.0.2, fd00::/8 ',
     });
     expect(overridden.server).toMatchObject({
       publicUrl: 'http://192.0.2.1:8080',
@@ -267,16 +271,16 @@ describe('settings', () => {
     'https://a.example/#x',
     'https://a.example/a b',
   ])('rejects the public URL %s without repeating it', (url) => {
-    const load = () => loadSettings({ TRICKSTER_PUBLIC_URL: url });
-    expect(load).toThrow('TRICKSTER_PUBLIC_URL');
+    const load = () => loadSettings({ TRICKSTARR_PUBLIC_URL: url });
+    expect(load).toThrow('TRICKSTARR_PUBLIC_URL');
     expect(load).not.toThrow('hunter2');
   });
 
   it.each(['true', '*', '1', 'proxy.example', 'loopback', '0.0.0.0/0', '::/0', '10.0.0.0/33'])(
     'rejects %s as a trusted proxy',
     (proxy) => {
-      expect(() => loadSettings({ TRICKSTER_TRUSTED_PROXIES: proxy })).toThrow(
-        'TRICKSTER_TRUSTED_PROXIES',
+      expect(() => loadSettings({ TRICKSTARR_TRUSTED_PROXIES: proxy })).toThrow(
+        'TRICKSTARR_TRUSTED_PROXIES',
       );
     },
   );
@@ -306,19 +310,19 @@ describe('settings', () => {
     const env = file('insecure.yaml', 'version: 1\nserver: { allowInsecureHttp: true }');
     expect(loadSettings(env).server.allowInsecureHttp).toBe(true);
     const read = (value: string, more = {}) =>
-      loadSettings({ ...more, TRICKSTER_ALLOW_INSECURE_HTTP: value }).server.allowInsecureHttp;
+      loadSettings({ ...more, TRICKSTARR_ALLOW_INSECURE_HTTP: value }).server.allowInsecureHttp;
     expect(read('true')).toBe(true);
     expect(read('false', env)).toBe(false);
     for (const value of ['1', 'yes', 'TRUE']) {
-      expect(() => read(value)).toThrow('TRICKSTER_ALLOW_INSECURE_HTTP');
+      expect(() => read(value)).toThrow('TRICKSTARR_ALLOW_INSECURE_HTTP');
     }
   });
 
   it.each([
-    [{ TRICKSTER_PORT: '70000' }, 'TRICKSTER_PORT'],
-    [{ TRICKSTER_PORT: '8e3' }, 'TRICKSTER_PORT'],
-    [{ TRICKSTER_LOG_LEVEL: 'loud' }, 'TRICKSTER_LOG_LEVEL'],
-    [{ TRICKSTER_CONFIG_FILE: join(directory, 'absent.yaml') }, 'cannot be read'],
+    [{ TRICKSTARR_PORT: '70000' }, 'TRICKSTARR_PORT'],
+    [{ TRICKSTARR_PORT: '8e3' }, 'TRICKSTARR_PORT'],
+    [{ TRICKSTARR_LOG_LEVEL: 'loud' }, 'TRICKSTARR_LOG_LEVEL'],
+    [{ TRICKSTARR_CONFIG_FILE: join(directory, 'absent.yaml') }, 'cannot be read'],
   ])('rejects the environment %j', (env, message) => {
     expect(() => loadSettings(env)).toThrow(message);
   });
@@ -339,7 +343,7 @@ describe('settings', () => {
       { id: 'one', path: 'one/1.0.0', manifestSha256: digest, artifactSha256: digest },
     ];
     expect(loadSettings(env).plugins).toEqual({ directory: '/from/file', allow });
-    expect(loadSettings({ ...env, TRICKSTER_PLUGIN_DIR: '/from/env' }).plugins).toEqual({
+    expect(loadSettings({ ...env, TRICKSTARR_PLUGIN_DIR: '/from/env' }).plugins).toEqual({
       directory: '/from/env',
       allow,
     });
@@ -364,9 +368,11 @@ describe('settings', () => {
       providers: { one: { enabled: false, priority: 5 } },
     });
     expect(
-      loadSettings({ ...env, TRICKSTER_DATA_DIR: '/from/env', TRICKSTER_PLUGIN_MODE: 'manual' }),
+      loadSettings({ ...env, TRICKSTARR_DATA_DIR: '/from/env', TRICKSTARR_PLUGIN_MODE: 'manual' }),
     ).toMatchObject({ pluginStore: { mode: 'manual', dataDirectory: '/from/env' } });
-    expect(() => loadSettings({ TRICKSTER_PLUGIN_MODE: 'declarative' })).toThrow('plugins.desired');
+    expect(() => loadSettings({ TRICKSTARR_PLUGIN_MODE: 'declarative' })).toThrow(
+      'plugins.desired',
+    );
   });
 
   it.each(Object.entries<number>({ ...PLUGIN_STORE_CEILINGS }))(
@@ -453,10 +459,10 @@ describe('settings', () => {
     const load = (content: string, env: NodeJS.ProcessEnv = {}) =>
       loadSettings({
         ...file('mixed.yaml', `version: 1\n${content}`),
-        TRICKSTER_PLUGIN_MODE: 'managed',
+        TRICKSTARR_PLUGIN_MODE: 'managed',
         ...env,
       });
-    expect(() => load('', { TRICKSTER_PLUGIN_DIR: '/plugins' })).toThrow('TRICKSTER_PLUGIN_DIR');
+    expect(() => load('', { TRICKSTARR_PLUGIN_DIR: '/plugins' })).toThrow('TRICKSTARR_PLUGIN_DIR');
     expect(() => load('plugins: { directory: /plugins }')).toThrow('plugins.directory');
     expect(() => load(`plugins: { allow: [{ id: one, ${digests} }] }`)).toThrow('plugins.allow');
     for (const enabled of ['true', 'false']) {

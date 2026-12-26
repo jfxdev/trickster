@@ -77,7 +77,7 @@ declare module 'fastify' {
   }
 }
 
-const CHALLENGE = 'Basic realm="Trickster", charset="UTF-8"';
+const CHALLENGE = 'Basic realm="Trickstarr", charset="UTF-8"';
 const NOT_FOUND = { status: 404, code: 'NOT_FOUND', message: 'No such resource' } as const;
 
 const statusSchema = (...values: string[]) => ({

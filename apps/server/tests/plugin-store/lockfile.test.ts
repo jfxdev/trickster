@@ -1,4 +1,4 @@
-import type { PluginState } from '@trickster/server';
+import type { PluginState } from '@trickstarr/server';
 import { describe, expect, it } from 'vitest';
 import {
   MAX_LOCKFILE_BYTES,

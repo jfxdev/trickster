@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { PluginAcquisitionError } from '@trickster/server';
+import { PluginAcquisitionError } from '@trickstarr/server';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { archiveReader } from '../../src/infrastructure/plugin-sources/archive-reader.js';
 import { attributes, END, pluginEntries, tar, tgz, type Entry } from '../support/archive.js';
@@ -212,7 +212,7 @@ function damaged(archive: Buffer): Buffer {
 describe('archives of ordinary tools', () => {
   let directory: string;
   beforeEach(() => {
-    directory = mkdtempSync(join(tmpdir(), 'trickster-archive-'));
+    directory = mkdtempSync(join(tmpdir(), 'trickstarr-archive-'));
     const root = join(directory, 'plugin');
     const deep = join(root, 'docs', 'a-long-name-'.repeat(7), 'another-long-name-'.repeat(4));
     mkdirSync(deep, { recursive: true });

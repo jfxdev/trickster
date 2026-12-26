@@ -11,7 +11,7 @@ import {
   type ProviderIdentity,
   type ResolutionOutcome,
   type SearchSettings,
-} from '@trickster/server';
+} from '@trickstarr/server';
 import { createReleaseGuid } from '../../src/application/identity/release-guid.js';
 import { createIdentityLedger } from '../../src/application/identity/verified-identities.js';
 import { createCounters } from '../../src/application/instrumentation.js';

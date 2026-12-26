@@ -11,8 +11,8 @@
     "paths": {
       "@trickstarr/sdk": ["../../packages/sdk/src/index.ts"],
       "@trickstarr/provider-testing": ["../../packages/provider-testing/src/index.ts"],
-      "@trickster/server": ["../server/src/index.ts"],
-      "@trickster/server/contract": ["../server/src/contract.ts"]
+      "@trickstarr/server": ["../server/src/index.ts"],
+      "@trickstarr/server/contract": ["../server/src/contract.ts"]
     }
   },
   "include": ["src/**/*.ts", "src/**/*.vue", "tests/**/*.ts", "vite.config.ts", "vitest.config.ts"]

@@ -86,7 +86,7 @@ describe('labels', () => {
 });
 
 it.each([
-  ['https:', 'trickster.example', false],
+  ['https:', 'trickstarr.example', false],
   ['http:', 'localhost', false],
   ['http:', 'app.localhost', false],
   ['http:', '127.0.0.1', false],

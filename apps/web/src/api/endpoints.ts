@@ -9,7 +9,7 @@ import type {
   SearchRequestDto,
   SearchResponseDto,
   ServiceStatusDto,
-} from '@trickster/server/contract';
+} from '@trickstarr/server/contract';
 import { request } from './client.js';
 
 export type Provider = ProvidersResponseDto['providers'][number];

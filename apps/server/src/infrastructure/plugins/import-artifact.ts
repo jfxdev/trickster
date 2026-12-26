@@ -18,7 +18,7 @@ export async function importArtifact(
   timeoutMs = IMPORT_TIMEOUT_MS,
 ): Promise<unknown> {
   // Names the module in stack traces, which would otherwise repeat the whole bundle.
-  const label = Buffer.from(`\n//# sourceURL=trickster-plugin:${id}\n`);
+  const label = Buffer.from(`\n//# sourceURL=trickstarr-plugin:${id}\n`);
   const url = `data:text/javascript;base64,${Buffer.concat([artifact, label]).toString('base64')}`;
 
   let timer: NodeJS.Timeout | undefined;

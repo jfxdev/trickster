@@ -72,7 +72,7 @@ describe('operator API of the web UI', () => {
   it('stays out of the public document', async () => {
     const { get } = await start();
     const document = (await get('/openapi.json', basic())).body;
-    expect(document).not.toMatch(/\/ui|x-csrf-token|trickster_session|cookie/i);
+    expect(document).not.toMatch(/\/ui|x-csrf-token|trickstarr_session|cookie/i);
   });
 
   it('has an end that the pages do not reach', async () => {
@@ -109,7 +109,7 @@ describe('plugins', () => {
       await manager.install(installRequest());
       await store.close();
       const response = await read({
-        env: { TRICKSTER_PLUGIN_MODE: 'managed', TRICKSTER_DATA_DIR: data.root },
+        env: { TRICKSTARR_PLUGIN_MODE: 'managed', TRICKSTARR_DATA_DIR: data.root },
       });
       const { mode, plugins } = response.json<PluginsResponseDto>();
       expect(response.statusCode).toBe(200);
@@ -124,10 +124,10 @@ describe('plugins', () => {
   });
 
   it('says so if the store cannot be read', async () => {
-    const data = mkdtempSync(join(tmpdir(), 'trickster-data-'));
+    const data = mkdtempSync(join(tmpdir(), 'trickstarr-data-'));
     try {
       const { app } = await start({
-        env: { TRICKSTER_PLUGIN_MODE: 'managed', TRICKSTER_DATA_DIR: data },
+        env: { TRICKSTARR_PLUGIN_MODE: 'managed', TRICKSTARR_DATA_DIR: data },
       });
       const session = await signedIn(app);
       writeFileSync(join(data, 'plugins.lock.json'), '{');

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ReleaseDto, ResolutionDto } from '@trickster/server/contract';
+import type { ReleaseDto, ResolutionDto } from '@trickstarr/server/contract';
 import { forgetSearch } from '../../src/discovery/search.js';
 import { problem, provider, release, resolution, results, SIGNED_IN } from '../support/data.js';
 import { closeAll, openApp, refreshSession, settle, type Page } from '../support/mount.js';

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { ReleaseDto, ResolutionDto } from '@trickster/server/contract';
+import type { ReleaseDto, ResolutionDto } from '@trickstarr/server/contract';
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import type { ApiError } from '../api/client.js';
 import { resolveRelease } from '../api/endpoints.js';

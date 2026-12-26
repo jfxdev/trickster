@@ -21,7 +21,7 @@ fails with `LOCKFILE_UNSUPPORTED`. To switch modes, back up the old directory an
 ```yaml
 version: 1
 plugins:
-  mode: declarative # or TRICKSTER_PLUGIN_MODE=declarative
+  mode: declarative # or TRICKSTARR_PLUGIN_MODE=declarative
   bundleDirectory: /bundles # only required for local archive paths, mounted read-only
   desired:
     - id: example-id
@@ -47,7 +47,7 @@ of the provider's ID and version. Local paths are relative to `bundleDirectory` 
 - Apply changes by deploying the configuration and restarting one server. An entry with `enabled: false` keeps its
   plugin installed without loading its code. Omit an ID to remove it. Use `desired: []` to remove the entire set.
   Omit `plugins.allow`, the manual plugin directory and all `providers.<id>.enabled` settings.
-- To update or roll back, change the pins in the declaration. Trickster uses verified files already in the store
+- To update or roll back, change the pins in the declaration. Trickstarr uses verified files already in the store
   before acquiring any archive. A boot with intact pinned files works offline, even when the original archives are
   unavailable. A damaged stored copy can be repaired from the pinned archive. Each declared plugin retains its
   previous version for offline rollback, unless `maxVersionsPerPlugin` is one. Older versions can be fetched again
@@ -63,7 +63,7 @@ of the provider's ID and version. Local paths are relative to `bundleDirectory` 
   `409 PLUGINS_DECLARATIVE`. Updating a registry tag or archive alone cannot update a running plugin.
 
 The version and both file digests identify the implementation used for search scopes and release references. Public
-release GUIDs remain stable. Existing references issued by versions of Trickster that omitted plugin digests must be
+release GUIDs remain stable. Existing references issued by versions of Trickstarr that omitted plugin digests must be
 refreshed with a new search after upgrade.
 
 ## Turn on managed mode
@@ -71,9 +71,9 @@ refreshed with a new search after upgrade.
 ```yaml
 version: 1
 data:
-  directory: /data # or TRICKSTER_DATA_DIR; absolute
+  directory: /data # or TRICKSTARR_DATA_DIR; absolute
 plugins:
-  mode: managed # or TRICKSTER_PLUGIN_MODE
+  mode: managed # or TRICKSTARR_PLUGIN_MODE
   store: # optional, these are the defaults
     maxPlugins: 50 # at most 100
     maxVersionsPerPlugin: 5 # at most 20
@@ -162,18 +162,18 @@ rolled back by itself. If the server does not start with the new version, see
 `/docs` describes every request and answer under _Administration_, and _Try it out_ works there. Two rules apply to all:
 
 - **Only the password** lets you in, as HTTP Basic with the name `admin`. The API key never does.
-- **Every change needs the header `X-Trickster-CSRF: 1`.** It keeps other sites from using a password that your browser
+- **Every change needs the header `X-Trickstarr-CSRF: 1`.** It keeps other sites from using a password that your browser
   remembers.
 
 Without TLS the answer is `TLS_REQUIRED`: see [Behind a reverse proxy](reverse-proxy.md#operators-need-tls).
 
 ```sh
-api=https://trickster.example.org/admin/v1
+api=https://trickstarr.example.org/admin/v1
 # Asks for the password. In a script, use a file that only you can read: --netrc-file
-admin() { curl -sS --fail-with-body -u admin -H 'X-Trickster-CSRF: 1' "$@"; }
+admin() { curl -sS --fail-with-body -u admin -H 'X-Trickstarr-CSRF: 1' "$@"; }
 
 # 1. Look at it. Nothing is kept or run.
-source='{"type": "npm", "package": "@example/trickster-plugin", "version": "1.2.0"}'
+source='{"type": "npm", "package": "@example/trickstarr-plugin", "version": "1.2.0"}'
 admin "$api/plugin-previews" --json "{\"source\": $source}"
 
 # 2. Compare the digest with the author's. 3. Approve exactly this archive.
@@ -210,11 +210,11 @@ The rest, with `example-id` as the plugin:
 
 ### Three questions, three answers
 
-| Question                          | In the answer | What it means                                                            |
-| --------------------------------- | ------------- | ------------------------------------------------------------------------ |
-| Is it the file that I mean?       | `integrity`   | Its digests, and whether they equal the source's or the one you sent     |
-| Who has made it?                  | `publisher`   | **Always `unverified`.** Trickster checks no signatures and attestations |
-| Do I want it to run in my server? | `approval`    | Only you can say so                                                      |
+| Question                          | In the answer | What it means                                                             |
+| --------------------------------- | ------------- | ------------------------------------------------------------------------- |
+| Is it the file that I mean?       | `integrity`   | Its digests, and whether they equal the source's or the one you sent      |
+| Who has made it?                  | `publisher`   | **Always `unverified`.** Trickstarr checks no signatures and attestations |
+| Do I want it to run in my server? | `approval`    | Only you can say so                                                       |
 
 **A matching digest does not say who has made a plugin or what it does.** `limitations` name what was not checked:
 
@@ -236,7 +236,7 @@ You choose one exact package. There is no catalog, no search and no automatic up
 | GitHub   | Repository, tag and file of a public release | The SHA-256 digest that GitHub shows, if there is one |
 | Uploaded | A `.tgz` file that you send                  | Nobody but you                                        |
 
-1. **Preview.** Trickster downloads the archive, checks its digest, and shows the manifest, the hosts the plugin
+1. **Preview.** Trickstarr downloads the archive, checks its digest, and shows the manifest, the hosts the plugin
    wants to reach, all digests, and whether it is installed already. It keeps nothing and runs nothing.
 2. **Compare the digest** with the one its author published, somewhere other than the source itself if possible.
    If `published` and `expected` are both `absent`, only this comparison protects you.
@@ -263,7 +263,7 @@ changed.
 | `INTEGRITY_MISSING`                                 | npm has no SHA-512 digest of this version, which is probably very old. Ask for a new release                                                                                                                        |
 | `PACKAGE_NOT_FOUND`                                 | Check the names. The source may be private, or have been renamed                                                                                                                                                    |
 | `ARCHIVE_INVALID`, `ARCHIVE_UNSAFE`                 | The archive is damaged, or contains links or unsafe names. Ask the author                                                                                                                                           |
-| `LAYOUT_INVALID`                                    | It is not a Trickster plugin, or was not packed as described                                                                                                                                                        |
+| `LAYOUT_INVALID`                                    | It is not a Trickstarr plugin, or was not packed as described                                                                                                                                                       |
 | `TOO_LARGE`                                         | The archive exceeds 16 MiB, 64 MiB unpacked or 1000 entries, or the plugin [its own limits](external-providers.md#install-a-plugin). If npm or GitHub describes it with more than 2 MiB, upload the archive instead |
 | `RATE_LIMITED`                                      | Wait. GitHub allows 60 requests per hour and address                                                                                                                                                                |
 | `SOURCE_REFUSED`                                    | The source denied access or asked for a challenge. GitHub also does this at its rate limit, so waiting may help. Otherwise get the archive in a way you are authorized to, and upload it                            |
@@ -291,7 +291,7 @@ The API answers with these codes. At startup and in the log they are the reason 
 | `VERSION_CONFLICT`, `VERSION_IN_USE`, `UNKNOWN_PLUGIN`, `UNKNOWN_VERSION` | The request contradicts what is installed. Look at the state again                                                                |
 
 `PLUGINS_NOT_MANAGED` means manual mode, `TLS_REQUIRED` a connection without TLS, and `FORBIDDEN` a change without the
-header `X-Trickster-CSRF: 1`. `requestId` finds the request in the log, where every change leaves the line
+header `X-Trickstarr-CSRF: 1`. `requestId` finds the request in the log, where every change leaves the line
 `administrative operation`.
 
 At startup the loader checks enabled plugins again and reports `PLUGINS_INVALID` or `PROVIDERS_INVALID`, as in
@@ -305,7 +305,7 @@ damaged, and a restart does not help: install it again.
 
 ### Safe mode
 
-Stop the normal server, set `TRICKSTER_SAFE_MODE=true`, then start the same version with the same
+Stop the normal server, set `TRICKSTARR_SAFE_MODE=true`, then start the same version with the same
 data directory and configuration. Sign in and open **Plugins → Plugin recovery**. Liveness and
 readiness still answer. Search reports that external providers are unavailable. No external
 provider discovery, acquisition, reconciliation or import occurs during startup. Safe mode holds
@@ -318,8 +318,8 @@ Use **Check next startup** to verify pinned files, manifests, SDK compatibility 
 configuration before restarting. In declarative mode preflight needs committed artifacts matching
 the mounted declaration. It does not fetch new bundles. The check runs without importing plugin code, so a bundle that
 throws during import can still fail at the next normal start. When ready, stop the server, remove
-`TRICKSTER_SAFE_MODE` and start again. Manual mode still uses the mounted configuration and plugin
-directory. Change those files outside Trickster if a manual plugin prevents normal startup.
+`TRICKSTARR_SAFE_MODE` and start again. Manual mode still uses the mounted configuration and plugin
+directory. Change those files outside Trickstarr if a manual plugin prevents normal startup.
 
 ### Back up and restore
 
@@ -357,7 +357,7 @@ The password-protected API also offers `GET /admin/v1/plugins/maintenance/prefli
 `GET /admin/v1/plugins/maintenance/backup`,
 `POST /admin/v1/plugins/maintenance/restore?trusted=true` and
 `POST /admin/v1/plugins/maintenance/migrate`. Send the restore file as `application/octet-stream`.
-Both POST requests require `X-Trickster-CSRF: 1`. The browser uses its same-origin session and
+Both POST requests require `X-Trickstarr-CSRF: 1`. The browser uses its same-origin session and
 CSRF token.
 
 ### Migrate a lockfile
@@ -385,11 +385,11 @@ A readable prior lockfile is preserved under
 `plugins/recovery/plugins.lock.json`. This is a single metadata copy. To recover previously
 removed artifact files or undo a completed restore, use a complete backup. Unreferenced artifact files can be collected after a successful restore.
 
-After `LOCKFILE_UNSUPPORTED`, start the version of Trickster that wrote the store, or restore a
-compatible backup into a fresh data directory. Trickster refuses to overwrite the state of
+After `LOCKFILE_UNSUPPORTED`, start the version of Trickstarr that wrote the store, or restore a
+compatible backup into a fresh data directory. Trickstarr refuses to overwrite the state of
 an unsupported schema, artifact layout or ownership mode.
 
-## Go back to an older Trickster
+## Go back to an older Trickstarr
 
 Versions without managed mode refuse the settings above and ignore the plugin store. Before you start one,
 remove `data`, `plugins.mode` and `plugins.store` from the configuration file, and set up the plugins as in

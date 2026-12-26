@@ -22,7 +22,7 @@ const NOT_ISOLATED = 'This document is not cross-origin isolated';
  * a real browser. Reports whatever the page complains about, which includes the content security policy.
  */
 export async function createUiHarness(engine: 'chromium' | 'webkit' = 'chromium') {
-  const directory = mkdtempSync(join(tmpdir(), 'trickster-ui-'));
+  const directory = mkdtempSync(join(tmpdir(), 'trickstarr-ui-'));
   const harness = createApiHarness();
   let browser: Browser | undefined;
   try {
@@ -33,7 +33,7 @@ export async function createUiHarness(engine: 'chromium' | 'webkit' = 'chromium'
       build: { outDir: directory, emptyOutDir: true },
     });
     const executablePath =
-      engine === 'chromium' ? process.env['TRICKSTER_TEST_BROWSER'] : undefined;
+      engine === 'chromium' ? process.env['TRICKSTARR_TEST_BROWSER'] : undefined;
     browser = await { chromium, webkit }[engine].launch(
       executablePath === undefined ? {} : { executablePath },
     );
@@ -50,7 +50,7 @@ export async function createUiHarness(engine: 'chromium' | 'webkit' = 'chromium'
         sources: SOURCES,
         uiDirectory: directory,
         ...options,
-        env: { TRICKSTER_PUBLIC_URL: '', ...options.env },
+        env: { TRICKSTARR_PUBLIC_URL: '', ...options.env },
       });
       const address = await application.start();
       return {

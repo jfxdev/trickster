@@ -43,7 +43,7 @@ const attention = computed(() =>
   </div>
 
   <NoticeBox v-if="plugins.data.value?.restartRequired" tone="warn" title="Restart required">
-    What runs differs from what is chosen, until Trickster starts again.
+    What runs differs from what is chosen, until Trickstarr starts again.
     <RouterLink to="/plugins">See the plugins</RouterLink>
   </NoticeBox>
 
@@ -76,7 +76,7 @@ const attention = computed(() =>
     <ErrorNotice v-if="providers.error.value" :error="providers.error.value" />
     <template v-else-if="providers.data.value">
       <p v-if="labelled.length === 0" class="text">
-        None are installed, so there is nobody to ask yet. Trickster comes without any.
+        None are installed, so there is nobody to ask yet. Trickstarr comes without any.
       </p>
       <ul v-else class="counts">
         <li v-for="{ label, count } in counts" :key="label.text">

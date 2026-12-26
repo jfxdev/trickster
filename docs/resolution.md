@@ -50,7 +50,7 @@ resolution:
   referenceTtlSeconds: 86400 # 604800, how long the ID of a release can be resolved
 ```
 
-IDs survive a restart. Rotating `TRICKSTER_API_KEY` ends all of them, and so does updating a plugin for its own.
+IDs survive a restart. Rotating `TRICKSTARR_API_KEY` ends all of them, and so does updating a plugin for its own.
 
 `application.counters.snapshot()` counts resolutions by result (`resolution/verified`,
 `resolution/IDENTITY_MISMATCH`), those that shared a call (`resolution-coalesced`) and their time.

@@ -22,7 +22,7 @@ import type {
 type VersionDto = PluginDto['versions'][number];
 type SourceType = PluginProvenance['type'];
 
-/** What Trickster does not check about who has made a package, for each kind of source (ADR 019). */
+/** What Trickstarr does not check about who has made a package, for each kind of source (ADR 019). */
 const PUBLISHER_LIMITATIONS = {
   local: ['UPLOADED'],
   npm: ['NPM_SIGNATURE_NOT_CHECKED', 'NPM_PROVENANCE_NOT_CHECKED'],

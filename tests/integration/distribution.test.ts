@@ -86,7 +86,7 @@ describe('container image', () => {
     const { syscalls, ...rest } = JSON.parse(read('docker/seccomp.json')) as {
       syscalls: { names: string[]; args?: unknown; comment?: string }[];
     };
-    const added = syscalls.filter((rule) => rule.comment?.startsWith('Trickster:'));
+    const added = syscalls.filter((rule) => rule.comment?.startsWith('Trickstarr:'));
     const original = syscalls.filter((rule) => !added.includes(rule));
 
     // seccomp/default.json of github.com/moby/profiles at seccomp/v0.3.0, without white space.
@@ -123,7 +123,7 @@ describe('release gate', () => {
     isPrivate?: boolean;
   }): Promise<{ code: number; output: string }> {
     const { issue = completed, environment = reviewed, isPrivate = false } = options;
-    const root = mkdtempSync(join(tmpdir(), 'trickster-gate-'));
+    const root = mkdtempSync(join(tmpdir(), 'trickstarr-gate-'));
     const answers: Record<string, unknown> = {
       '/repos/owner/name/issues/9': issue,
       '/repos/owner/name/environments/release': environment,

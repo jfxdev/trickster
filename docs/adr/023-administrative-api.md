@@ -6,7 +6,7 @@ services of [ADR 016](016-plugin-store.md), [ADR 019](019-plugin-artifact-source
 
 ## Context
 
-Trickster can fetch, check, store, update and roll back plugins, but nothing lets an operator ask for it. The web UI (#39)
+Trickstarr can fetch, check, store, update and roll back plugins, but nothing lets an operator ask for it. The web UI (#39)
 and scripts need the same operations. A plugin runs with all rights of the server, so whoever can reach these operations
 can run code. There are two credentials, a session for the browser, and no TLS in the server itself.
 
@@ -20,7 +20,7 @@ The administrative command line of the original issue is postponed until after t
 | ----------------------------- | -------------------------------- | --------------------- |
 | For                           | Scripts of the operator, Swagger | The web UI            |
 | Authentication                | HTTP Basic, the password         | Session (ADR 021)     |
-| Against other sites           | `X-Trickster-CSRF: 1`            | `X-CSRF-Token`        |
+| Against other sites           | `X-Trickstarr-CSRF: 1`           | `X-CSRF-Token`        |
 | In the OpenAPI document       | Yes                              | No: private to the UI |
 | The API key, or the other one | 401                              | 401                   |
 
@@ -55,7 +55,7 @@ They are three objects in every preview, and no field of one is derived from ano
 
 1. **`integrity`** says which file this is: its digests, and whether they equal the one that the source publishes
    (`published`) and the one that the operator already had (`expected`).
-2. **`publisher`** says who has made it. **`identity` is always `unverified`.** Trickster checks neither npm signatures nor
+2. **`publisher`** says who has made it. **`identity` is always `unverified`.** Trickstarr checks neither npm signatures nor
    attestations (ADR 019), and a matching digest does not change that. The field is there so that no client can overlook
    it, and so that verification can be added without a new meaning for an old field.
 3. **`approval`** is the decision of the operator. A preview says `required`, whatever the first two say.
@@ -95,9 +95,9 @@ commands do not exist, and unknown fields are refused instead of ignored.
 `/admin`, `/ui/api`. This comes before the credential is looked at, and without `WWW-Authenticate`, so that no browser asks
 for a password that would then travel unprotected.
 
-- The server knows about TLS from `X-Forwarded-Proto` of a **trusted proxy** (`TRICKSTER_TRUSTED_PROXIES`), and only the
+- The server knows about TLS from `X-Forwarded-Proto` of a **trusted proxy** (`TRICKSTARR_TRUSTED_PROXIES`), and only the
   last value counts, which that proxy has written. From anybody else the header means nothing.
-- `TRICKSTER_ALLOW_INSECURE_HTTP=true` turns it off, for a machine or network where that is acceptable. The default is the
+- `TRICKSTARR_ALLOW_INSECURE_HTTP=true` turns it off, for a machine or network where that is acceptable. The default is the
   safe one, and the message names both ways out.
 - **There is no exception for `127.0.0.1`.** A proxy on the same machine that was not configured looks exactly like a
   local browser, and would open administration to the network without any sign.
@@ -108,7 +108,7 @@ for a password that would then travel unprotected.
 ### CSRF for HTTP Basic
 
 A browser that was at `/docs` repeats the password with requests that other sites cause. So every change needs the header
-`X-Trickster-CSRF: 1`. A page of another origin can only send it after asking (CORS), and this server never agrees. If
+`X-Trickstarr-CSRF: 1`. A page of another origin can only send it after asking (CORS), and this server never agrees. If
 `Sec-Fetch-Site` is there, it has to be `same-origin`. The header is not a secret, and needs no state.
 
 ### Errors

@@ -21,5 +21,5 @@ export const manifest: ProviderManifest = providerManifestSchema.parse({
   ratePolicy: { requestsPerSecond: 1, burst: 2, maxConcurrency: 1 },
   cachePolicy: { searchTtlSeconds: 300, emptyTtlSeconds: 30, healthTtlSeconds: 30 },
   configSchema: z.toJSONSchema(configSchema, { io: 'input' }) as JsonObject,
-  maintainers: [{ name: 'Trickster maintainers' }],
+  maintainers: [{ name: 'Trickstarr maintainers' }],
 });

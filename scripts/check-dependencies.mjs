@@ -21,14 +21,14 @@ const POLICY = {
       'yaml',
       'zod',
     ],
-    devDependencies: ['@trickster/provider-mock', '@trickstarr/provider-testing'],
+    devDependencies: ['@trickstarr/provider-mock', '@trickstarr/provider-testing'],
   },
   'apps/web': {
     dependencies: ['@lucide/vue', 'primevue', 'vue', 'vue-router'],
     devDependencies: [
       '@trickstarr/provider-testing',
       '@trickstarr/sdk',
-      '@trickster/server',
+      '@trickstarr/server',
       '@vitejs/plugin-vue',
       'axe-core',
       'happy-dom',

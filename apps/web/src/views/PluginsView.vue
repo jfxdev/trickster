@@ -122,8 +122,8 @@ const sourceOf = ({ versions, desiredVersion }: Plugin) =>
     >
       <template v-if="data.mode === 'declarative'">No plugins are declared.</template>
       <template v-else>
-        No plugin is installed. Trickster comes without any, and has no catalog. You choose one from
-        npm, a GitHub release or a file.
+        No plugin is installed. Trickstarr comes without any, and has no catalog. You choose one
+        from npm, a GitHub release or a file.
       </template>
     </EmptyState>
     <ul v-if="data.plugins.length > 0" class="list" aria-label="Installed plugins">
@@ -156,7 +156,7 @@ const sourceOf = ({ versions, desiredVersion }: Plugin) =>
   <p v-else-if="!error" class="muted">Asking the server…</p>
   <PluginRecovery v-if="status" :status="status" @restored="reload" />
   <p class="section muted text">
-    Installed plugins run as trusted code inside the Trickster process and are not sandboxed.
+    Installed plugins run as trusted code inside the Trickstarr process and are not sandboxed.
     Install only code that you trust, for sources that you may use.
   </p>
 

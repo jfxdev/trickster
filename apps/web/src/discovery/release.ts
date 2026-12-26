@@ -1,4 +1,4 @@
-import type { AlternativeDto, IdentityDto } from '@trickster/server/contract';
+import type { AlternativeDto, IdentityDto } from '@trickstarr/server/contract';
 import { formatValue } from '../app/format.js';
 import type { Label } from '../app/labels.js';
 
@@ -13,7 +13,7 @@ export const identityLabel = ({ status }: IdentityDto): Label =>
   })[status] as Label;
 
 export const IDENTITY_TEXT: Readonly<Record<IdentityDto['status'], string>> = {
-  verified: 'Trickster has computed the info hash from the torrent metadata.',
+  verified: 'Trickstarr has computed the info hash from the torrent metadata.',
   declared: 'The source states this info hash. Nobody has checked it.',
   unknown: 'The source states no info hash.',
 };

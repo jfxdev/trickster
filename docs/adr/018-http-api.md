@@ -95,7 +95,7 @@ the ID expires, and nothing else. A wrong signature counts as a wrong API key. T
 in a log or in the REST API does not become a permission.
 
 The answer is the torrent metadata or a redirect to the magnet link that the resolution has rewritten. File names keep
-only harmless ASCII characters. Trickster opens no address from an artifact.
+only harmless ASCII characters. Trickstarr opens no address from an artifact.
 
 ### Addresses and proxies
 

@@ -1,4 +1,4 @@
-# Trickster container image. See docs/container.md and docs/adr/012-container-distribution.md.
+# Trickstarr container image. See docs/container.md and docs/adr/012-container-distribution.md.
 #
 # Every input is pinned: base images and archives by digest, npm packages by the lockfile and
 # Ubuntu packages by an archive snapshot. No build argument may ever hold a secret.
@@ -22,7 +22,7 @@ COPY providers/mock/package.json providers/mock/
 
 # Production dependencies of the server only.
 FROM manifests AS dependencies
-RUN pnpm install --frozen-lockfile --prod --filter-prod "@trickster/server..." \
+RUN pnpm install --frozen-lockfile --prod --filter-prod "@trickstarr/server..." \
   # Holds timestamps and build paths, which would differ in every build.
   && find . -name .modules.yaml -o -name .pnpm-workspace-state-v1.json | xargs rm -f \
   # Playwright's tools for people: trace viewer, recorder and dashboard.
@@ -41,7 +41,7 @@ COPY apps/web/index.html apps/web/tsconfig.json apps/web/vite.config.ts apps/web
 COPY apps/web/public apps/web/public
 COPY apps/web/src apps/web/src
 # The notices of what is in the bundle go to the other licenses instead of to the browser.
-RUN pnpm --filter @trickster/web build \
+RUN pnpm --filter @trickstarr/web build \
   && mkdir -p licenses/web && mv apps/web/dist/.vite/license.md licenses/web/ \
   && rm -r apps/web/dist/.vite
 
@@ -90,8 +90,8 @@ RUN --mount=type=bind,from=toolchain,source=/etc/ssl/certs/ca-certificates.crt,t
     find / -xdev -type f -perm /6000 -exec chmod a-s {} +; \
     rm -rf /etc/apt/apt.conf.d/99build /var/lib/apt/lists/* /var/cache/apt/* /var/cache/debconf/* \
       /var/cache/ldconfig/* /var/cache/fontconfig/* /var/log/*; \
-    echo 'trickster:x:10001:10001::/tmp:/usr/sbin/nologin' >> /etc/passwd; \
-    echo 'trickster:x:10001:' >> /etc/group; \
+    echo 'trickstarr:x:10001:10001::/tmp:/usr/sbin/nologin' >> /etc/passwd; \
+    echo 'trickstarr:x:10001:' >> /etc/group; \
     mkdir -p /data /plugins; \
     chown 10001:10001 /data
 
@@ -119,14 +119,14 @@ COPY docker/healthcheck.mjs docker/
 ENV NODE_ENV=production \
     HOME=/tmp \
     PLAYWRIGHT_BROWSERS_PATH=/opt/browsers \
-    TRICKSTER_HOST=0.0.0.0 \
-    TRICKSTER_PORT=8080
+    TRICKSTARR_HOST=0.0.0.0 \
+    TRICKSTARR_PORT=8080
 
 ARG VERSION=0.0.0-dev
 ARG REVISION=unknown
-LABEL org.opencontainers.image.title="Trickster" \
+LABEL org.opencontainers.image.title="Trickstarr" \
       org.opencontainers.image.description="Discovery and torrent metadata resolution for authorized sources" \
-      org.opencontainers.image.source="https://github.com/jfxdev/trickster" \
+      org.opencontainers.image.source="https://github.com/jfxdev/trickstarr" \
       org.opencontainers.image.version="$VERSION" \
       org.opencontainers.image.revision="$REVISION"
 

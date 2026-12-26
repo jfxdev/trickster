@@ -20,6 +20,7 @@ export class Secret {
 
   /** A 32-byte key for one purpose. It changes with the secret and does not reveal it. */
   deriveKey(purpose: string): Buffer {
+    // The former name of the project, on purpose: another label would change every GUID (ADR 028).
     return Buffer.from(hkdfSync('sha256', this.#digest, '', `trickster/${purpose}`, 32));
   }
 
@@ -63,7 +64,8 @@ function isRedisUrl(value: string): boolean {
   );
 }
 
-const PLACEHOLDER = /change[-_ ]?me|replace[-_ ]?me|^(password|trickster|secret|admin|example)/i;
+const PLACEHOLDER =
+  /change[-_ ]?me|replace[-_ ]?me|^(password|trickst(?:er|arr)|secret|admin|example)/i;
 
 function weakness(value: string, minLength: number, allowed: RegExp): string | undefined {
   if (value === '') return 'is required';
@@ -74,21 +76,21 @@ function weakness(value: string, minLength: number, allowed: RegExp): string | u
 }
 
 export function loadSecrets(env: NodeJS.ProcessEnv): Secrets {
-  const password = env['TRICKSTER_PASSWORD'] ?? '';
-  const apiKey = env['TRICKSTER_API_KEY'] ?? '';
-  const redisUrl = env['TRICKSTER_REDIS_URL'] ?? '';
+  const password = env['TRICKSTARR_PASSWORD'] ?? '';
+  const apiKey = env['TRICKSTARR_API_KEY'] ?? '';
+  const redisUrl = env['TRICKSTARR_REDIS_URL'] ?? '';
   const checks = [
-    ['TRICKSTER_PASSWORD', weakness(password, 12, /^[\x20-\x7E]+$/)],
-    ['TRICKSTER_API_KEY', weakness(apiKey, 32, /^[\x21-\x7E]+$/)],
+    ['TRICKSTARR_PASSWORD', weakness(password, 12, /^[\x20-\x7E]+$/)],
+    ['TRICKSTARR_API_KEY', weakness(apiKey, 32, /^[\x21-\x7E]+$/)],
   ] as const;
   const issues = checks.flatMap(([name, issue]) =>
     issue === undefined ? [] : [`${name} ${issue}`],
   );
   if (issues.length === 0 && password === apiKey) {
-    issues.push('TRICKSTER_PASSWORD and TRICKSTER_API_KEY must differ');
+    issues.push('TRICKSTARR_PASSWORD and TRICKSTARR_API_KEY must differ');
   }
   if (redisUrl !== '' && !isRedisUrl(redisUrl)) {
-    issues.push('TRICKSTER_REDIS_URL must be a redis:// or rediss:// URL');
+    issues.push('TRICKSTARR_REDIS_URL must be a redis:// or rediss:// URL');
   }
   if (issues.length > 0) throw new AppError('SECRETS_INVALID', 'Invalid secrets', issues);
   return Object.freeze({

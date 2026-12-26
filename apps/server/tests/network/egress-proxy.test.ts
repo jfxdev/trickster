@@ -464,6 +464,6 @@ describe('the identity shown to the browser', () => {
     expect(other.pin).not.toBe(identity.pin);
     const certificate = new X509Certificate(identity.cert);
     expect(certificate.verify(certificate.publicKey)).toBe(true);
-    expect(certificate.subject).toBe('CN=Trickster egress');
+    expect(certificate.subject).toBe('CN=Trickstarr egress');
   });
 });

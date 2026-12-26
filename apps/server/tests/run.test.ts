@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { AppError, type Application } from '@trickster/server';
+import { AppError, type Application } from '@trickstarr/server';
 import { run, type Host } from '../src/run.js';
 import { ENV, PASSWORD } from '../../../tests/support/env.js';
 
@@ -33,13 +33,13 @@ describe('run', () => {
 
   it('reports startup problems without secret values', async () => {
     const { value, written, exit } = host();
-    const env = { TRICKSTER_PASSWORD: PASSWORD };
+    const env = { TRICKSTARR_PASSWORD: PASSWORD };
     await expect(run({ ...value, env })).resolves.toBeUndefined();
     expect(exit).toHaveBeenCalledWith(1);
     expect(JSON.parse(written[0] ?? '{}')).toMatchObject({
       level: 'fatal',
       code: 'SECRETS_INVALID',
-      issues: ['TRICKSTER_API_KEY is required'],
+      issues: ['TRICKSTARR_API_KEY is required'],
     });
     expect(written.join('')).not.toContain(PASSWORD);
   });

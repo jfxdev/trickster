@@ -9,14 +9,14 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const repository = fileURLToPath(new URL('..', import.meta.url));
-const REPOSITORY_URL = 'git+https://github.com/jfxdev/trickster.git';
+const REPOSITORY_URL = 'git+https://github.com/jfxdev/trickstarr.git';
 const SHIPPED = /^(LICENSE|README\.md|package\.json|dist\/[\w./-]+\.(js|d\.ts)(\.map)?)$/;
 
 const run = (command, args, cwd) => execFileSync(command, args, { cwd, encoding: 'utf8' });
 const json = (text) => JSON.parse(text);
 const sha256 = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
 
-const work = mkdtempSync(join(tmpdir(), 'trickster-packages-'));
+const work = mkdtempSync(join(tmpdir(), 'trickstarr-packages-'));
 const output = process.argv[2] === undefined ? join(work, 'packages') : resolve(process.argv[2]);
 mkdirSync(output, { recursive: true });
 

@@ -49,7 +49,7 @@ const selection = named(
   {
     description:
       'What to download. It names a source; URLs, other registries and paths are refused.',
-    examples: [{ type: 'npm', package: '@example/trickster-plugin', version: '1.2.0' }],
+    examples: [{ type: 'npm', package: '@example/trickstarr-plugin', version: '1.2.0' }],
   },
 );
 
@@ -152,7 +152,7 @@ const publisher = named(
   }),
   {
     description:
-      'Who has made the package. Trickster cannot verify that yet, so it is always `unverified`. **Matching ' +
+      'Who has made the package. Trickstarr cannot verify that yet, so it is always `unverified`. **Matching ' +
       'digests do not change that:** they show which file this is, not whose.',
     examples: [
       {

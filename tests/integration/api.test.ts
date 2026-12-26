@@ -2,7 +2,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createFixtureScraper } from '@trickstarr/provider-testing';
-import { createApplication, type Application } from '@trickster/server';
+import { createApplication, type Application } from '@trickstarr/server';
 import { build } from 'esbuild';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { all, one, parseXml } from '../../apps/server/tests/support/xml.js';
@@ -14,7 +14,7 @@ import { sampleManifestInput } from '../support/sample-provider.js';
 const fixture = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const plugins = pluginDirectory();
 const logs = captureLogs();
-const PUBLIC_URL = 'https://trickster.example';
+const PUBLIC_URL = 'https://trickstarr.example';
 const key = { 'x-api-key': API_KEY };
 const magnet = `magnet:?xt=urn:btih:${'a'.repeat(40)}`;
 let application: Application;
@@ -38,7 +38,7 @@ beforeAll(async () => {
   const [bundle] = outputFiles;
   if (bundle === undefined) throw new Error('esbuild wrote nothing');
   const pin = plugins.install('sample', JSON.stringify(sampleManifestInput), bundle.contents);
-  const config = join(plugins.base, 'trickster.yaml');
+  const config = join(plugins.base, 'trickstarr.yaml');
   const settings = {
     version: 1,
     plugins: { allow: [pin] },
@@ -49,10 +49,10 @@ beforeAll(async () => {
   application = await createApplication({
     env: {
       ...ENV,
-      TRICKSTER_LOG_LEVEL: 'debug',
-      TRICKSTER_CONFIG_FILE: config,
-      TRICKSTER_PLUGIN_DIR: plugins.root,
-      TRICKSTER_PUBLIC_URL: PUBLIC_URL,
+      TRICKSTARR_LOG_LEVEL: 'debug',
+      TRICKSTARR_CONFIG_FILE: config,
+      TRICKSTARR_PLUGIN_DIR: plugins.root,
+      TRICKSTARR_PUBLIC_URL: PUBLIC_URL,
     },
     scrapers: {
       create: (manifest, { signal }) =>

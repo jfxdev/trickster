@@ -54,7 +54,7 @@ export interface EgressProxy {
   close(): Promise<void>;
 }
 
-const USERNAME = 'trickster';
+const USERNAME = 'trickstarr';
 
 // These belong to one connection, not to the message.
 const HOP_BY_HOP = new Set([

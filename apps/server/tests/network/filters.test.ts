@@ -4,14 +4,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createFakeLogger } from '@trickstarr/provider-testing';
-import { DEFAULT_LIMITS } from '@trickster/server';
+import { DEFAULT_LIMITS } from '@trickstarr/server';
 import { afterAll, describe, expect, it } from 'vitest';
 import { createAdBlocker } from '../../src/infrastructure/scraper/ad-blocker.js';
 import { loadFilterLists } from '../../src/infrastructure/scraper/filter-lists.js';
 import { createNetworkRuntime } from '../../src/infrastructure/scraper/network-runtime.js';
 import { systemClock } from '../../src/infrastructure/system-clock.js';
 
-const root = mkdtempSync(join(tmpdir(), 'trickster-filters-'));
+const root = mkdtempSync(join(tmpdir(), 'trickstarr-filters-'));
 afterAll(() => {
   rmSync(root, { recursive: true, force: true });
 });
@@ -45,7 +45,7 @@ describe('filter lists', () => {
 
   it('adds a downloaded list that matches its digest', () => {
     const at = directory('good', {
-      'trickster.txt': '',
+      'trickstarr.txt': '',
       'filters.lock.json': lock(),
       'vendor/extra.txt': RULE,
     });
@@ -55,7 +55,7 @@ describe('filter lists', () => {
   });
 
   it('starts without a list that was not downloaded, and says so', async () => {
-    const at = directory('absent', { 'trickster.txt': '', 'filters.lock.json': lock() });
+    const at = directory('absent', { 'trickstarr.txt': '', 'filters.lock.json': lock() });
     expect(loadFilterLists(at).missing).toEqual(['extra.txt']);
 
     const logger = createFakeLogger();
@@ -72,12 +72,12 @@ describe('filter lists', () => {
 
   it.each([
     ['a changed list', { 'filters.lock.json': lock(), 'vendor/extra.txt': `${RULE}@@*\n` }],
-    ['no built-in list', { 'filters.lock.json': lock(), 'trickster.txt': undefined }],
+    ['no built-in list', { 'filters.lock.json': lock(), 'trickstarr.txt': undefined }],
     ['no lock', {}],
     ['a lock that is not JSON', { 'filters.lock.json': '{' }],
     ['a malformed lock', { 'filters.lock.json': '{"version":2}' }],
   ])('refuses to start with %s', (name, files) => {
-    const present = Object.entries({ 'trickster.txt': '', ...files }).filter(
+    const present = Object.entries({ 'trickstarr.txt': '', ...files }).filter(
       (entry): entry is [string, string] => entry[1] !== undefined,
     );
     const at = directory(name.replaceAll(' ', '-'), Object.fromEntries(present));
@@ -86,7 +86,7 @@ describe('filter lists', () => {
 
   it('refuses a file that cannot be read', () => {
     const at = directory('unreadable', {});
-    mkdirSync(join(root, 'unreadable', 'trickster.txt'));
+    mkdirSync(join(root, 'unreadable', 'trickstarr.txt'));
     expect(() => loadFilterLists(at)).toThrow('Invalid filter assets');
   });
 });

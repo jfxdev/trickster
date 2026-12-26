@@ -7,7 +7,7 @@ import { createServer } from 'node:https';
 import { connect, type AddressInfo, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { NetworkOverrides } from '@trickster/server';
+import type { NetworkOverrides } from '@trickstarr/server';
 
 export const SITE = 'site.fixture.example';
 export const CDN = 'cdn.fixture.example';
@@ -17,7 +17,7 @@ export const PROVIDER_HOSTS = ['catalog.mock.example', 'files.sample.example'];
 export const PUBLIC_ADDRESS = '93.184.215.14';
 
 function certificates(hosts: readonly string[]) {
-  const directory = mkdtempSync(join(tmpdir(), 'trickster-tls-'));
+  const directory = mkdtempSync(join(tmpdir(), 'trickstarr-tls-'));
   const openssl = (...args: string[]) => execFileSync('openssl', args, { stdio: 'pipe' });
   const at = (name: string) => join(directory, name);
   const key = ['-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes'];

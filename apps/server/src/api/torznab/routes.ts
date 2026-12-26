@@ -69,7 +69,7 @@ export function createTorznabRoutes(options: TorznabOptions): FastifyPluginCallb
     const wanted = readRequest(parameters, supported(), newest);
     if (wanted.type === 'caps') return reply.type(XML).send(writeCaps(supported()));
     if (publicUrl === undefined) {
-      throw failed(503, 'TRICKSTER_PUBLIC_URL is not set, so no links can be made');
+      throw failed(503, 'TRICKSTARR_PUBLIC_URL is not set, so no links can be made');
     }
     const { feed } = wanted;
     const window = await readWindow(feed, services, limits, clientSignal(reply));

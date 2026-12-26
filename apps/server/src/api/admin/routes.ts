@@ -369,7 +369,7 @@ export function createAdminRoutes(
         reply.raw.once('close', backup.close);
         return reply
           .type(BACKUP)
-          .header('content-disposition', 'attachment; filename="trickster-plugins.backup"')
+          .header('content-disposition', 'attachment; filename="trickstarr-plugins.backup"')
           .header('content-length', backup.size)
           .send(backup.bytes);
       },
@@ -412,7 +412,7 @@ export function createAdminRoutes(
           return sendProblem(reply, {
             status: 415,
             code: 'UNSUPPORTED_MEDIA_TYPE',
-            message: 'Send the Trickster backup as application/octet-stream',
+            message: 'Send the Trickstarr backup as application/octet-stream',
           });
         }
         try {

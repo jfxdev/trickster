@@ -15,7 +15,7 @@ const LATENCY_MS = 20;
 const RELEASES = 100;
 const CONCURRENCY = 8; // The default of `search.concurrency`.
 const { signal } = new AbortController();
-const directory = mkdtempSync(join(tmpdir(), 'trickster-bench-'));
+const directory = mkdtempSync(join(tmpdir(), 'trickstarr-bench-'));
 
 const release = (provider, index) => ({
   ref: `${provider}:${index}`,
@@ -58,15 +58,15 @@ const synthetic = (id) =>
 
 async function measure(count) {
   const ids = Array.from({ length: count }, (_, index) => `bench-${index}`);
-  const file = join(directory, 'trickster.yaml');
+  const file = join(directory, 'trickstarr.yaml');
   const enabled = ids.map((id) => `  ${id}: { enabled: true }`).join('\n');
   writeFileSync(file, `version: 1\nproviders:\n${enabled}\n`);
   const application = await createApplication({
     env: {
-      TRICKSTER_PASSWORD: 'benchmark-only-password',
-      TRICKSTER_API_KEY: 'benchmark-only-key-'.repeat(3),
-      TRICKSTER_LOG_LEVEL: 'silent',
-      TRICKSTER_CONFIG_FILE: file,
+      TRICKSTARR_PASSWORD: 'benchmark-only-password',
+      TRICKSTARR_API_KEY: 'benchmark-only-key-'.repeat(3),
+      TRICKSTARR_LOG_LEVEL: 'silent',
+      TRICKSTARR_CONFIG_FILE: file,
     },
     loader: staticProviderLoader(ids.map(synthetic)),
   });

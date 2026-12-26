@@ -44,7 +44,7 @@ describe('signing in', () => {
     const { app } = await start();
     const cookie = String((await login(app)).headers['set-cookie']);
     // No `Path`: the browser takes the directory of the endpoint, with whatever a proxy puts before it.
-    expect(cookie).toMatch(/^trickster_session=[\w-]{43}; HttpOnly; SameSite=Strict; Secure$/);
+    expect(cookie).toMatch(/^trickstarr_session=[\w-]{43}; HttpOnly; SameSite=Strict; Secure$/);
   });
 
   it.each([
@@ -55,7 +55,7 @@ describe('signing in', () => {
     ['the page has none', 'https://a.example', 'http://localhost:8080', false],
     ['the origin is hidden', 'https://a.example', 'null', true],
   ])('decides about `Secure` when %s', async (_name, publicUrl, origin, secure) => {
-    const { app } = await start({ env: { TRICKSTER_PUBLIC_URL: publicUrl } });
+    const { app } = await start({ env: { TRICKSTARR_PUBLIC_URL: publicUrl } });
     const response = await login(app, PASSWORD, origin === undefined ? {} : { origin });
     expect(String(response.headers['set-cookie']).includes('Secure')).toBe(secure);
   });
@@ -141,7 +141,7 @@ describe('signing out', () => {
     });
     expect(response.statusCode).toBe(204);
     expect(response.headers['set-cookie']).toBe(
-      'trickster_session=; HttpOnly; SameSite=Strict; Secure; Max-Age=0',
+      'trickstarr_session=; HttpOnly; SameSite=Strict; Secure; Max-Age=0',
     );
     expect((await app.inject({ url: '/ui/api/session', headers: read })).json()).toEqual(NOBODY);
     expect((await app.inject({ url: '/ui/api/status', headers: read })).statusCode).toBe(401);
@@ -168,8 +168,8 @@ describe('access to the operator API', () => {
       {},
       KEY,
       basic(),
-      { cookie: `trickster_session=${'A'.repeat(43)}` },
-      { cookie: 'trickster_session=short' },
+      { cookie: `trickstarr_session=${'A'.repeat(43)}` },
+      { cookie: 'trickstarr_session=short' },
       { cookie: `other=1; x${read.cookie}` },
     ]) {
       const response = await app.inject({ url, headers });

@@ -14,8 +14,8 @@ afterEach(() => {
 });
 
 it('starts with the page that fits the session', async () => {
-  localStorage.setItem('trickster.theme', 'dark');
-  localStorage.setItem('trickster.shortcuts', 'off');
+  localStorage.setItem('trickstarr.theme', 'dark');
+  localStorage.setItem('trickstarr.shortcuts', 'off');
   fakeServer({ 'GET session': SIGNED_OUT });
   await import('../../src/main.js');
   await settle();

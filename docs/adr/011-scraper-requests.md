@@ -48,7 +48,7 @@ the fixture scraper does the same.
 Credentials and `Authorization`, cookies and sessions, `User-Agent`, `Referer`, `Origin`, plain
 HTTP, other ports and other methods. A source that needs one of these needs its own issue: source
 credentials require a decision about storage, redaction and scope. The runtime always identifies
-itself as `Trickster`.
+itself as `Trickstarr`.
 
 ## Compatibility
 
