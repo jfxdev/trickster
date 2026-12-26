@@ -138,7 +138,7 @@ archive of your own is the body itself:
 
 ```sh
 admin "$api/plugin-previews/upload" -H 'Content-Type: application/gzip' --data-binary @plugin.tgz
-admin "$api/plugin-installations/upload?trusted=true&archiveDigest=$digest" \
+admin "$api/plugin-installations/upload?trusted=true" --url-query "archiveDigest=$digest" \
   -H 'Content-Type: application/gzip' --data-binary @plugin.tgz
 ```
 
@@ -152,6 +152,8 @@ The rest, with `example-id` as the plugin:
 | `POST /plugins/example-id/rollback`         | `{"version": "…"}`, which has to be `previousVersion`                                           |
 | `DELETE /plugins/example-id/versions/1.2.0` |                                                                                                 |
 | `DELETE /plugins/example-id`                |                                                                                                 |
+
+`--url-query` needs curl 7.87. It encodes the `+` that a `sha512-…` digest may contain, and that would become a space otherwise.
 
 [An update](#update) takes the two digests of the installed version from `GET /plugins/example-id`. Every change answers with the new state of all plugins. Repeating one is safe.
 

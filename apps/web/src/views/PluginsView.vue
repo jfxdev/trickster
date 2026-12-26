@@ -11,18 +11,19 @@ import StatusTag from '../components/StatusTag.vue';
 const { data, error, isLoading, reload } = useLoad(fetchPlugins);
 type Version = Plugin['versions'][number];
 
-function labelOf({ enabled, activeVersion, pendingActivation }: Plugin): Label {
-  if (pendingActivation) {
-    return { text: enabled ? 'Starts with a restart' : 'Stops with a restart', tone: 'warn' };
-  }
-  return activeVersion === null
-    ? { text: 'Disabled', tone: 'neutral' }
-    : { text: 'Running', tone: 'ok' };
-}
+/** Whether it serves, which can end before the restart. See ADR 022. */
+const LABELS: Readonly<Record<Plugin['state'], Label>> = {
+  active: { text: 'Running', tone: 'ok' },
+  disabled: { text: 'Disabled', tone: 'neutral' },
+  draining: { text: 'Draining', tone: 'warn' },
+  stopped: { text: 'Stopped, still loaded', tone: 'warn' },
+  'activation-pending': { text: 'Starts with a restart', tone: 'warn' },
+  'version-pending': { text: 'Changes with a restart', tone: 'warn' },
+};
 
 function rolesOf(plugin: Plugin, { version }: Version): string {
   const roles = [
-    ...(plugin.activeVersion === version ? ['running'] : []),
+    ...(plugin.activeVersion === version ? ['loaded'] : []),
     ...(plugin.desiredVersion === version ? ['chosen'] : []),
     ...(plugin.previousVersion === version ? ['previous'] : []),
   ];
@@ -52,7 +53,7 @@ function originOf({ source }: Version): string {
       administrative API can do it.
     </NoticeBox>
     <NoticeBox v-if="data?.restartRequired" tone="warn" title="Restart required">
-      What runs differs from what is chosen. Changes take effect when Trickster starts again.
+      What is loaded differs from what is chosen. That ends when Trickster starts again.
     </NoticeBox>
   </div>
   <ErrorNotice v-if="error" :error="error" />
@@ -67,7 +68,7 @@ function originOf({ source }: Version): string {
     <article v-for="plugin in data.plugins" :key="plugin.id" class="section">
       <header>
         <h2 class="mono">{{ plugin.id }}</h2>
-        <StatusTag :label="labelOf(plugin)" />
+        <StatusTag :label="LABELS[plugin.state]" />
       </header>
       <div v-for="version in plugin.versions" :key="version.version" class="version">
         <h3>
@@ -93,10 +94,10 @@ function originOf({ source }: Version): string {
       </div>
     </article>
     <section v-if="data.removed.length > 0" class="section">
-      <h2>Removed, but running until the restart</h2>
+      <h2>Removed, but loaded until the restart</h2>
       <ul>
         <li v-for="plugin in data.removed" :key="plugin.id" class="mono">
-          {{ plugin.id }} {{ plugin.version }}
+          {{ plugin.id }} {{ plugin.version }} <StatusTag :label="LABELS[plugin.state]" />
         </li>
       </ul>
     </section>

@@ -70,7 +70,8 @@ needs a new version of the lockfile, and is left to a later issue.
   source that changes its mind after the preview changes nothing.
 - An update takes `trusted: true` and the digests of the **installed files**. `selectVersion` compares them in the same
   change of the store, after which the files are read and checked again.
-- A rollback takes only the version: it was approved, and ran.
+- A rollback takes only the version: it was approved before. It need not have run, if no version ran when another was
+  selected.
 - A schema admits no `trusted: false` and no missing digest, and the services check both again.
 
 ### What a request can name
