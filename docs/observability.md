@@ -4,13 +4,13 @@ The reasons are in [ADR 028](adr/028-observability.md).
 
 ## Health
 
-| Question                            | Where to look                                   |
-| ----------------------------------- | ----------------------------------------------- |
-| Does the process answer?            | `GET /healthz`. If not, restart it              |
-| Does it accept work?                | `GET /readyz`. It is 503 only while it stops    |
-| Is a source refusing or failing?    | `trickster_source_health`, `/api/v1/providers`  |
-| What went wrong with one provider?  | [Provider diagnostics](provider-diagnostics.md) |
-| Which request does a log line mean? | `requestId`, which every error response repeats |
+| Question                            | Where to look                                                            |
+| ----------------------------------- | ------------------------------------------------------------------------ |
+| Does the process answer?            | `GET /healthz`. If not, restart it                                       |
+| Does it accept work?                | `GET /readyz`. It is 503 only while it stops                             |
+| Is a source refusing or failing?    | `trickster_source_health`, `/api/v1/providers`                           |
+| What went wrong with one provider?  | [Provider diagnostics](provider-diagnostics.md)                          |
+| Which request does a log line mean? | `requestId`, which every error in JSON repeats. Torznab errors have none |
 
 **A failing source changes neither `/healthz` nor `/readyz`,** because a restart does not help against it. It would also
 forget the cooldown and ask the source again too early.
@@ -27,7 +27,8 @@ scrape_configs:
 ```
 
 Labels name providers, routes and fixed values. No metric has a query, a title, a release, an address or a secret. All
-counts begin at zero when the server starts. Series with labels appear with the first event.
+counts begin at zero when the server starts. Counts and histograms with labels appear with the
+first event. Gauges, and the totals of queues and caches, are there from the start.
 
 | Metric                                                                   | Labels                             | Meaning                                                                                |
 | ------------------------------------------------------------------------ | ---------------------------------- | -------------------------------------------------------------------------------------- |
@@ -54,7 +55,7 @@ counts begin at zero when the server starts. Series with labels appear with the 
 | `trickster_resolution_duration_seconds`                                  |                                    | Histogram                                                                              |
 | `trickster_source_calls_total`                                           | `provider`, `outcome`              | `success`, `failure`, `rate-limited` (429), `challenge`, `denied`, `neutral`           |
 | `trickster_source_calls_refused_total`                                   | `provider`, `reason`               | Held back here: `suspended`, or `rate-limit` if it left no time                        |
-| `trickster_source_retries_total`                                         | `provider`                         | Requests tried again                                                                   |
+| `trickster_source_retries_total`                                         | `provider`                         | Requests sent again after a passing failure                                            |
 | `trickster_source_health`                                                | `provider`, `health`               | The present state is 1, the others are 0                                               |
 | `trickster_source_breaker`                                               | `provider`, `state`                | The same for `closed`, `open`, `half-open`                                             |
 | `trickster_source_cooldown_seconds`                                      | `provider`                         | Until a suspended source is tried again                                                |
@@ -66,17 +67,17 @@ counts begin at zero when the server starts. Series with labels appear with the 
 
 ### What to look at
 
-| Sign                                                            | Likely cause, and what to do                                                                                |
-| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `trickster_source_health{health="rate-limited"}` is 1           | The source answers 429. Wait for the cooldown. If it happens often, lower `scraper.requestsPerSecond`       |
-| `health="blocked"` is 1                                         | The source asks for a challenge or denies access. Look at it yourself. Trickster does not get around it     |
-| `provider_calls_total{outcome=~"PARSE_FAILED\|INVALID_OUTPUT"}` | The source has changed. Look for a new version of the plugin                                                |
-| `provider_calls_running{state="abandoned"}` stays above 0       | The plugin ignores cancellation. After four such calls it gets no more. Report it, and restart              |
-| `queue_refused_total` grows                                     | More searches than the sources can serve. Search less at once before you raise [limits](search.md#settings) |
-| `wait_seconds{for="rate-limit"}` makes up most of a search      | Working as intended: sources are asked slowly. Longer cache lifetimes help                                  |
-| `cache_evictions_total` grows and there are few hits            | `cache.maxBytes` is too small                                                                               |
-| `shared_cache_unavailable_total` grows                          | Redis cannot be reached. Searches go on with the cache in memory                                            |
-| `wrong_credentials_total` grows                                 | An application still has an old key, or somebody is guessing                                                |
+| Sign                                                                      | Likely cause, and what to do                                                                                |
+| ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `trickster_source_health{health="rate-limited"}` is 1                     | The source answers 429. Wait for the cooldown. If it happens often, lower `scraper.requestsPerSecond`       |
+| `trickster_source_health{health="blocked"}` is 1                          | The source asks for a challenge or denies access. Look at it yourself. Trickster does not get around it     |
+| `trickster_provider_calls_total{outcome=~"PARSE_FAILED\|INVALID_OUTPUT"}` | The source has changed. Look for a new version of the plugin                                                |
+| `trickster_provider_calls_running{state="abandoned"}` stays above 0       | The plugin ignores cancellation. After four such calls it gets no more. Report it, and restart              |
+| `trickster_queue_refused_total` grows                                     | More searches than the sources can serve. Search less at once before you raise [limits](search.md#settings) |
+| `trickster_wait_seconds_sum{for="rate-limit"}` makes up most of a search  | Working as intended: sources are asked slowly. Longer cache lifetimes help                                  |
+| `trickster_cache_evictions_total` grows and there are few hits            | `cache.maxBytes` is too small                                                                               |
+| `trickster_shared_cache_unavailable_total` grows                          | Redis cannot be reached. Searches go on with the cache in memory                                            |
+| `trickster_wrong_credentials_total` grows                                 | An application still has an old key, or somebody is guessing                                                |
 
 ## Logs
 
@@ -87,15 +88,15 @@ One JSON object per line on standard output. Only what ends the process goes to 
 {"level":"warn","time":"2026-01-01T12:00:00.000Z","providerId":"example-id","health":"rate-limited","retryAfterMs":60000,"requestId":"…","msg":"source health changed"}
 ```
 
-| Field        | Meaning                                                                                                             |
-| ------------ | ------------------------------------------------------------------------------------------------------------------- |
-| `level`      | `debug`, `info`, `warn`, `error`, `fatal`. Set the lowest with `TRICKSTER_LOG_LEVEL`                                |
-| `requestId`  | The request that caused the line. If several share a call of a provider, the one that started it. Absent at startup |
-| `providerId` | The provider that wrote the line, or that it is about                                                               |
-| `err`        | Type, code and stack frames of an error. Its message is left out, because it may quote anything                     |
+| Field        | Meaning                                                                                                                                                                |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `level`      | `debug`, `info`, `warn`, `error`, `fatal`. Set the lowest with `TRICKSTER_LOG_LEVEL`                                                                                   |
+| `requestId`  | The request that caused the line. If several share a call of a provider, the one that started it. Absent at startup                                                    |
+| `providerId` | The provider that wrote the line, or that it is about                                                                                                                  |
+| `err`        | Type, code and stack frames of an error. Its message is left out, because it may quote anything. Problems with settings and plugins at startup are in `issues` instead |
 
 Not logged: queries, paths, headers, release IDs and the addresses of clients. Credentials, magnet links and the queries of
-URLs are removed from all texts, also from those of plugins.
+URLs and paths are removed from all texts, also from those of plugins.
 
 **This works by pattern.** A plugin that writes a secret without saying that it is one is not noticed. Look at the
 output of a new plugin at the level `debug` once, and do not publish logs without reading them.

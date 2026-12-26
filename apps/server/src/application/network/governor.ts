@@ -1,5 +1,5 @@
 import { isProviderError, ProviderError, type Clock, type RatePolicy } from '@trickstarr/sdk';
-import type { RecordOperation } from '../instrumentation.js';
+import type { OperationalEvent, RecordOperation } from '../instrumentation.js';
 import { abortError, isTimeout, retryHint, sleep, SourceFailure, type Impact } from './failure.js';
 import type { NetworkLimits } from './limits.js';
 import { backoffMs, createRetryBudget } from './retry.js';
@@ -62,6 +62,9 @@ export interface GovernorOptions {
   readonly record?: RecordOperation;
 }
 
+type RefusalReason = Extract<OperationalEvent, { readonly type: 'source-refused' }>['reason'];
+type Refuse = (reason: RefusalReason) => void;
+
 const shutdownError = () => new ProviderError('UNAVAILABLE', 'The service is shutting down');
 
 /** The single place where requests are admitted, paced, retried and accounted for. */
@@ -93,26 +96,36 @@ export function createGovernor(options: GovernorOptions): Governor {
     ...scheduler.stats(providerId),
   });
 
-  const noTime = (providerId: string, retryAfterMs: number) => {
-    record({ type: 'source-refused', providerId, reason: 'rate-limit' });
+  const noTime = (retryAfterMs: number, refuse: Refuse) => {
+    refuse('rate-limit');
     return new ProviderError('TIMEOUT', 'The rate limit leaves no time for the request', {
       retry: retryHint(retryAfterMs),
     });
   };
 
+  /** Counts a call once for each reason, however many of its requests are held back. */
+  function refusals(providerId: string): Refuse {
+    const counted = new Set<RefusalReason>();
+    return (reason) => {
+      if (counted.has(reason)) return;
+      counted.add(reason);
+      record({ type: 'source-refused', providerId, reason });
+    };
+  }
+
   /** For what throws only if the source is suspended. */
-  function unlessSuspended<T>(providerId: string, admit: (state: SourceState) => T): T {
+  function unlessSuspended<T>(refuse: Refuse, check: () => T): T {
     try {
-      return admit(source(providerId));
+      return check();
     } catch (error) {
-      record({ type: 'source-refused', providerId, reason: 'suspended' });
+      refuse('suspended');
       throw error;
     }
   }
 
-  async function takeTurn(providerId: string, buckets: readonly Bucket[], attempt: Wait) {
+  async function takeTurn(buckets: readonly Bucket[], attempt: Wait, refuse: Refuse) {
     const reservation = turns.reserve(buckets, attempt.deadline);
-    if (!reservation.granted) throw noTime(providerId, reservation.retryAfterMs);
+    if (!reservation.granted) throw noTime(reservation.retryAfterMs, refuse);
     if (reservation.delayMs === 0) return;
     try {
       await sleep(reservation.delayMs, attempt.signal);
@@ -126,12 +139,12 @@ export function createGovernor(options: GovernorOptions): Governor {
    * Waits until a request may leave now. Nothing is taken until then, so a source that is held
    * back reserves nothing that others are waiting for.
    */
-  async function leave(providerId: string, buckets: readonly Bucket[], attempt: Wait) {
+  async function leave(buckets: readonly Bucket[], attempt: Wait, refuse: Refuse) {
     for (;;) {
       const now = sent.reserve(buckets, clock.now());
       if (now.granted) return;
       if (clock.now() + now.retryAfterMs > attempt.deadline) {
-        throw noTime(providerId, now.retryAfterMs);
+        throw noTime(now.retryAfterMs, refuse);
       }
       await sleep(now.retryAfterMs, attempt.signal);
     }
@@ -141,11 +154,12 @@ export function createGovernor(options: GovernorOptions): Governor {
     call: GovernedCall,
     signal: AbortSignal,
     deadline: number,
+    refuse: Refuse,
     task: (attempt: Attempt) => Promise<T>,
   ): Promise<T> {
     const { providerId, policy } = call;
     const state = source(providerId);
-    const ticket = unlessSuspended(providerId, () => state.admit());
+    const ticket = unlessSuspended(refuse, () => state.admit());
     const rate = {
       requestsPerSecond: Math.min(limits.requestsPerSecond, policy.requestsPerSecond),
       burst: Math.min(limits.burst, policy.burst),
@@ -154,6 +168,7 @@ export function createGovernor(options: GovernorOptions): Governor {
       requestsPerSecond: limits.globalRequestsPerSecond,
       burst: limits.globalBurst,
     };
+    let retrying = false;
     const admit = async (host: string, wait: Wait) => {
       // It may have been given up while it stood in line.
       if (wait.signal.aborted) throw abortError(wait.signal);
@@ -163,12 +178,17 @@ export function createGovernor(options: GovernorOptions): Governor {
         { key: `host:${host}`, rate },
       ];
       const shared = { key: 'global', rate: global };
-      await takeTurn(providerId, source, wait);
-      await takeTurn(providerId, [shared], wait);
+      await takeTurn(source, wait, refuse);
+      await takeTurn([shared], wait, refuse);
       // A wait on the global bucket may have brought this request close to the source's next.
-      await leave(providerId, [...source, shared], wait);
+      await leave([...source, shared], wait, refuse);
       // Another call may have had the source suspended since this one was admitted.
-      state.assertCurrent(ticket);
+      unlessSuspended(refuse, () => {
+        state.assertCurrent(ticket);
+      });
+      // Only now is something asked again. The back-off may have been the end of it.
+      if (retrying) record({ type: 'source-retry', providerId });
+      retrying = false;
     };
     // Time spent waiting for our own limits says nothing about the source.
     let waiting = 0;
@@ -218,8 +238,8 @@ export function createGovernor(options: GovernorOptions): Governor {
               clock.now() + delay < deadline &&
               budget.take(providerId);
             if (again) {
-              record({ type: 'source-retry', providerId });
               await sleep(delay, signal);
+              retrying = true;
               continue;
             }
             impact = error.impact;
@@ -253,8 +273,9 @@ export function createGovernor(options: GovernorOptions): Governor {
     run: async (call, task) => {
       if (shutdown.signal.aborted) throw shutdownError();
       // Fail at once, so that a suspended source cannot fill the queue.
-      unlessSuspended(call.providerId, (state) => {
-        state.check();
+      const refuse = refusals(call.providerId);
+      unlessSuspended(refuse, () => {
+        source(call.providerId).check();
       });
 
       const deadline = Math.min(call.deadline, clock.now() + limits.deadlineMs);
@@ -279,7 +300,7 @@ export function createGovernor(options: GovernorOptions): Governor {
             record({ type: 'wait', for: 'source-slot', durationMs: clock.now() - asked });
           });
         try {
-          return await execute(call, signal, deadline, task);
+          return await execute(call, signal, deadline, refuse, task);
         } finally {
           release();
         }

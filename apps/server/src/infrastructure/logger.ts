@@ -9,15 +9,18 @@ const MAX_TEXT = 2000;
 // Scrubbed before truncating, so that a cut cannot leave part of a credential unrecognized.
 const MAX_INPUT = MAX_TEXT * 8;
 const MAX_FRAMES = 10;
+const SERIALIZED: ReadonlySet<string> = new Set(['req', 'res', 'err']);
 
 // All of these look at a bounded number of characters from any one place, so that no text takes long.
+const PATH_QUERY = /\?(?<=\/[\w\-./%~:]{0,200}\?)[^\s"'<>)]+/g;
+const QUERY = /(?<=[\w\-./%~])\?[\w.~%[\]-]{1,100}=[^\s"'<>)]*/g;
 const HEADER = /\b((?:proxy-)?authorization|(?:set-)?cookie)(["']?\s{0,5}[:=]).*/gi;
 const BEARER = /\b(bearer|basic)\s{1,5}[\w.~+/=-]{12,}/gi;
 const ASSIGNMENT =
   /\b([\w-]{0,40}(?:pass(?:word|wd|key|phrase)|secret|token|api[-_]?key|signature|credential|csrf)[\w-]{0,40}["']?\s{0,5}[:=]\s{0,5})(?:"[^"]*"?|'[^']*'?|[^\s"'&,;]+)/gi;
 
 /**
- * Removes URL credentials, query strings and fragments, whole magnet links, and what follows the name of a
+ * Removes URL credentials, the queries of URLs and paths, fragments, whole magnet links, and what follows the name of a
  * credential. A secret that nothing announces cannot be recognized.
  */
 export function scrub(text: string): string {
@@ -25,6 +28,8 @@ export function scrub(text: string): string {
     .slice(0, MAX_INPUT)
     .replaceAll(/magnet:\?\S*/gi, `magnet:?${REDACTED}`)
     .replaceAll(/\b([a-z][a-z0-9+.-]*:\/\/)(?:[^\s/?#@]*@)?([^\s?#]*)(?:[?#]\S*)?/gi, '$1$2')
+    .replaceAll(PATH_QUERY, '')
+    .replaceAll(QUERY, '')
     .replaceAll(HEADER, `$1$2 ${REDACTED}`)
     .replaceAll(BEARER, `$1 ${REDACTED}`)
     .replaceAll(ASSIGNMENT, `$1${REDACTED}`)
@@ -70,7 +75,15 @@ export function createRootLogger(level: LogLevel, destination?: DestinationStrea
       level,
       base: null,
       timestamp: stdTimeFunctions.isoTime,
-      formatters: { level: (label) => ({ level: label }) },
+      formatters: {
+        level: (label) => ({ level: label }),
+        // Also for what libraries log on their own. What has a serializer is reduced by that.
+        log: (fields) => {
+          const plain = Object.entries(fields).filter(([key]) => !SERIALIZED.has(key));
+          const serialized = Object.entries(fields).filter(([key]) => SERIALIZED.has(key));
+          return { ...scrubFields(Object.fromEntries(plain)), ...Object.fromEntries(serialized) };
+        },
+      },
       serializers: {
         // Query strings can carry an API key, and paths the ID of a release.
         req: ({ method, url, routeOptions }: RequestLike) => ({
@@ -80,7 +93,6 @@ export function createRootLogger(level: LogLevel, destination?: DestinationStrea
         res: ({ statusCode }: { statusCode?: number }) => ({ statusCode }),
         err: describeError,
       },
-      redact: ['req.headers', 'headers.authorization', 'headers["x-api-key"]', 'headers.cookie'],
       hooks: {
         // Also for what libraries log on their own.
         logMethod(args, method) {
@@ -99,12 +111,12 @@ export function createRootLogger(level: LogLevel, destination?: DestinationStrea
   );
 }
 
-function scrubFields(fields: LogFields): Record<string, unknown> {
+function scrubFields(fields: Readonly<Record<string, unknown>>): Record<string, unknown> {
   return Object.fromEntries(
-    Object.entries(fields).map(([key, value]: [string, unknown]) => {
+    Object.entries(fields).map(([key, value]) => {
       if (SENSITIVE_KEY.test(key)) return [key, REDACTED];
       if (typeof value === 'string') return [key, scrub(value)];
-      // The contract allows no objects, but plugins need not have been checked by a compiler.
+      // Objects could hold anything. The contract of plugins allows none, but no compiler need have checked it.
       const plain = value === null || typeof value === 'number' || typeof value === 'boolean';
       return [key, plain ? value : '[OMITTED]'];
     }),

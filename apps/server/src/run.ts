@@ -1,6 +1,6 @@
 import { createApplication, type Application } from './composition-root.js';
 import { AppError } from './domain/errors.js';
-import { describeError, scrub } from './infrastructure/logger.js';
+import { describeError } from './infrastructure/logger.js';
 
 const SHUTDOWN_TIMEOUT_MS = 10_000;
 
@@ -24,7 +24,7 @@ function report(host: Host, error: unknown): void {
   const failure =
     error instanceof AppError
       ? { code: error.code, issues: error.issues }
-      : { code: 'STARTUP_FAILED', issues: [scrub(String(error))] };
+      : { code: 'STARTUP_FAILED', issues: [], err: describeError(error) };
   write(host, failure);
 }
 

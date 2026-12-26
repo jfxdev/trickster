@@ -44,11 +44,12 @@ describe('run', () => {
     expect(written.join('')).not.toContain(PASSWORD);
   });
 
-  it('scrubs unexpected startup errors', async () => {
+  it('names unexpected startup errors without their message', async () => {
     const { value, written } = host();
     await run(value, () => Promise.reject(new Error('bind https://u:pw@a.example/?k=v')));
     expect(written.join('')).toContain('STARTUP_FAILED');
-    expect(written.join('')).not.toContain('pw@');
+    expect(written.join('')).not.toContain('a.example');
+    expect(JSON.parse(written[0] ?? '{}')).toMatchObject({ err: { type: 'Error' } });
   });
 
   it('reports a crash as one line that quotes nothing, and exits', async () => {

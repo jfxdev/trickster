@@ -16,7 +16,11 @@ describe('log scrubbing', () => {
     ['Authorization: Basic dXNlcjpwdw== and more', 'Authorization: [REDACTED]'],
     ['{"cookie":"a=1; b=2"}', '{"cookie": [REDACTED]'],
     ['sent Bearer abcdef.ghijkl-123 to it', 'sent Bearer [REDACTED] to it'],
-    ['at /torznab/api?t=caps&apikey=K&q=x', 'at /torznab/api?t=caps&apikey=[REDACTED]&q=x'],
+    ['at /torznab/api?t=caps&apikey=K&q=x', 'at /torznab/api'],
+    ['GET /search?q=private failed', 'GET /search failed'],
+    ['"/search?private", search?q=private', '"/search", search'],
+    ['is it a/b? yes? a?b', 'is it a/b? yes? a?b'],
+    ['with apikey=K&q=x', 'with apikey=[REDACTED]&q=x'],
     ['{"access_token":"a b","n":1}', '{"access_token":[REDACTED],"n":1}'],
     ["my-api-key = 'a b' failed", 'my-api-key = [REDACTED] failed'],
     ['the basic idea and a token that expired', 'the basic idea and a token that expired'],
@@ -28,7 +32,7 @@ describe('log scrubbing', () => {
     expect(scrub('x'.repeat(5000))).toHaveLength(2000);
   });
 
-  it.each(['a-', 'token', 'a://', 'basic ', 'cookie:', 'pass-word '])(
+  it.each(['a-', 'token', 'a://', 'basic ', 'cookie:', 'pass-word ', '/?', 'a?', '?a='])(
     'takes no long time for many repetitions of "%s"',
     (part) => {
       const started = performance.now();
@@ -105,12 +109,26 @@ describe('log scrubbing', () => {
     expect(lines.map(({ msg }) => msg)).toEqual([
       'error',
       'error',
-      'hook failed at /x?apikey=[REDACTED]',
-      'no hook at /x?apikey=[REDACTED]',
+      'hook failed at /x',
+      'no hook at /x',
       undefined,
     ]);
     expect(lines[0]).toMatchObject({ err: { type: 'Error' } });
     expect(describeError('SECRETVALUE')).toEqual({ type: 'string', stack: [] });
+  });
+
+  it('scrubs the fields of every line, whoever writes it', () => {
+    const logs = captureLogs();
+    const root = createRootLogger('info', logs.destination);
+    const fields = { apiKey: 'SECRETVALUE', headers: { 'x-api-key': 'SECRETVALUE' }, count: 1 };
+    root.child({ part: 'x' }).info({ ...fields, at: '/x?q=SECRETVALUE' }, 'x');
+    expect(logs.text()).not.toContain('SECRETVALUE');
+    expect(JSON.parse(logs.lines[0] ?? '{}')).toMatchObject({
+      apiKey: '[REDACTED]',
+      headers: '[OMITTED]',
+      at: '/x',
+      count: 1,
+    });
   });
 
   it('names the route of a request instead of its path', () => {

@@ -37,9 +37,11 @@ label or value is taken from a query, a release, a host or an error message.
   by `AsyncLocalStorage`, so contracts, the SDK included, do not change. A provider cannot set it. Work that several
   requests share names the one that started it.
 - **Everything is scrubbed at the root logger,** also what Fastify logs on its own: addresses, magnet links, and values
-  that follow the name of a credential. Fields with such a name are replaced.
+  that follow the name of a credential. Fields with such a name are replaced, and objects are left out unless a
+  serializer reduces them to what is harmless.
 - **Of an error only its type, code and stack frames are logged,** never its message, which can quote a page, a
-  query or a credential.
+  query or a credential. That includes startup and shutdown. Problems this application describes itself, such as an
+  invalid setting, are listed as `issues`.
 - **A crash writes one such line** and ends with status 1, instead of the text that Node.js prints.
 
 ## Alternatives
