@@ -1,4 +1,5 @@
 // Entry point of the release tools. Needs only Node.js, Git and skopeo.
+// Node.js 22 before 22.18 needs --experimental-strip-types for it, as in `pnpm check:release`.
 //   node scripts/release/cli.ts blockers     what keeps the current commit from being released
 // The other commands belong to .github/workflows/release.yml. See docs/supply-chain.md.
 import { appendFileSync, readFileSync } from 'node:fs';
