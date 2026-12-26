@@ -356,10 +356,12 @@ describe('leaving service', () => {
       expect(calls.providers()[0]?.active).toBe(1);
     });
     const real = globalThis.setTimeout;
-    const graces: unknown[] = [];
+    // The time is over when the test says so, however long the changes take to reach the disk.
+    const graces: (() => void)[] = [];
     vi.spyOn(globalThis, 'setTimeout').mockImplementation((work: () => void, ms?: number) => {
-      if (ms === DRAIN_GRACE_MS) graces.push(ms);
-      return real(work, ms === DRAIN_GRACE_MS ? 200 : ms);
+      if (ms !== DRAIN_GRACE_MS) return real(work, ms);
+      graces.push(work);
+      return real(() => undefined, 0);
     });
     await manager.disable('sample');
     await expect(manager.enable('sample')).resolves.toMatchObject({
@@ -369,8 +371,9 @@ describe('leaving service', () => {
     await manager.disable('sample');
     await manager.enable('sample');
     vi.restoreAllMocks();
-    await expect(call).resolves.toMatchObject({ error: { code: 'PROVIDER_STOPPED' } });
     expect(graces).toHaveLength(1);
+    graces[0]?.();
+    await expect(call).resolves.toMatchObject({ error: { code: 'PROVIDER_STOPPED' } });
     expect(stateOf(await manager.status())).toBe('activation-pending');
   });
 
