@@ -135,6 +135,8 @@ export type PluginManagementReason =
   | 'LOCKFILE_UNSUPPORTED'
   /** There is a store, but the file that describes it is gone. */
   | 'LOCKFILE_MISSING'
+  | 'BACKUP_INVALID'
+  | 'PREFLIGHT_FAILED'
   | 'QUOTA_EXCEEDED'
   | 'DISK_FULL'
   | 'TOO_LARGE'

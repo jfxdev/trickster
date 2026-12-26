@@ -169,6 +169,7 @@ describe('titles for Torznab', () => {
 describe('settings', () => {
   it('has safe defaults', () => {
     expect(loadSettings({})).toEqual({
+      safeMode: false,
       server: {
         host: '127.0.0.1',
         port: 8080,
@@ -204,6 +205,7 @@ describe('settings', () => {
       ].join('\n'),
     );
     expect(loadSettings(env)).toEqual({
+      safeMode: false,
       server: {
         host: '0.0.0.0',
         port: 9000,

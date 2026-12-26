@@ -156,7 +156,12 @@ describe('reading', () => {
   });
 
   it.each([
-    ['another schema version', { schemaVersion: 2, whatever: true }, 'schema version 2'],
+    ['another schema version', { schemaVersion: 3, whatever: true }, 'schema version 3'],
+    [
+      'another artifact layout',
+      { schemaVersion: 2, artifactLayout: 'unknown', mode: 'managed' },
+      'artifact layout',
+    ],
     ['another mode', { mode: 'declarative' }, 'another way of managing plugins'],
   ])('leaves %s to those who know it', (_name, overrides, message) => {
     const read = () => parse(file(overrides));

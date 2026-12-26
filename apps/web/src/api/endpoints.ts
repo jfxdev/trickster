@@ -1,4 +1,5 @@
 import type {
+  PluginPreflightDto,
   DiagnosticRequestDto,
   DiagnosticResultDto,
   DiagnosticStatusDto,
@@ -32,6 +33,20 @@ export const resolveRelease = (id: string, signal?: AbortSignal) =>
     method: 'POST',
     signal,
   });
+
+export const preflightPlugins = () => request<PluginPreflightDto>('plugins/maintenance/preflight');
+
+export const restorePlugins = (backup: File) =>
+  request<undefined>('plugins/maintenance/restore?trusted=true', {
+    method: 'POST',
+    body: backup,
+    blobType: 'application/octet-stream',
+  });
+
+export const PLUGIN_BACKUP_URL = new URL('api/plugins/maintenance/backup', document.baseURI).href;
+
+export const migratePlugins = () =>
+  request<undefined>('plugins/maintenance/migrate', { method: 'POST' });
 
 const diagnosticPath = (id: string) => `diagnostics/${encodeURIComponent(id)}`;
 export const inspectProvider = (id: string, signal: AbortSignal) =>

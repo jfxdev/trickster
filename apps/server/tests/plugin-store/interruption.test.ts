@@ -3,8 +3,10 @@ import type * as fs from 'node:fs';
 import type * as fsPromises from 'node:fs/promises';
 import { closeSync, cpSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import { Readable } from 'node:stream';
 import { createFakeLogger } from '@trickster/provider-testing';
 import {
+  DEFAULT_PLUGIN_STORE,
   directoryProviderLoader,
   openFilesystemPluginStore,
   type PluginManagementStatus,
@@ -169,15 +171,21 @@ async function startingFrom({ fresh = false, before }: Operation) {
 }
 
 /** Starts a process whose lock can be freed without its help. */
-async function openMortal(): Promise<PluginManager> {
+async function openMortal() {
   await (await data.open()).store.close();
   disk.lock = undefined;
-  return (await data.open()).manager;
+  return data.open();
 }
 
 /** Runs until the write with the given number and returns whether it was reached. */
-async function dieBefore(run: (manager: PluginManager) => Promise<unknown>, at: number) {
-  const manager = await openMortal();
+async function dieBefore(
+  run: (
+    manager: PluginManager,
+    store: Awaited<ReturnType<typeof openFilesystemPluginStore>>,
+  ) => Promise<unknown>,
+  at: number,
+) {
+  const { manager, store } = await openMortal();
   const seen: string[] = [];
   let dead = false;
   let die: (value: 'died') => void;
@@ -191,7 +199,7 @@ async function dieBefore(run: (manager: PluginManager) => Promise<unknown>, at: 
     return !dead;
   };
   disk.current ??= new AsyncLocalStorage<Process>();
-  const finished = disk.current.run({ beforeWrite }, () => run(manager));
+  const finished = disk.current.run({ beforeWrite }, () => run(manager, store));
   const outcome = await Promise.race([finished.then(() => 'finished' as const), died]);
   if (outcome === 'died') {
     data.abandon();
@@ -430,4 +438,103 @@ describe('a crash while the store is being created', () => {
     await manager.install(old);
     expect(readFileSync(join(data.root, 'plugins.lock.json'), 'utf8')).toContain('"sample"');
   });
+});
+
+describe.each([false, true])('a crash during restore into a store (empty: %s)', (fresh) => {
+  it('leaves a usable whole state, and can be retried', { timeout: SLOW }, async () => {
+    const other = dataDirectory();
+    let bytes: Buffer;
+    try {
+      const { manager, store } = await other.open();
+      await manager.install(installRequest({ id: 'restored' }));
+      await manager.install(installRequest({ id: 'restored', version: '2.0.0' }));
+      await manager.enable('restored');
+      const backup = await store.backup();
+      const chunks: Buffer[] = [];
+      for await (const chunk of backup.bytes as AsyncIterable<Buffer>) chunks.push(chunk);
+      bytes = Buffer.concat(chunks);
+      await store.close();
+    } finally {
+      other.remove();
+    }
+    const run = async (
+      _manager: PluginManager,
+      store: Awaited<ReturnType<typeof openFilesystemPluginStore>>,
+    ) => {
+      const input = Readable.from([bytes.subarray(0, 4), bytes.subarray(4)]);
+      await store.restore(
+        input as AsyncIterable<Buffer>,
+        DEFAULT_PLUGIN_STORE,
+        () => Promise.resolve(),
+        new AbortController().signal,
+      );
+      return store.read();
+    };
+    const start = await startingFrom({ fresh, run: (manager) => manager.status() });
+    try {
+      let committed = 0;
+      let beforeCommit = 0;
+      for (let at = 0; ; at += 1) {
+        start.reset();
+        const { outcome, seen } = await dieBefore(run, at);
+        const after = await inspectAfterCrash();
+        const restored = after.some(({ id }) => id === 'restored');
+        if (outcome === 'finished') {
+          expect(restored).toBe(true);
+          break;
+        }
+        if (restored) {
+          committed += 1;
+          expect(after).toMatchObject([
+            { id: 'restored', enabled: true, versions: ['1.0.0', '2.0.0'] },
+          ]);
+        } else {
+          expect(after).toEqual(start.original);
+          if (seen.includes('rename')) beforeCommit += 1;
+        }
+      }
+      expect(beforeCommit).toBeGreaterThan(0);
+      expect(committed).toBeGreaterThan(0);
+    } finally {
+      start.dispose();
+    }
+  });
+});
+
+describe('a crash during schema migration', () => {
+  it(
+    'keeps a complete lockfile at every write and retains the exact previous version',
+    { timeout: SLOW },
+    async () => {
+      const start = await startingFrom({ run: (manager) => manager.status() });
+      const original = readFileSync(data.lockfile);
+      try {
+        let committed = 0;
+        for (let at = 0; ; at += 1) {
+          start.reset();
+          const { outcome } = await dieBefore(
+            (_manager, store) => store.migrate(() => Promise.resolve()),
+            at,
+          );
+          const upgraded = !readFileSync(data.lockfile).equals(original);
+          expect(await inspectAfterCrash()).toEqual(start.original);
+          if (upgraded) {
+            expect(data.state()).toMatchObject({
+              schemaVersion: 2,
+              mode: 'managed',
+              artifactLayout: 'versioned-digests',
+            });
+            expect(readFileSync(join(data.root, 'plugins/recovery/plugins.lock.json'))).toEqual(
+              original,
+            );
+            committed += 1;
+          }
+          if (outcome === 'finished') break;
+        }
+        expect(committed).toBeGreaterThan(1);
+      } finally {
+        start.dispose();
+      }
+    },
+  );
 });

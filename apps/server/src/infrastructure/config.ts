@@ -51,6 +51,8 @@ import {
 import type { PluginSource } from '../domain/plugin.js';
 import { isSafeRelativePath } from './plugins/confined-file.js';
 
+export const CONFIG_SCHEMA_VERSION = 1;
+
 const MAX_CONFIG_BYTES = 256 * 1024;
 
 export const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'silent'] as const;
@@ -181,7 +183,7 @@ const pluginsSchema = z
   .default({ allow: [], store: {} });
 
 const fileSchema = z.strictObject({
-  version: z.literal(1),
+  version: z.literal(CONFIG_SCHEMA_VERSION),
   server: z
     .strictObject({
       host: hostSchema.optional(),
@@ -239,6 +241,7 @@ export interface ServerSettings {
 }
 
 export interface Settings {
+  readonly safeMode: boolean;
   readonly server: ServerSettings;
   readonly api: ApiSettings;
   readonly logging: { readonly level: LogLevel };
@@ -316,7 +319,8 @@ function assertSingleSource(
 /** Precedence: defaults, then the YAML file, then environment variables. */
 export function loadSettings(env: NodeJS.ProcessEnv): Settings {
   const path = env['TRICKSTER_CONFIG_FILE'];
-  const source = path === undefined || path === '' ? { version: 1 } : readConfigFile(path);
+  const source =
+    path === undefined || path === '' ? { version: CONFIG_SCHEMA_VERSION } : readConfigFile(path);
   const parsed = fileSchema.safeParse(source);
   if (!parsed.success) {
     return invalid(parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`));
@@ -349,6 +353,7 @@ export function loadSettings(env: NodeJS.ProcessEnv): Settings {
   const flag = (value: string) => (value === 'true' ? true : value === 'false' ? false : value);
   const list = (value: string) => value.split(',').map((item) => item.trim());
   return {
+    safeMode: fromEnvironment(env, 'TRICKSTER_SAFE_MODE', z.boolean(), flag) ?? false,
     server: {
       host: fromEnvironment(env, 'TRICKSTER_HOST', hostSchema) ?? file.server.host ?? '127.0.0.1',
       port: fromEnvironment(env, 'TRICKSTER_PORT', portSchema, digits) ?? file.server.port ?? 8080,

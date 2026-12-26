@@ -165,10 +165,9 @@ by itself**.
   desired before.
   Both stay in the store until something else is selected. Rollback, draining and the states of a plugin are in
   [ADR 022](022-plugin-lifecycle.md).
-- **#19, backup and migration.** A backup is `plugins.lock.json` and `plugins/artifacts`, taken together
-  while nothing changes. `staging` and `recovery` are not part of it. A restore needs a stopped server, which
-  opening the store proves. A migration starts where
-  `parseLockfile` finds another `schemaVersion`.
+- **#19, backup and migration.** Managed safe mode holds the same exclusive store lock. It backs up
+  the committed lockfile and verified artifacts and uses the same atomic commit for restore.
+  See [ADR 026](026-plugin-recovery.md) for format compatibility and recovery.
 
 ## Trust
 
@@ -217,6 +216,5 @@ same user ID, and a plugin is one.
 - A server of the first version does not know this lock. Stop it before the new one starts.
 - After `remove`, the copy in `recovery` refers to files that are gone. After an interrupted change it can
   equal the current state, so that there is no older one to go back to.
-- A plugin that is intact but fails while it is imported stops startup, as in manual mode. Until #19
-  the way out is to edit the lockfile by hand
-  ([Managing plugins](../plugin-management.md#when-a-plugin-stops-the-start)).
+- A plugin that is intact but fails while it is imported stops startup. Use
+  [safe mode](../plugin-management.md#safe-mode) to disable it or return to a previous version.

@@ -34,6 +34,8 @@ const ANSWERS = {
   ARCHIVE_INVALID: { status: 422 },
   ARCHIVE_UNSAFE: { status: 422 },
   LAYOUT_INVALID: { status: 422 },
+  BACKUP_INVALID: { status: 422 },
+  PREFLIGHT_FAILED: { status: 422 },
   MANIFEST_INVALID: { status: 422 },
   SDK_INCOMPATIBLE: { status: 422 },
   INTEGRITY_MISSING: { status: 422 },
@@ -69,6 +71,7 @@ export type AdminErrorCode =
   | keyof typeof ANSWERS
   | (typeof RENAMED)[keyof typeof RENAMED]['code']
   | 'PLUGINS_NOT_MANAGED'
+  | 'PLUGIN_MAINTENANCE_UNAVAILABLE'
   | 'TLS_REQUIRED'
   | 'FORBIDDEN';
 
@@ -78,6 +81,7 @@ export const ADMIN_ERROR_CODES: readonly string[] = [
   'TLS_REQUIRED',
   'FORBIDDEN',
   'PLUGINS_NOT_MANAGED',
+  'PLUGIN_MAINTENANCE_UNAVAILABLE',
   ...Object.values(RENAMED).map(({ code }) => code),
   ...Object.keys(ANSWERS),
 ];

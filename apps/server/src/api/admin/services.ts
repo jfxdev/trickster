@@ -1,4 +1,5 @@
 import type { PluginAcquisition } from '../../application/plugins/acquisition/plugin-acquisition.js';
+import type { PluginMaintenance } from '../../application/plugins/maintenance.js';
 import type { PluginManager } from '../../application/plugins/plugin-manager.js';
 import type { ProviderDiagnostics } from '../../application/provider-diagnostics.js';
 
@@ -7,6 +8,7 @@ import type { ProviderDiagnostics } from '../../application/provider-diagnostics
  * routes behind the operator's password or session may get them.
  */
 export interface AdminServices {
+  readonly maintenance?: PluginMaintenance;
   readonly diagnostics: ProviderDiagnostics;
   readonly declarative?: {
     readonly plugins: Pick<PluginManager, 'status'>;

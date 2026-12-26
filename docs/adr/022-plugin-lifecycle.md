@@ -127,9 +127,8 @@ At the start the loader checks digests, manifest, SDK range and configuration ag
 included, are still there. The error names the plugin. No other version is started in its place, because an operator who
 approved one version must not get another one unasked.
 
-All commands work without a running plugin, so a process that opens the store without activating it can disable or roll
-back what stops the start. That is what safe mode (#19) needs. Until it exists, the
-[lockfile is edited by hand](../plugin-management.md#when-a-plugin-stops-the-start).
+All commands work without a running plugin. Start in [safe mode](../plugin-management.md#safe-mode) to
+disable or roll back what prevents a normal start.
 
 ### Shutdown
 
@@ -153,7 +152,7 @@ back what stops the start. That is what safe mode (#19) needs. Until it exists, 
   to leave service follows from the complete state, not from the command, so the same step applies to any number of
   plugins.
 - **#19, safe mode.** Create the manager with `active: []` and do not call `activate`. Every enabled plugin is then
-  `activation-pending`. The schema of the lockfile has not changed, so there is nothing to migrate.
+  `activation-pending`. See [ADR 026](026-plugin-recovery.md) for backup, restore and schema compatibility.
 
 ## Alternatives
 

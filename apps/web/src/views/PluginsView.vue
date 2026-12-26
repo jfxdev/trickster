@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue';
+import { fetchStatus } from '../api/endpoints.js';
 import { fetchPlugins, type Plugin, type Plugins } from '../api/plugins.js';
 import { useLoad } from '../app/load.js';
 import EmptyState from '../components/EmptyState.vue';
@@ -7,6 +8,7 @@ import ErrorNotice from '../components/ErrorNotice.vue';
 import NoticeBox from '../components/NoticeBox.vue';
 import PluginDetails from '../components/PluginDetails.vue';
 import PluginInstall from '../components/PluginInstall.vue';
+import PluginRecovery from '../components/PluginRecovery.vue';
 import PluginOperation from '../components/PluginOperation.vue';
 import SidePanel from '../components/SidePanel.vue';
 import StatusTag from '../components/StatusTag.vue';
@@ -15,6 +17,7 @@ import { originOf, RESTART_TEXT, stateOf } from '../plugins/lifecycle.js';
 import type { Operation } from '../plugins/operations.js';
 
 const { data, error, isLoading, reload, adopt } = useLoad(fetchPlugins);
+const { data: status } = useLoad(fetchStatus);
 
 // Draining ends by itself, within seconds. Everything else changes only when somebody does something.
 const POLL_MS = 1000;
@@ -141,6 +144,7 @@ const sourceOf = ({ versions, desiredVersion }: Plugin) =>
     </section>
   </template>
   <p v-else-if="!error" class="muted">Asking the server…</p>
+  <PluginRecovery v-if="status" :status="status" @restored="reload" />
   <p class="section muted text">
     Installed plugins run as trusted code inside the Trickster process and are not sandboxed.
     Install only code that you trust, for sources that you may use.

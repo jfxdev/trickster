@@ -1,9 +1,10 @@
+import { readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:https';
 import { request as forward } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, describe, expect, it } from 'vitest';
 import { createUiHarness, inPage, PHONE, signIn } from '../support/browser.js';
-import { dataDirectory } from '../../../server/tests/support/plugin-store.js';
+import { dataDirectory, installRequest } from '../../../server/tests/support/plugin-store.js';
 import { declarativeBundle } from '../../../../tests/support/declarative-plugin.js';
 import { API_KEY } from '../../../../tests/support/env.js';
 import { violations } from '../support/accessibility.js';
@@ -294,4 +295,55 @@ describe('the keyboard', () => {
       await install.evaluate((element) => element === element.ownerDocument.activeElement),
     ).toBe(true);
   });
+});
+
+isolated('checks, downloads and restores managed state in the signed-in safe-mode UI', async () => {
+  const data = dataDirectory();
+  try {
+    const { manager, store } = await data.open();
+    await manager.install(installRequest({ id: 'offline-backup' }, 'browser recovery'));
+    await manager.enable('offline-backup');
+    await store.close();
+
+    const service = await ui.start({
+      sources: [],
+      env: {
+        TRICKSTER_PLUGIN_MODE: 'managed',
+        TRICKSTER_DATA_DIR: data.root,
+        TRICKSTER_SAFE_MODE: 'true',
+      },
+    });
+    const { page, complaints } = await service.open('/ui/plugins');
+    await signIn(page);
+    await page.getByText('Safe mode is on', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Check next startup' }).click();
+    await page.getByText('Preflight passed', { exact: true }).waitFor();
+
+    const link = page.getByRole('link', { name: 'Download backup' });
+    const [download] = await Promise.all([page.waitForEvent('download'), link.click()]);
+    expect(download.suggestedFilename()).toBe('trickster-plugins.backup');
+    const buffer = readFileSync(await download.path());
+    await page.getByRole('button', { name: 'Migrate lockfile to v2' }).click();
+    await page.getByText(/lockfile schema 2/).waitFor();
+
+    writeFileSync(data.lockfile, 'broken');
+    await page.getByRole('button', { name: 'Refresh' }).click();
+    await page.getByText('the lockfile is not JSON', { exact: false }).waitFor();
+    const restore = page.getByRole('button', { name: 'Restore backup' });
+    expect(await restore.isDisabled()).toBe(true);
+    await page.getByLabel('Backup file').setInputFiles({
+      name: download.suggestedFilename(),
+      mimeType: 'application/octet-stream',
+      buffer,
+    });
+    expect(await restore.isDisabled()).toBe(true);
+    await page.getByRole('checkbox', { name: /I trust the source/ }).check();
+    await restore.click();
+    await page.getByText('Backup restored', { exact: true }).waitFor();
+    await page.getByRole('button', { name: /^offline-backup/ }).waitFor();
+    expect(complaints.filter((message) => !message.includes('503'))).toEqual([]);
+  } finally {
+    await ui.stop();
+    data.remove();
+  }
 });

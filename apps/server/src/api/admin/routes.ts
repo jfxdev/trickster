@@ -12,12 +12,14 @@ import { MAX_VERSION_LENGTH } from '../../application/plugins/inspect-package.js
 import { PluginManagementError } from '../../domain/managed-plugin.js';
 import { PluginAcquisitionError } from '../../domain/plugin-acquisition.js';
 import { clientSignal, CSRF_HEADER, isRead } from '../access.js';
-import { sendProblem } from '../errors.js';
+import { sendProblem, type Problem } from '../errors.js';
 import { jsonSchemaOf, ref } from '../schema.js';
 import {
+  pluginPreflightSchema,
   uploadInstallationQuerySchema,
   uploadPreviewQuerySchema,
   type PluginInstallationRequestDto,
+  type PluginPreflightDto,
   type PluginPreviewRequestDto,
   type PluginRollbackRequestDto,
   type PluginsResponseDto,
@@ -41,6 +43,13 @@ type PluginRequest = FastifyRequest<{ Params: { id: string } }>;
 type VersionRequest = FastifyRequest<{ Params: { id: string; version: string } }>;
 
 const ARCHIVE = 'application/gzip';
+const BACKUP = 'application/octet-stream';
+const RECOVERY_UNAVAILABLE: Problem = {
+  status: 409,
+  code: 'PLUGIN_MAINTENANCE_UNAVAILABLE',
+  message: 'Recovery operations need an open plugin store in safe mode',
+};
+const BINARY_BACKUP = { type: 'string', format: 'binary' } as const;
 
 const DESCRIPTIONS = {
   400: 'The request does not match its schema, or does not name one exact package',
@@ -124,7 +133,7 @@ async function* archiveOf({ raw, headers }: FastifyRequest): AsyncGenerator<Uint
  * other sites. Every rule about plugins is in the services; what is decided here is only how they are asked.
  */
 export function createAdminRoutes(
-  { managed, declarative }: AdminServices,
+  { managed, declarative, maintenance }: AdminServices,
   { access, csrfHeader }: AdminRouteOptions,
 ): FastifyPluginAsync {
   /** What all operations have in common. */
@@ -282,6 +291,140 @@ export function createAdminRoutes(
             ),
           ),
         ),
+    );
+  };
+
+  const recovery = (admin: FastifyInstance): void => {
+    admin.get(
+      '/plugins/maintenance/preflight',
+      {
+        schema: describe(
+          {
+            operationId: 'preflightPlugins',
+            summary: 'Verify compatibility for the next normal start without importing plugins',
+            response: {
+              200: {
+                description: 'The schema versions checked for the next normal start',
+                ...jsonSchemaOf(pluginPreflightSchema),
+              },
+              ...errors(409, 422),
+            },
+          },
+          false,
+        ),
+      },
+      async (_request, reply): Promise<PluginPreflightDto | FastifyReply> => {
+        if (maintenance === undefined) return sendProblem(reply, RECOVERY_UNAVAILABLE);
+        const lockfile = await maintenance.preflight();
+        const { configVersion, backupVersion } = maintenance;
+        return { configVersion, backupVersion, ...lockfile };
+      },
+    );
+
+    admin.post(
+      '/plugins/maintenance/migrate',
+      {
+        schema: describe({
+          operationId: 'migratePluginLockfile',
+          summary: 'Migrate the verified plugin lockfile to schema v2 in safe mode',
+          response: {
+            204: { description: 'The lockfile is current', type: 'null' },
+            ...errors(409, 422, 507),
+          },
+        }),
+      },
+      async (_request, reply) => {
+        if (maintenance?.migrate === undefined) return sendProblem(reply, RECOVERY_UNAVAILABLE);
+        await maintenance.migrate();
+        return reply.code(204).send();
+      },
+    );
+
+    admin.get(
+      '/plugins/maintenance/backup',
+      {
+        schema: describe(
+          {
+            operationId: 'downloadPluginBackup',
+            summary: 'Download the verified plugin backup in safe mode',
+            response: {
+              200: {
+                description: 'The versioned plugin backup',
+                content: { [BACKUP]: { schema: BINARY_BACKUP } },
+              },
+              ...errors(409, 422, 507),
+            },
+          },
+          false,
+        ),
+      },
+      async (_request, reply) => {
+        if (maintenance?.backup === undefined) return sendProblem(reply, RECOVERY_UNAVAILABLE);
+        const signal = clientSignal(reply);
+        const backup = await maintenance.backup();
+        if (signal.aborted) {
+          backup.close();
+          return reply;
+        }
+        reply.raw.once('close', backup.close);
+        return reply
+          .type(BACKUP)
+          .header('content-disposition', 'attachment; filename="trickster-plugins.backup"')
+          .header('content-length', backup.size)
+          .send(backup.bytes);
+      },
+    );
+  };
+
+  const restore = (admin: FastifyInstance): void => {
+    admin.removeAllContentTypeParsers();
+    admin.addContentTypeParser(BACKUP, (_request, _payload, done) => {
+      done(null, '');
+    });
+
+    admin.post(
+      '/plugins/maintenance/restore',
+      {
+        config: { slowBody: true },
+        schema: describe({
+          operationId: 'restorePluginBackup',
+          summary: 'Replace plugin state from a trusted backup in safe mode',
+          consumes: [BACKUP],
+          querystring: {
+            type: 'object',
+            required: ['trusted'],
+            properties: { trusted: { type: 'string', enum: ['true'] } },
+          },
+          body: BINARY_BACKUP,
+          response: {
+            204: {
+              description: 'The state was restored. Start normally to load plugins.',
+              type: 'null',
+            },
+            ...errors(400, 409, 413, 415, 422, 507),
+          },
+        }),
+      },
+      async (request, reply) => {
+        if (maintenance?.restore === undefined) return sendProblem(reply, RECOVERY_UNAVAILABLE);
+        const { raw } = request;
+        if (request.headers['content-type'] !== BACKUP) {
+          return sendProblem(reply, {
+            status: 415,
+            code: 'UNSUPPORTED_MEDIA_TYPE',
+            message: 'Send the Trickster backup as application/octet-stream',
+          });
+        }
+        try {
+          await maintenance.restore(
+            raw.iterator({ destroyOnReturn: false }) as AsyncIterable<Uint8Array>,
+            clientSignal(reply),
+          );
+        } finally {
+          raw.resume();
+        }
+        return reply.code(204).send();
+      },
     );
   };
 
@@ -481,8 +624,13 @@ export function createAdminRoutes(
       return sendProblem(reply, problem);
     });
     reads(admin);
+    recovery(admin);
     acquisitions(admin);
     changes(admin);
+    await admin.register((scope, _options, done) => {
+      restore(scope);
+      done();
+    });
     await admin.register((scope, _options, done) => {
       uploads(scope);
       done();

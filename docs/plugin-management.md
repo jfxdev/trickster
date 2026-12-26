@@ -155,7 +155,7 @@ IDs of releases and cursors that clients got before are refused afterwards, and 
 
 Only one step is remembered, and a rollback uses it up. You can select any other installed version instead. Nothing is
 rolled back by itself. If the server does not start with the new version, see
-[When a plugin stops the start](#when-a-plugin-stops-the-start).
+[Safe mode](#safe-mode).
 
 ## The administrative API
 
@@ -303,52 +303,75 @@ At startup the loader checks enabled plugins again and reports `PLUGINS_INVALID`
 leftovers are removed at the next start or change. The lock of a process that was killed is free at once. If the interrupted change was a repair, the version is still
 damaged, and a restart does not help: install it again.
 
-### When a plugin stops the start
+### Safe mode
 
-A plugin that is damaged, refuses its configuration or fails while it is imported stops the start with an error that names it. That start
-has changed nothing: all versions are still there. Correct `providers.<id>.config` if that is the cause. Otherwise edit the
-lockfile, because without a running server there is no other way yet (#19):
+Stop the normal server, set `TRICKSTER_SAFE_MODE=true`, then start the same version with the same
+data directory and configuration. Sign in and open **Plugins → Plugin recovery**. Liveness and
+readiness still answer. Search reports that external providers are unavailable. No external
+provider discovery, acquisition, reconciliation or import occurs during startup. Safe mode holds
+the same exclusive store lock as a normal server. With the example Compose deployment, set the flag in
+`docker/.env` and recreate the stopped service with `docker compose up -d`.
 
-1. Stop the server for good, so that nothing restarts it while you edit.
-2. Copy `plugins.lock.json` in the data directory to somewhere else.
-3. In the entry of the plugin under `plugins`, change **one** of these and nothing else:
-   - to go back, set `desiredVersion` to what `previousVersion` says, and `previousVersion` to `null`;
-   - to start without the plugin, set `enabled` to `false`.
-4. Start the server. It checks the file, and the files of the plugin, before it runs anything.
+If a managed plugin stops startup, disable it or roll back from the Plugins page. For declarative
+plugins, revert the mounted declaration before restarting.
+Use **Check next startup** to verify pinned files, manifests, SDK compatibility and provider
+configuration before restarting. In declarative mode preflight needs committed artifacts matching
+the mounted declaration. It does not fetch new bundles. The check runs without importing plugin code, so a bundle that
+throws during import can still fail at the next normal start. When ready, stop the server, remove
+`TRICKSTER_SAFE_MODE` and start again. Manual mode still uses the mounted configuration and plugin
+directory. Change those files outside Trickster if a manual plugin prevents normal startup.
 
-Do not change digests or versions in the file. They are what you have approved.
+### Back up and restore
+
+In managed or declarative safe mode, **Download backup** makes one versioned snapshot of the committed
+lockfile and all referenced artifacts, including disabled and previous versions. Keep a backup
+before upgrading or replacing plugin state. It excludes the YAML file, provider settings,
+password, API key, other environment variables, secret files, sessions and cache. Back up the
+deployment configuration and secrets separately through your normal secure backup system.
+Plugins are trusted code and may include data of their own. Protect the backup as you protect the
+plugin store.
+
+To restore, stop the normal server and enter safe mode in the store’s ownership mode. Choose a backup under **Plugin
+recovery**, confirm that you trust its source and select **Restore backup**. Restore replaces the
+committed plugin state. A declarative backup must match the mounted declaration by plugin ID,
+desired version, enabled state, and manifest and artifact digests. For an older declaration,
+mount that revision of the configuration before restoring its backup. Restore verifies the file,
+lockfile schema, quotas, manifests, artifact digests,
+and compatibility of enabled versions with the current SDK and configured provider settings.
+Disabled versions remain installed and can still require an SDK change before being enabled.
+Activation occurs at the next normal start. An interrupted or rejected restore leaves the prior
+committed state in place. If a filesystem error leaves the outcome uncertain, refresh the Plugins
+page to see what is committed before retrying.
+
+The password-protected API also offers `GET /admin/v1/plugins/maintenance/preflight`,
+`GET /admin/v1/plugins/maintenance/backup`,
+`POST /admin/v1/plugins/maintenance/restore?trusted=true` and
+`POST /admin/v1/plugins/maintenance/migrate`. Send the restore file as `application/octet-stream`.
+Both POST requests require `X-Trickster-CSRF: 1`. The browser uses its same-origin session and
+CSRF token.
+
+### Migrate a lockfile
+
+Download a backup before upgrading the schema. In safe mode run **Check next startup**. A
+successfully checked schema v1 lockfile offers **Migrate lockfile to v2**. The server verifies
+every referenced file, keeps the prior lockfile under `plugins/recovery/plugins.lock.json` and
+atomically publishes v2. Version 2 records the artifact layout. The paths, digests and ownership
+mode stay the same. Normal startups and edits keep the current schema, and mounted YAML remains
+at schema v1.
+
+To return to a server that only understands v1, restore the pre-migration backup in safe mode
+before starting that server. A backup keeps its original lockfile schema.
 
 ### When the lockfile cannot be used
 
-Stop the server and go back to the state before the last change:
+Safe mode can start with an unreadable, damaged or missing lockfile. Open **Plugin recovery** and
+restore a verified backup. A readable prior lockfile is preserved under
+`plugins/recovery/plugins.lock.json`. This is a single metadata copy. To recover previously
+removed artifact files or undo a completed restore, use a complete backup. Unreferenced artifact files can be collected after a successful restore.
 
-```sh
-cd /data
-cp plugins.lock.json plugins.lock.json.broken   # keep it, to find out what happened
-cp plugins/recovery/plugins.lock.json plugins.lock.json
-```
-
-Compare the two files first. The copy holds one step only, and after a repair or an interrupted change it can be
-the same as the current state. Then it undoes nothing, and you need a backup.
-
-The copy does not bring back files either. Those of a removed plugin or version are deleted at once, and those that
-were running at the next start. If the copy
-mentions them, take them from a backup of `plugins/artifacts`, or install the version again; until then it fails
-with `ARTIFACT_INVALID`, and stops startup if it is the desired version of an enabled plugin. After
-`LOCKFILE_UNSUPPORTED` go back to the version of Trickster that wrote the file instead. Never delete the
-lockfile to get rid of an error: without it the server cannot tell which files it may keep, and refuses to
-start.
-
-## Back up
-
-Copy `plugins.lock.json` and `plugins/artifacts` **together, while the server is stopped** or nothing is being
-changed. The other directories are not needed. Restore both together as well: files that the lockfile does
-not mention are deleted.
-
-The lockfile contains no credentials, and Trickster adds none to the artifacts. But they are other people's
-code, and may contain something confidential. Protect a backup as you protect the data directory.
-
-To start over, stop the server and delete `plugins.lock.json` and `plugins`.
+After `LOCKFILE_UNSUPPORTED`, start the version of Trickster that wrote the store, or restore a
+compatible backup into a fresh data directory. Trickster refuses to overwrite the state of
+an unsupported schema, artifact layout or ownership mode.
 
 ## Go back to an older Trickster
 

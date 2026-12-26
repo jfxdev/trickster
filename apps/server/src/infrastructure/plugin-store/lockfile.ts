@@ -19,7 +19,10 @@ import {
   type PluginStoreMode,
 } from '../../domain/managed-plugin.js';
 
-export const LOCKFILE_SCHEMA_VERSION = 1;
+export const LEGACY_LOCKFILE_VERSION = 1;
+export const LOCKFILE_SCHEMA_VERSION = 2;
+export type LockfileVersion = typeof LEGACY_LOCKFILE_VERSION | typeof LOCKFILE_SCHEMA_VERSION;
+const ARTIFACT_LAYOUT = 'versioned-digests';
 const MAX_GENERATION = 999_999_999_999_999;
 export const MAX_LOCKFILE_BYTES = 4 * 1024 * 1024;
 
@@ -64,36 +67,48 @@ const pluginSchema = z
     { error: 'refers to a version that is not installed', path: ['desiredVersion'] },
   );
 
-const lockfileSchema = z.strictObject({
-  schemaVersion: z.literal(LOCKFILE_SCHEMA_VERSION),
+const lockfileFields = {
   mode: z.enum(['managed', 'declarative']),
   plugins: z
     .array(pluginSchema)
     .max(PLUGIN_STORE_CEILINGS.maxPlugins)
     .refine((plugins) => unique(plugins.map(({ id }) => id)), 'duplicate plugin ID'),
-});
+};
+const lockfileSchema = z.discriminatedUnion('schemaVersion', [
+  z.strictObject({ schemaVersion: z.literal(LEGACY_LOCKFILE_VERSION), ...lockfileFields }),
+  z.strictObject({
+    schemaVersion: z.literal(LOCKFILE_SCHEMA_VERSION),
+    artifactLayout: z.literal(ARTIFACT_LAYOUT),
+    ...lockfileFields,
+  }),
+]);
+
+export interface Lockfile {
+  readonly state: PluginState;
+  readonly version: LockfileVersion;
+}
 
 const invalid = (message: string): PluginManagementError =>
   new PluginManagementError('LOCKFILE_INVALID', message);
 
-function validate(value: unknown): PluginState {
+function validate(value: unknown): Lockfile {
   const parsed = lockfileSchema.safeParse(value);
   if (!parsed.success) {
     // Paths only. The values may be anything.
     const places = parsed.error.issues.slice(0, 5).map(({ path }) => path.join('.') || 'file');
     throw invalid(`the lockfile is invalid at ${[...new Set(places)].join(', ')}`);
   }
-  return { plugins: parsed.data.plugins };
+  return { state: { plugins: parsed.data.plugins }, version: parsed.data.schemaVersion };
 }
 
 /**
  * Reads a lockfile, or explains why it cannot be used. Nothing is ever skipped or repaired: state
  * that this version does not understand has to stay as it is.
  */
-export function parseLockfile(
+export function readLockfileState(
   bytes: Uint8Array,
   expectedMode: PluginStoreMode = 'managed',
-): PluginState {
+): Lockfile {
   let value: unknown;
   try {
     value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
@@ -101,12 +116,20 @@ export function parseLockfile(
     // Parser messages quote the file, so they are not passed on.
   }
   if (typeof value !== 'object' || value === null) throw invalid('the lockfile is not JSON');
-  const { schemaVersion, mode } = value as { readonly schemaVersion?: unknown; mode?: unknown };
+  const { schemaVersion, mode, artifactLayout } = value as {
+    readonly schemaVersion?: unknown;
+    readonly mode?: unknown;
+    readonly artifactLayout?: unknown;
+  };
   // Checked first, because nothing else about another version is known. Migrations start here.
-  if (Number.isSafeInteger(schemaVersion) && schemaVersion !== LOCKFILE_SCHEMA_VERSION) {
+  if (
+    Number.isSafeInteger(schemaVersion) &&
+    schemaVersion !== LEGACY_LOCKFILE_VERSION &&
+    schemaVersion !== LOCKFILE_SCHEMA_VERSION
+  ) {
     throw new PluginManagementError(
       'LOCKFILE_UNSUPPORTED',
-      `the lockfile has schema version ${String(schemaVersion)}, this server supports ${String(LOCKFILE_SCHEMA_VERSION)}`,
+      `the lockfile has schema version ${String(schemaVersion)}, this server supports ${String(LEGACY_LOCKFILE_VERSION)} and ${String(LOCKFILE_SCHEMA_VERSION)}`,
     );
   }
   if (typeof mode === 'string' && mode !== expectedMode) {
@@ -115,18 +138,33 @@ export function parseLockfile(
       'the lockfile belongs to another way of managing plugins',
     );
   }
+  if (
+    schemaVersion === LOCKFILE_SCHEMA_VERSION &&
+    typeof artifactLayout === 'string' &&
+    artifactLayout !== ARTIFACT_LAYOUT
+  ) {
+    throw new PluginManagementError('LOCKFILE_UNSUPPORTED', 'the artifact layout is unsupported');
+  }
   return validate(value);
+}
+
+export function parseLockfile(bytes: Uint8Array, mode: PluginStoreMode = 'managed'): PluginState {
+  return readLockfileState(bytes, mode).state;
 }
 
 const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /** Equal states give equal bytes: fixed key order, and entries ordered by ID and version. */
-export function serializeLockfile(state: PluginState, mode: PluginStoreMode = 'managed'): Buffer {
-  const { plugins } = validate({
-    schemaVersion: LOCKFILE_SCHEMA_VERSION,
-    mode,
-    plugins: state.plugins,
-  });
+export function serializeLockfile(
+  state: PluginState,
+  mode: PluginStoreMode = 'managed',
+  schemaVersion: LockfileVersion = LEGACY_LOCKFILE_VERSION,
+): Buffer {
+  const layout =
+    schemaVersion === LOCKFILE_SCHEMA_VERSION ? { artifactLayout: ARTIFACT_LAYOUT } : {};
+  const {
+    state: { plugins },
+  } = validate({ schemaVersion, ...layout, mode, plugins: state.plugins });
   const orderedSource = (source: PluginProvenance): object =>
     Object.fromEntries(
       Object.entries(source).sort(([a], [b]) =>
@@ -153,9 +191,12 @@ export function serializeLockfile(state: PluginState, mode: PluginStoreMode = 'm
     versions: entry.versions.toSorted((a, b) => byText(a.version, b.version)).map(version),
   });
   const content = {
-    schemaVersion: LOCKFILE_SCHEMA_VERSION,
+    schemaVersion,
+    ...layout,
     mode,
     plugins: plugins.toSorted((a, b) => byText(a.id, b.id)).map(plugin),
   };
-  return Buffer.from(`${JSON.stringify(content, null, 2)}\n`);
+  const bytes = Buffer.from(`${JSON.stringify(content, null, 2)}\n`);
+  if (bytes.length > MAX_LOCKFILE_BYTES) throw invalid('the lockfile is too large');
+  return bytes;
 }

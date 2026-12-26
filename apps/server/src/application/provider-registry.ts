@@ -10,7 +10,12 @@ import {
 } from '@trickster/sdk';
 import { AppError } from '../domain/errors.js';
 import type { ExecutableProvider, ExecutableProviders } from './execution/executable-providers.js';
-import type { ConfigValidator, ProviderCandidate, ProviderLoader } from './ports.js';
+import type {
+  ConfigValidator,
+  ProviderCandidate,
+  ProviderDescription,
+  ProviderLoader,
+} from './ports.js';
 
 export interface ProviderSettings {
   readonly enabled: boolean;
@@ -54,8 +59,8 @@ export interface RegistryOptions {
   readonly sdkVersion?: string;
 }
 
-interface Admitted {
-  readonly candidate: ProviderCandidate;
+interface Admitted<T> {
+  readonly candidate: T;
   readonly manifest: ProviderManifest;
   /** Set for enabled providers only. */
   readonly config: JsonObject | undefined;
@@ -66,10 +71,13 @@ function reject(issues: readonly string[]): never {
 }
 
 /** Checks everything that can be checked without executing provider code. */
-function admit(candidates: readonly ProviderCandidate[], options: RegistryOptions): Admitted[] {
+function admit<T extends ProviderDescription>(
+  candidates: readonly T[],
+  options: Pick<RegistryOptions, 'settings' | 'validator' | 'sdkVersion'>,
+): Admitted<T>[] {
   const { settings, validator, sdkVersion = SDK_VERSION } = options;
   const issues: string[] = [];
-  const admitted: Admitted[] = [];
+  const admitted: Admitted<T>[] = [];
   const seen = new Set<string>();
 
   for (const candidate of candidates) {
@@ -110,6 +118,14 @@ function admit(candidates: readonly ProviderCandidate[], options: RegistryOption
   return admitted;
 }
 
+/** Runs the same admission checks as startup without obtaining any executable provider. */
+export function preflightProviders(
+  descriptions: readonly ProviderDescription[],
+  options: Pick<RegistryOptions, 'settings' | 'validator'>,
+): void {
+  admit(descriptions, options);
+}
+
 function isProvider(value: unknown): value is Provider {
   if (typeof value !== 'object' || value === null) return false;
   const methods = value as Partial<Record<keyof Provider, unknown>>;
@@ -119,7 +135,7 @@ function isProvider(value: unknown): value is Provider {
 }
 
 async function instantiate(
-  { candidate, manifest }: Admitted,
+  { candidate, manifest }: Admitted<ProviderCandidate>,
   config: JsonObject,
 ): Promise<ExecutableProvider> {
   let loaded: unknown;

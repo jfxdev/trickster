@@ -34,6 +34,7 @@ describe('operator API of the web UI', () => {
       version: SERVER_VERSION,
       sdkVersion: SDK_VERSION,
       startedAt: '2026-01-01T00:00:00.000Z',
+      safeMode: false,
       pluginMode: 'manual',
     });
     expect(SERVER_VERSION).toMatch(/^\d+\.\d+\.\d+/);

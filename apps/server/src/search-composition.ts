@@ -107,6 +107,7 @@ export function createSearchRuntime(options: SearchRuntimeOptions): SearchRuntim
   };
   const search = createSearchService({
     ...shared,
+    safeMode: settings.safeMode,
     loader: createPageLoader({ ...shared, settings: settings.cache }),
     ranker: createWeightedRanker(settings.ranking.weights),
     logger,

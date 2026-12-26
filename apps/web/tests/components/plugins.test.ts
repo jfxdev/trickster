@@ -614,3 +614,60 @@ describe('installing', () => {
     expect(page.one('dialog').textContent).toContain('The chosen version is still 1.0.0');
   });
 });
+
+describe('recovery', () => {
+  it('shows preflight failures and successful checks', async () => {
+    server.routes['GET status'] = status({ safeMode: true, pluginMode: 'managed' });
+    server.routes['GET plugins/maintenance/preflight'] = () =>
+      json(
+        problem('PREFLIGHT_FAILED', 'Plugin management failed', { details: ['SDK mismatch'] }),
+        422,
+      );
+    const page = await openApp('/plugins');
+    expect(page.text()).toContain('Safe mode is on');
+    expect(page.one('a[download]').getAttribute('href')).toContain('/plugins/maintenance/backup');
+    await page.click('Check next startup');
+    expect(page.text()).toContain('SDK mismatch');
+    server.routes['GET plugins/maintenance/preflight'] = {
+      configVersion: 1,
+      lockfileVersion: 1,
+      migrationAvailable: true,
+      backupVersion: 1,
+    };
+    await page.click('Check next startup');
+    expect(page.text()).toContain('Preflight passed');
+    expect(page.text()).not.toContain('SDK mismatch');
+  });
+
+  it('requires a fresh confirmation for each backup and refreshes the list after restore', async () => {
+    server.routes['GET status'] = status({ safeMode: true, pluginMode: 'managed' });
+    server.routes['POST plugins/maintenance/restore?trusted=true'] = () =>
+      new Response(null, { status: 204 });
+    const page = await openApp('/plugins');
+    const file = page.one<HTMLInputElement>('input[type="file"]');
+    const restore = page.one<HTMLButtonElement>('button[type="submit"]');
+    const trust = page.one<HTMLInputElement>('main input[type="checkbox"]');
+    const select = (name: string) => {
+      Object.defineProperty(file, 'files', {
+        configurable: true,
+        value: [new File(['bytes'], name)],
+      });
+      file.dispatchEvent(new Event('change'));
+    };
+    expect(restore.disabled).toBe(true);
+    select('first.backup');
+    await settle();
+    trust.click();
+    await settle();
+    expect(restore.disabled).toBe(false);
+    select('second.backup');
+    await settle();
+    expect(restore.disabled).toBe(true);
+    trust.click();
+    await settle();
+    const previous = server.to('GET plugins').length;
+    await page.click('Restore backup');
+    expect(page.text()).toContain('Backup restored');
+    expect(server.to('GET plugins')).toHaveLength(previous + 1);
+  });
+});
