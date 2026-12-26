@@ -256,4 +256,31 @@ export default async function access({ world, check, project }) {
       return { staleId: stale.json.error.code };
     },
   );
+
+  await check('Docker secrets: nothing in the environment, and rotated by a restart', async () => {
+    const [first, second] = ['first', 'second'].map((word) => ({
+      password: `${word}-password-from-a-file`,
+      apiKey: `${word}-key-from-a-file-0123456789abcdef`,
+    }));
+    const works = async ({ password, apiKey }) => [
+      (await proxied('/openapi.json', { headers: basic(password) })).status,
+      (await request('/api/v1/providers', { headers: { 'x-api-key': apiKey } })).status,
+    ];
+    world.keepSecretsInFiles(first);
+    await world.stop();
+    await world.start();
+    assert.deepEqual(await works(first), [200, 200]);
+    const seen = JSON.stringify(world.inspect());
+    for (const secret of Object.values(first)) assert.equal(seen.includes(secret), false);
+    // As docs/container.md says.
+    world.keepSecretsInFiles(second);
+    world.compose(['restart', 'trickstarr']);
+    await world.start();
+    assert.deepEqual(await works(first), [401, 401]);
+    assert.deepEqual(await works(second), [200, 200]);
+    const log = world.logs();
+    for (const secret of Object.values({ ...first, two: second.password, three: second.apiKey })) {
+      assert.equal(log.includes(secret), false);
+    }
+  });
 }

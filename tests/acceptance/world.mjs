@@ -146,6 +146,7 @@ export async function createWorld({ image, index, name }) {
   };
   let proxy = nginx;
   let monitoring = false;
+  let secretFiles = false;
   let more = {};
   function writeFiles() {
     const override = {
@@ -224,7 +225,11 @@ export async function createWorld({ image, index, name }) {
   };
   const files = [path('docker/compose.yaml'), join(directory, 'compose.override.yaml')];
   const compose = (args, options = {}) => {
-    const used = monitoring ? [path('docker/compose.monitoring.yaml'), ...files] : files;
+    const used = [
+      ...(monitoring ? [path('docker/compose.monitoring.yaml')] : []),
+      ...files,
+      ...(secretFiles ? [path('docker/compose.secrets.yaml')] : []),
+    ];
     // The first file says what relative paths start from, which is the same directory for both.
     return docker(['compose', '-p', project, ...used.flatMap((file) => ['-f', file]), ...args], {
       ...options,
@@ -375,6 +380,17 @@ export async function createWorld({ image, index, name }) {
       writeFiles();
       compose(['up', '-d', '--no-build', '--no-deps', name]);
       return address;
+    },
+    /** Hands both credentials over as Docker secrets, or writes new ones into the files. */
+    keepSecretsInFiles: ({ password, apiKey }) => {
+      secretFiles = true;
+      const place = join(directory, 'secrets');
+      writeFileSync(join(place, 'password'), `${password}\n`, { mode: 0o644 });
+      writeFileSync(join(place, 'api_key'), `${apiKey}\n`, { mode: 0o644 });
+      Object.assign(secrets, { password, apiKey });
+      Object.assign(variables, {
+        ...{ TRICKSTARR_PASSWORD: '', TRICKSTARR_API_KEY: '', TRICKSTARR_SECRETS_DIR: place },
+      });
     },
     /** Adds the example with Prometheus. `up` starts it. */
     monitor: () => {

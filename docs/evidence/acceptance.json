@@ -1,0 +1,815 @@
+{
+  "revision": "8209c8325f4be3372f3eec15d39669a9c72d04ea",
+  "imageId": "sha256:2ec79b01bfa51bb550e37e2f5699a55a54ff235ec2e2f2f93b5bcbd3022eac67",
+  "docker": "29.10.2",
+  "groups": {
+    "access": [
+      {
+        "name": "each credential opens its own doors only",
+        "passed": true
+      },
+      {
+        "name": "the session of the web UI: cookie, CSRF token, other sites and its end",
+        "passed": true,
+        "detail": {
+          "cookie": "trickstarr_session=…; HttpOnly; SameSite=Strict; Secure"
+        }
+      },
+      {
+        "name": "the pages forbid foreign scripts and frames",
+        "passed": true,
+        "detail": {
+          "policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types vue"
+        }
+      },
+      {
+        "name": "operators need TLS, and only the trusted proxy can say that there is",
+        "passed": true
+      },
+      {
+        "name": "links ignore the host that a request claims",
+        "passed": true
+      },
+      {
+        "name": "Torznab works through the proxy, with the key in the address",
+        "passed": true
+      },
+      {
+        "name": "resolves metadata with a passkey in it",
+        "passed": true
+      },
+      {
+        "name": "no log line has a credential, session, signed link, passkey, ID or query",
+        "passed": true,
+        "detail": {
+          "lines": 63
+        }
+      },
+      {
+        "name": "the Caddy example works as well",
+        "passed": true
+      },
+      {
+        "name": "and so does nginx with a path in front",
+        "passed": true
+      },
+      {
+        "name": "ten wrong passwords block one client behind the proxy, whatever it claims",
+        "passed": true
+      },
+      {
+        "name": "a restart ends sessions and blocks, and new credentials replace the old ones",
+        "passed": true,
+        "detail": {
+          "staleId": "INVALID_REFERENCE"
+        }
+      },
+      {
+        "name": "Docker secrets: nothing in the environment, and rotated by a restart",
+        "passed": true
+      }
+    ],
+    "apps": [
+      {
+        "name": "prowlarr: registers the container behind TLS, but not with the password",
+        "passed": true,
+        "detail": {
+          "version": "3.2.1.5871"
+        }
+      },
+      {
+        "name": "sonarr: registers the container behind TLS, but not with the password",
+        "passed": true,
+        "detail": {
+          "version": "4.0.20.3014"
+        }
+      },
+      {
+        "name": "radarr: registers the container behind TLS, but not with the password",
+        "passed": true,
+        "detail": {
+          "version": "7.1.2.11103"
+        }
+      },
+      {
+        "name": "prowlarr: searches, and passes on torrent metadata and a magnet link",
+        "passed": true,
+        "detail": {
+          "releases": 100
+        }
+      },
+      {
+        "name": "no key, password or signed link is in the log",
+        "passed": true
+      }
+    ],
+    "declarative": [
+      {
+        "name": "a first declaration that cannot be fetched keeps the server from starting",
+        "passed": true
+      },
+      {
+        "name": "installs and runs what is declared, without any request",
+        "passed": true
+      },
+      {
+        "name": "refuses every change from outside of the file",
+        "passed": true
+      },
+      {
+        "name": "an update is a change of the pins and a restart",
+        "passed": true
+      },
+      {
+        "name": "starts and rolls back offline, without the archives",
+        "passed": true
+      },
+      {
+        "name": "a declaration that cannot be fetched leaves what ran before, and says so",
+        "passed": true,
+        "detail": {
+          "reconciliationError": "SOURCE_UNAVAILABLE"
+        }
+      },
+      {
+        "name": "a link among the bundles is not followed",
+        "passed": true,
+        "detail": {
+          "reconciliationError": "SOURCE_UNAVAILABLE"
+        }
+      },
+      {
+        "name": "a disabled entry stays installed but its code does not run",
+        "passed": true
+      },
+      {
+        "name": "an empty declaration removes everything",
+        "passed": true
+      },
+      {
+        "name": "a store of one mode is refused by the other",
+        "passed": true
+      }
+    ],
+    "deployment": [
+      {
+        "name": "starts without Redis, internet or any other service",
+        "passed": true,
+        "detail": {
+          "startupMs": 2388
+        }
+      },
+      {
+        "name": "the environment wins over the file, and the file over the defaults",
+        "passed": true
+      },
+      {
+        "name": "searches a real TLS source over HTTP",
+        "passed": true
+      },
+      {
+        "name": "searches a page that needs Chromium",
+        "passed": true
+      },
+      {
+        "name": "resolves torrent metadata and verifies its info hash",
+        "passed": true
+      },
+      {
+        "name": "resolves a magnet link",
+        "passed": true
+      },
+      {
+        "name": "a failing source changes neither liveness nor readiness",
+        "passed": true
+      },
+      {
+        "name": "after a restart, IDs, cursors and GUIDs are still good",
+        "passed": true,
+        "detail": {
+          "shutdownMs": 424,
+          "startupMs": 2559
+        }
+      },
+      {
+        "name": "follows cursors to the end, and returns no release twice",
+        "passed": true,
+        "detail": {
+          "pages": 5
+        }
+      },
+      {
+        "name": "starts again after it was killed",
+        "passed": true
+      },
+      {
+        "name": "stops with all kinds of open connections, and finishes what it can",
+        "passed": true,
+        "detail": {
+          "shutdownMs": 5335,
+          "hanging": 200
+        }
+      },
+      {
+        "name": "writes no credential to the log",
+        "passed": true
+      }
+    ],
+    "exhaustion": [
+      {
+        "name": "works before",
+        "passed": true,
+        "detail": {
+          "mib": 350
+        }
+      },
+      {
+        "name": "a page that takes all memory ends alone",
+        "passed": true,
+        "detail": {
+          "code": "UNAVAILABLE",
+          "peakMib": 1632,
+          "afterMib": 351,
+          "oomKilled": true
+        }
+      },
+      {
+        "name": "a page that computes forever is ended, and leaves nothing running",
+        "passed": true,
+        "detail": {
+          "cpuPercentAfter": 0
+        }
+      },
+      {
+        "name": "without a free process number, HTTP goes on, and Chromium comes back later",
+        "passed": true,
+        "detail": {
+          "page": "UNAVAILABLE"
+        }
+      },
+      {
+        "name": "with a full /tmp, HTTP goes on, and Chromium comes back later",
+        "passed": true,
+        "detail": {
+          "page": "served"
+        }
+      },
+      {
+        "name": "stops cleanly after all of it",
+        "passed": true,
+        "detail": {
+          "shutdownMs": 317
+        }
+      }
+    ],
+    "load": [
+      {
+        "name": "requests to a source are paced, whatever the clients do",
+        "passed": true,
+        "detail": {
+          "requests": 8,
+          "ms": 1492
+        }
+      },
+      {
+        "name": "identical searches at once are one request, and later ones none",
+        "passed": true
+      },
+      {
+        "name": "429 stops requests for as long as the source says",
+        "passed": true
+      },
+      {
+        "name": "a challenge blocks the source until an operator looks, and is not solved",
+        "passed": true,
+        "detail": {
+          "retryAfterMs": 899999
+        }
+      },
+      {
+        "name": "a source that keeps failing gets no more requests, then a single probe",
+        "passed": true,
+        "detail": {
+          "failures": 5,
+          "retryAfterMs": 29996
+        }
+      },
+      {
+        "name": "an answer that never comes ends in time, and so does the connection",
+        "passed": true,
+        "detail": {
+          "ms": 4006
+        }
+      },
+      {
+        "name": "a client that leaves takes its search along",
+        "passed": true,
+        "detail": {
+          "ms": 2
+        }
+      },
+      {
+        "name": "a provider that ignores cancellation gets four calls, and others are not affected",
+        "passed": true,
+        "detail": {
+          "refused": "UNAVAILABLE"
+        }
+      },
+      {
+        "name": "more searches than fit are refused with a time to come back",
+        "passed": true,
+        "detail": {
+          "refused": 32,
+          "answered": 8
+        }
+      },
+      {
+        "name": "after its cooldown a failed source gets one probe and works again",
+        "passed": true
+      },
+      {
+        "name": "more requests than allowed in a minute are refused",
+        "passed": true,
+        "detail": {
+          "accepted": 58
+        }
+      }
+    ],
+    "monitoring": [
+      {
+        "name": "promtool accepts the configuration, the alerts and the metrics",
+        "passed": true
+      },
+      {
+        "name": "Prometheus reads the metrics with the API key from a file",
+        "passed": true,
+        "detail": {
+          "version": "0.2.0"
+        }
+      },
+      {
+        "name": "labels do not grow with what is searched, and nobody can put a text into them",
+        "passed": true,
+        "detail": {
+          "series": 263,
+          "added": 30
+        }
+      },
+      {
+        "name": "has every metric of the documentation with its type, and no other",
+        "passed": true,
+        "detail": {
+          "metrics": 36
+        }
+      },
+      {
+        "name": "shows queues, cache, health and waiting times of a small storm",
+        "passed": true
+      },
+      {
+        "name": "the alert for a blocked source is raised by Prometheus",
+        "passed": true
+      },
+      {
+        "name": "one identifier leads from an error to its lines in the log",
+        "passed": true,
+        "detail": {
+          "header": false
+        }
+      },
+      {
+        "name": "and the log has no title, path, address or credential",
+        "passed": true
+      }
+    ],
+    "network": [
+      {
+        "name": "the canary would notice a connection from the container",
+        "passed": true
+      },
+      {
+        "name": "a declared host with a private address is not reached",
+        "passed": true,
+        "detail": {
+          "code": "ACCESS_DENIED"
+        }
+      },
+      {
+        "name": "nor one with the address of cloud metadata",
+        "passed": true,
+        "detail": {
+          "code": "ACCESS_DENIED"
+        }
+      },
+      {
+        "name": "nor one with a public and a private address",
+        "passed": true,
+        "detail": {
+          "code": "ACCESS_DENIED"
+        }
+      },
+      {
+        "name": "a name that turns to a private address after the first answer leads nowhere",
+        "passed": true,
+        "detail": {
+          "outcomes": ["served", "ACCESS_DENIED", "served", "ACCESS_DENIED"]
+        }
+      },
+      {
+        "name": "a redirect is refused: foreign",
+        "passed": true,
+        "detail": {
+          "code": "ACCESS_DENIED",
+          "requests": 1
+        }
+      },
+      {
+        "name": "a redirect is refused: private",
+        "passed": true,
+        "detail": {
+          "code": "ACCESS_DENIED",
+          "requests": 1
+        }
+      },
+      {
+        "name": "a redirect is refused: metadata",
+        "passed": true,
+        "detail": {
+          "code": "ACCESS_DENIED",
+          "requests": 1
+        }
+      },
+      {
+        "name": "a redirect is refused: endless",
+        "passed": true,
+        "detail": {
+          "code": "UNAVAILABLE",
+          "requests": 6
+        }
+      },
+      {
+        "name": "hostile markup reaches the declared source only, and only reads",
+        "passed": true,
+        "detail": {
+          "requests": 1,
+          "names": ["files.source.example", "private.source.example", "metadata.source.example"]
+        }
+      },
+      {
+        "name": "a page cannot lead the browser to a private address",
+        "passed": true,
+        "detail": {
+          "code": "ACCESS_DENIED"
+        }
+      },
+      {
+        "name": "a page has a limited number of requests",
+        "passed": true,
+        "detail": {
+          "requests": 100,
+          "code": "served"
+        }
+      },
+      {
+        "name": "an endless answer and a decompression bomb end at the limit",
+        "passed": true,
+        "detail": {
+          "codes": ["UNAVAILABLE", "UNAVAILABLE"],
+          "grownMib": 0
+        }
+      },
+      {
+        "name": "a page with far too much content is refused, and the next one works",
+        "passed": true,
+        "detail": {
+          "code": "UNAVAILABLE"
+        }
+      },
+      {
+        "name": "a changed source is told from one that cannot be reached",
+        "passed": true
+      },
+      {
+        "name": "a renderer has the sandbox of Chromium on top of that of the container",
+        "passed": true,
+        "detail": {
+          "renderers": ["user:[4026532997] 2"],
+          "server": "user:[4026531837] 1"
+        }
+      },
+      {
+        "name": "after a page that never stops was given up, the next one works",
+        "passed": true
+      },
+      {
+        "name": "the container has no privileges",
+        "passed": true
+      },
+      {
+        "name": "without the seccomp profile there is an error, not a browser without a sandbox",
+        "passed": true
+      }
+    ],
+    "plugins": [
+      {
+        "name": "starts empty, and shows a package without keeping or running it",
+        "passed": true
+      },
+      {
+        "name": "installs only what was approved by its digest",
+        "passed": true
+      },
+      {
+        "name": "refuses archives with traversal, links, too much content or a foreign layout",
+        "passed": true,
+        "detail": {
+          "traversal": "ARCHIVE_UNSAFE",
+          "absolute": "ARCHIVE_UNSAFE",
+          "link": "ARCHIVE_UNSAFE",
+          "bomb": "TOO_LARGE",
+          "many": "TOO_LARGE",
+          "empty": "LAYOUT_INVALID",
+          "noise": "ARCHIVE_INVALID"
+        }
+      },
+      {
+        "name": "enabling takes effect at the next start, and not before",
+        "passed": true
+      },
+      {
+        "name": "another content under the same version is refused",
+        "passed": true
+      },
+      {
+        "name": "an update makes IDs and cursors of the old version useless, but keeps GUIDs",
+        "passed": true,
+        "detail": {
+          "id": "VERSION_MISMATCH",
+          "cursor": "CURSOR_MISMATCH"
+        }
+      },
+      {
+        "name": "a rollback brings the old version and its IDs back",
+        "passed": true
+      },
+      {
+        "name": "disabling works at once",
+        "passed": true
+      },
+      {
+        "name": "the same version with other content, after a removal, is another plugin",
+        "passed": true
+      },
+      {
+        "name": "a changed file in the store is found at the start, and none of its code runs",
+        "passed": true,
+        "detail": {
+          "reason": "PLUGINS_INVALID"
+        }
+      },
+      {
+        "name": "installing the approved archive again repairs it, in safe mode as well",
+        "passed": true
+      },
+      {
+        "name": "a plugin that fails on import keeps the server from starting, and safe mode helps",
+        "passed": true,
+        "detail": {
+          "startupMs": 2132
+        }
+      },
+      {
+        "name": "a backup restores the plugins into an empty volume, and nothing but plugins",
+        "passed": true,
+        "detail": {
+          "bytes": 2539140,
+          "damaged": "DIGEST_MISMATCH"
+        }
+      },
+      {
+        "name": "the lockfile migrates to schema 2, keeps the old one, and still works",
+        "passed": true,
+        "detail": {
+          "versions": [1, 2]
+        }
+      },
+      {
+        "name": "manages plugins without leaving a secret or path in answers",
+        "passed": true
+      }
+    ],
+    "redis": [
+      {
+        "name": "starts with Redis and says so",
+        "passed": true
+      },
+      {
+        "name": "finds in Redis what did not fit into memory",
+        "passed": true
+      },
+      {
+        "name": "what is stored has a lifetime and cannot be read by others",
+        "passed": true,
+        "detail": {
+          "keys": 2
+        }
+      },
+      {
+        "name": "without Redis, searches go on, and it is counted",
+        "passed": true,
+        "detail": {
+          "ms": [18, 14]
+        }
+      },
+      {
+        "name": "connects again by itself, and uses nothing from before",
+        "passed": true
+      },
+      {
+        "name": "a Redis that hangs delays searches only a little",
+        "passed": true,
+        "detail": {
+          "ms": [523, 514, 519, 520]
+        }
+      },
+      {
+        "name": "a restart does not use old pages",
+        "passed": true
+      },
+      {
+        "name": "starts although Redis refuses the password, and does not log it",
+        "passed": true
+      }
+    ],
+    "ui-chromium": [
+      {
+        "name": "signs in with the keyboard, after a wrong password, and keeps the session",
+        "passed": true,
+        "detail": {
+          "browser": "161.0.8219.4"
+        }
+      },
+      {
+        "name": "previews, approves and installs a plugin, enables it and asks for a restart",
+        "passed": true
+      },
+      {
+        "name": "searches, turns pages and gets torrent metadata and a magnet link, by keyboard",
+        "passed": true,
+        "detail": {
+          "pages": 4,
+          "torrent": "Paper Lighthouse film-1.torrent",
+          "magnet": "magnet:?xt=urn:btih:"
+        }
+      },
+      {
+        "name": "shows provider health and runs diagnostics",
+        "passed": true
+      },
+      {
+        "name": "on a phone: updates, rolls back and removes a version",
+        "passed": true
+      },
+      {
+        "name": "every page is accessible and fits: light, desktop",
+        "passed": true
+      },
+      {
+        "name": "every page is accessible and fits: light, phone",
+        "passed": true
+      },
+      {
+        "name": "every page is accessible and fits: dark, desktop",
+        "passed": true
+      },
+      {
+        "name": "every page is accessible and fits: dark, phone",
+        "passed": true
+      },
+      {
+        "name": "follows the theme of the system, keeps a chosen one, and does not move",
+        "passed": true,
+        "detail": {
+          "light": "rgb(255, 255, 255)",
+          "dark": "rgb(13, 13, 13)"
+        }
+      },
+      {
+        "name": "safe mode: says so, checks the next start and gives a backup",
+        "passed": true,
+        "detail": {
+          "bytes": 846489
+        }
+      },
+      {
+        "name": "safe mode: restores the backup after a removal, and migrates the lockfile",
+        "passed": true
+      },
+      {
+        "name": "disables and removes the plugin",
+        "passed": true
+      },
+      {
+        "name": "a plugin of manual mode is shown without actions",
+        "passed": true
+      },
+      {
+        "name": "a declared plugin is shown with its digests, but cannot be changed",
+        "passed": true
+      },
+      {
+        "name": "signing out ends the session in every tab",
+        "passed": true
+      },
+      {
+        "name": "no page complained, and none asked for anything but the UI",
+        "passed": true
+      }
+    ],
+    "ui-webkit": [
+      {
+        "name": "signs in with the keyboard, after a wrong password, and keeps the session",
+        "passed": true,
+        "detail": {
+          "browser": "27.2"
+        }
+      },
+      {
+        "name": "previews, approves and installs a plugin, enables it and asks for a restart",
+        "passed": true
+      },
+      {
+        "name": "searches, turns pages and gets torrent metadata and a magnet link, by keyboard",
+        "passed": true,
+        "detail": {
+          "pages": 4,
+          "torrent": "Paper Lighthouse film-1.torrent",
+          "magnet": "magnet:?xt=urn:btih:"
+        }
+      },
+      {
+        "name": "shows provider health and runs diagnostics",
+        "passed": true
+      },
+      {
+        "name": "on a phone: updates, rolls back and removes a version",
+        "passed": true
+      },
+      {
+        "name": "every page is accessible and fits: light, desktop",
+        "passed": true
+      },
+      {
+        "name": "every page is accessible and fits: light, phone",
+        "passed": true
+      },
+      {
+        "name": "every page is accessible and fits: dark, desktop",
+        "passed": true
+      },
+      {
+        "name": "every page is accessible and fits: dark, phone",
+        "passed": true
+      },
+      {
+        "name": "follows the theme of the system, keeps a chosen one, and does not move",
+        "passed": true,
+        "detail": {
+          "light": "rgb(255, 255, 255)",
+          "dark": "rgb(13, 13, 13)"
+        }
+      },
+      {
+        "name": "safe mode: says so, checks the next start and gives a backup",
+        "passed": true,
+        "detail": {
+          "bytes": 846489
+        }
+      },
+      {
+        "name": "safe mode: restores the backup after a removal, and migrates the lockfile",
+        "passed": true
+      },
+      {
+        "name": "disables and removes the plugin",
+        "passed": true
+      },
+      {
+        "name": "a plugin of manual mode is shown without actions",
+        "passed": true
+      },
+      {
+        "name": "a declared plugin is shown with its digests, but cannot be changed",
+        "passed": true
+      },
+      {
+        "name": "signing out ends the session in every tab",
+        "passed": true
+      },
+      {
+        "name": "no page complained, and none asked for anything but the UI",
+        "passed": true
+      }
+    ]
+  }
+}

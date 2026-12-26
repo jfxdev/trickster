@@ -26,6 +26,22 @@ scrape_configs:
     static_configs: [{ targets: ['127.0.0.1:8080'] }]
 ```
 
+### Prometheus
+
+Trickstarr needs no monitoring. If you want some and have no Prometheus yet, there is a small example that keeps 30 days and
+raises an alert for most of the [signs below](#what-to-look-at):
+
+```sh
+docker compose -f docker/compose.yaml -f docker/compose.monitoring.yaml up -d
+```
+
+Open <http://127.0.0.1:9090/alerts>. It has no login, so leave the port on this machine. It uses up to 512 MiB of memory on top
+of Trickstarr, and gets the API key as a file. With [secrets in files](container.md#secrets-in-files), change the last lines of
+[`compose.monitoring.yaml`](../docker/compose.monitoring.yaml) as the comment there says. To be told about alerts, add an
+Alertmanager. For a Prometheus of your own, take [`alerts.yaml`](../docker/monitoring/alerts.yaml).
+
+[Acceptance](final-acceptance.md) runs exactly these files with a real Prometheus.
+
 Labels name providers, routes and fixed values. No metric has a query, a title, a release, an address or a secret. All
 counts begin at zero when the server starts. Counts and histograms with labels appear with the
 first event. Gauges, and the totals of queues and caches, are there from the start.

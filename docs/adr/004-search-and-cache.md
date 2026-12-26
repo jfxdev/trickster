@@ -217,4 +217,4 @@ releases each. Medians of 15 runs on 4 virtual CPUs with Node.js 22, with 8 call
 |        32 |          80 ms |       119 ms |          37 ms |              129 ms |
 |        64 |         160 ms |       223 ms |          77 ms |              230 ms |
 
-The defaults have not been tuned on low-power hardware (#9).
+The defaults have not been tuned on low-power hardware ([benchmarks](../benchmarks.md#on-other-hardware)).

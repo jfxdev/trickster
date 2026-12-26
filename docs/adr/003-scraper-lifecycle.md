@@ -87,7 +87,7 @@ never affects `/healthz` or `/readyz`: a refusing source is not a reason to rest
 | `renderMaxRequests`       | 100     | 500     |
 | `renderMaxBytes`          | 20 MiB  | 50 MiB  |
 
-The defaults are hypotheses to be benchmarked (#9), not guarantees.
+The defaults are not guarantees. [Benchmarks](../benchmarks.md) shows what they lead to on one machine.
 
 ## Alternatives
 

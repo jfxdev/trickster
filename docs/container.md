@@ -113,8 +113,8 @@ Do not solve it with `--privileged`, `SYS_ADMIN`, `seccomp=unconfined` or by run
 ## Resources
 
 Measured on amd64 with 4 CPUs, the limits of `compose.yaml`, Chromium 156, and two pages of 20,000
-elements open at once. They describe that machine and are not guarantees; low-power hardware is
-measured in issue #9.
+elements open at once. They describe that machine and are not guarantees. [Benchmarks](benchmarks.md) has latencies, a
+sustained load and how to measure your own machine.
 
 |                                      | Measured     | Limit in `compose.yaml` |
 | ------------------------------------ | ------------ | ----------------------- |

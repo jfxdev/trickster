@@ -92,7 +92,7 @@ TRICKSTARR_TRUSTED_PROXIES=127.0.0.1
 network (`docker network inspect trickstarr_default`), and in the same network that of the proxy's container. Anything
 else that reaches the container through the same gateway is trusted, too, so keep the port bound to `127.0.0.1`.
 
-These examples follow the documentation of the two programs. CI does not run them.
+CI runs both examples as they are here, with only addresses and certificates replaced ([Acceptance](final-acceptance.md)).
 
 ## Below a path
 
