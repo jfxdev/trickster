@@ -22,63 +22,64 @@ _n_ is the number of measurements. p95 needs at least 20 of them, p99 at least 1
 
 | Starts and stops, in ms                        | n   | p50   | p95   | p99 | Most  |
 | ---------------------------------------------- | --- | ----- | ----- | --- | ----- |
-| Cold start: new container, files not in memory | 6   | 3,065 |       |     | 3,368 |
-| Warm start: same container                     | 20  | 2,814 | 2,936 |     | 3,082 |
-| Start in safe mode                             | 10  | 2,196 |       |     | 2,390 |
-| Stop, idle                                     | 20  | 295   | 346   |     | 353   |
-| Stop and start that activate the only plugin   | 10  | 3,054 |       |     | 3,163 |
+| Cold start: new container, files not in memory | 6   | 3,198 |       |     | 3,646 |
+| Warm start: same container                     | 20  | 3,083 | 3,229 |     | 3,303 |
+| Start in safe mode                             | 10  | 1,730 |       |     | 2,076 |
+| Stop, idle                                     | 20  | 325   | 368   |     | 383   |
+| Stop and start that activate the only plugin   | 10  | 2,745 |       |     | 3,079 |
 
-| Requests, one at a time, in ms       | n   | p50  | p95  | p99  | Most |
-| ------------------------------------ | --- | ---- | ---- | ---- | ---- |
-| Search over HTTP, source needs 20    | 300 | 30   | 33   | 36   | 39   |
-| Search of 8 sources at once, 20 each | 150 | 42   | 47   | 50   | 56   |
-| Search with Chromium                 | 100 | 121  | 132  | 135  | 209  |
-| The same search again, from memory   | 500 | 3.26 | 3.98 | 4.69 | 10   |
-| The same, from Redis                 | 200 | 3.94 | 5.46 | 5.99 | 22   |
-| Resolve and check torrent metadata   | 100 | 12   | 14   | 15   | 53   |
-| Resolve and check a magnet link      | 100 | 8.37 | 10   | 12   | 12   |
-| Search over HTTP with Redis          | 60  | 34   | 36   |      | 39   |
-| … while Redis hangs                  | 60  | 535  | 539  |      | 541  |
-| … after Redis was killed             | 60  | 33   | 36   |      | 38   |
-| Install a plugin of 132 KiB          | 20  | 26   | 54   |      | 103  |
-| Remove it                            | 19  | 14   |      |      | 43   |
+| Requests, one at a time, in ms       | n   | p50  | p95 | p99  | Most |
+| ------------------------------------ | --- | ---- | --- | ---- | ---- |
+| Search over HTTP, source needs 20    | 300 | 32   | 35  | 38   | 41   |
+| Search of 8 sources at once, 20 each | 150 | 44   | 50  | 54   | 60   |
+| Search with Chromium                 | 100 | 127  | 140 | 169  | 222  |
+| The same search again, from memory   | 500 | 3.78 | 4.6 | 5.64 | 20   |
+| The same, from Redis                 | 200 | 4.08 | 5.8 | 6.92 | 18   |
+| Resolve and check torrent metadata   | 100 | 13   | 15  | 43   | 46   |
+| Resolve and check a magnet link      | 100 | 8.72 | 10  | 14   | 18   |
+| Search over HTTP with Redis          | 60  | 33   | 35  |      | 39   |
+| … while Redis hangs                  | 60  | 535  | 538 |      | 548  |
+| … after Redis was killed             | 60  | 32   | 34  |      | 36   |
+| Install a plugin of 132 KiB          | 20  | 26   | 67  |      | 102  |
+| Remove it                            | 19  | 13   |     |      | 33   |
 
-Not in the table, because each happens once: the first search with Chromium, which has to start, took 443 ms. Stopping
-during a search of two seconds took 2,025 ms, because the search was finished first. Enabling a plugin took 29 ms.
+Not in the table, because each happens once: the first search with Chromium, which has to start, took 415 ms. Stopping
+during a search of two seconds took 2,008 ms, because the search was finished first. Enabling a plugin took 18 ms.
 
-| Five minutes of everything at once, in ms | n     | p50  | p95  | p99 | Most |
-| ----------------------------------------- | ----- | ---- | ---- | --- | ---- |
-| Search of 8 sources, one client           | 698   | 68   | 290  | 338 | 359  |
-| Search with Chromium, two clients         | 1,231 | 463  | 651  | 795 | 882  |
-| From memory, one client                   | 2,725 | 3.58 | 6.87 | 300 | 337  |
-| Resolve, one client                       | 278   | 237  | 377  | 603 | 609  |
+| Five minutes of everything at once, in ms | n     | p50 | p95 | p99 | Most |
+| ----------------------------------------- | ----- | --- | --- | --- | ---- |
+| Search of 8 sources, one client           | 739   | 70  | 84  | 148 | 204  |
+| Search with Chromium, two clients         | 1,212 | 487 | 633 | 699 | 769  |
+| From memory, one client                   | 2,882 | 3.8 | 10  | 119 | 272  |
+| Resolve, one client                       | 297   | 234 | 377 | 415 | 428  |
 
-No request failed. The container used 1.06 of its 2 processors and at most 86 of its 512 processes and threads. Four clients that search
-with Chromium without a pause get 6.56 searches in a second, with 446 ms at p50 and 1.42 processors.
+No request failed. The container used 1.09 of its 2 processors and at most 82 of its 512 processes and threads. Four clients that search
+with Chromium without a pause get 6.56 searches in a second, with 468 ms at p50 and 1.4 processors.
 
 | Memory                           | Server  | Container |
 | -------------------------------- | ------- | --------- |
-| Idle, safe mode, no plugin       | 292 MiB | 248 MiB   |
-| Idle, 11 plugins, no browser yet | 391 MiB | 348 MiB   |
-| Idle, browser open               | 371 MiB | 466 MiB   |
-| Most during the five minutes     |         | 479 MiB   |
+| Idle, safe mode, no plugin       | 289 MiB | 245 MiB   |
+| Idle, 11 plugins, no browser yet | 393 MiB | 349 MiB   |
+| Idle, browser open               | 351 MiB | 445 MiB   |
+| Most during the five minutes     |         | 485 MiB   |
 
-**Memory does not keep growing.** The same load without the resolutions for 25 minutes ([minute by minute](evidence/soak.json)), on that earlier image with the same server code except for
-the repair of plugins and the version of the application: 25,000 requests, none failed. The
+**Memory does not keep growing.** The same load without the resolutions for 25 minutes ([minute by minute](evidence/soak.json)), on an earlier image with Google's Chromium 161. Its server
+differs only in the repair of plugins and in how it knows its version: 25,000 requests, none failed. The
 cache reached its limit after seven minutes. From then on the server had between 423 and 441 MiB, 432 MiB on average in minutes 8 to 15 and
 435 MiB in minutes 17 to 24. The other rows ran while the cache was still filling.
 
-The server is resident memory (RSS), with pages shared with others. The container is what counts for its limit.
+The server is resident memory (RSS), with pages shared with others. The container is without the file cache, as `docker stats` shows it. That
+cache counts for the limit as well, but the kernel gives it up when memory gets short.
 
 ## What follows
 
 - **It fits into the limits** of `docker/compose.yaml` on this machine: a quarter of the memory and about half of the processors
   under the load above.
-- **Trickstarr itself adds about 10 ms** to a search over HTTP, and the second of eight sources costs hardly more than the
+- **Trickstarr itself adds about 12 ms** to a search over HTTP, and the second of eight sources costs hardly more than the
   first. The wait is for the source.
-- **Chromium is the bottleneck.** One search takes about 120 ms of work, and a source gets one page at a time. More clients
+- **Chromium is the bottleneck.** One search takes about 130 ms of work, and a source gets one page at a time. More clients
   wait longer, and nothing fails.
-- **Plugins cost memory:** with 11 of them the server used 99 MiB more than in safe mode with none.
+- **Plugins cost memory:** with 11 of them the server used 104 MiB more than in safe mode with none.
 - **A Redis that hangs is worse than none:** half a second for each search, a quarter for reading and another for writing.
 
 ## Limits of this

@@ -1,6 +1,6 @@
 {
   "environment": {
-    "date": "2026-12-26T20:38:44.057Z",
+    "date": "2026-12-26T20:56:04.459Z",
     "processor": "Intel(R) Xeon(R) Processor @ 2.30GHz",
     "processors": 4,
     "memoryGib": 16,
@@ -18,200 +18,200 @@
   },
   "cold start: new container, 11 plugins": {
     "n": 6,
-    "min": 3016,
-    "p50": 3065,
-    "max": 3368,
+    "min": 2951,
+    "p50": 3198,
+    "max": 3646,
     "pageCacheDropped": true
   },
   "warm start: same container, 11 plugins": {
     "n": 20,
-    "min": 2574,
-    "p50": 2814,
-    "p95": 2936,
-    "max": 3082
+    "min": 2686,
+    "p50": 3083,
+    "p95": 3229,
+    "max": 3303
   },
   "shutdown without work": {
     "n": 20,
-    "min": 261,
-    "p50": 295,
-    "p95": 346,
-    "max": 353
+    "min": 267,
+    "p50": 325,
+    "p95": 368,
+    "max": 383
   },
   "idle, no browser yet": {
-    "serverRssMib": 391,
-    "containerMib": 348
+    "serverRssMib": 393,
+    "containerMib": 349
   },
   "search over HTTP, source answers in 20 ms": {
     "n": 300,
-    "min": 28,
-    "p50": 30,
-    "p95": 33,
-    "p99": 36,
-    "max": 39
+    "min": 29,
+    "p50": 32,
+    "p95": 35,
+    "p99": 38,
+    "max": 41
   },
   "search of 8 sources at once, 20 ms each": {
     "n": 150,
-    "min": 38,
-    "p50": 42,
-    "p95": 47,
-    "p99": 50,
-    "max": 56
+    "min": 40,
+    "p50": 44,
+    "p95": 50,
+    "p99": 54,
+    "max": 60
   },
   "the same search again, from the cache": {
     "n": 500,
-    "min": 2.41,
-    "p50": 3.26,
-    "p95": 3.98,
-    "p99": 4.69,
-    "max": 10
+    "min": 2.6,
+    "p50": 3.78,
+    "p95": 4.6,
+    "p99": 5.64,
+    "max": 20
   },
-  "first search with Chromium, which has to start": 443,
+  "first search with Chromium, which has to start": 415,
   "search with Chromium": {
     "n": 100,
-    "min": 109,
-    "p50": 121,
-    "p95": 132,
-    "p99": 135,
-    "max": 209
+    "min": 114,
+    "p50": 127,
+    "p95": 140,
+    "p99": 169,
+    "max": 222
   },
   "idle, browser open": {
-    "serverRssMib": 371,
-    "containerMib": 466
+    "serverRssMib": 351,
+    "containerMib": 445
   },
   "4 clients with Chromium searches": {
     "n": 40,
-    "min": 118,
-    "p50": 446,
-    "p95": 878,
-    "max": 957,
+    "min": 123,
+    "p50": 468,
+    "p95": 806,
+    "max": 811,
     "perSecond": 6.56,
-    "cpus": 1.42,
-    "containerMib": 466
+    "cpus": 1.4,
+    "containerMib": 462
   },
   "resolve torrent metadata": {
     "n": 100,
-    "min": 9.79,
-    "p50": 12,
-    "p95": 14,
-    "p99": 15,
-    "max": 53
+    "min": 11,
+    "p50": 13,
+    "p95": 15,
+    "p99": 43,
+    "max": 46
   },
   "resolve a magnet link": {
     "n": 100,
-    "min": 7.34,
-    "p50": 8.37,
+    "min": 7.29,
+    "p50": 8.72,
     "p95": 10,
-    "p99": 12,
-    "max": 12
+    "p99": 14,
+    "max": 18
   },
-  "shutdown during a search of 2 s": 2025,
+  "shutdown during a search of 2 s": 2008,
   "sustained load": {
-    "seconds": 301,
+    "seconds": 302,
     "failures": 0,
     "search 8 sources": {
-      "n": 698,
-      "min": 42,
-      "p50": 68,
-      "p95": 290,
-      "p99": 338,
-      "max": 359
+      "n": 739,
+      "min": 55,
+      "p50": 70,
+      "p95": 84,
+      "p99": 148,
+      "max": 204
     },
     "search with Chromium": {
-      "n": 1231,
-      "min": 138,
-      "p50": 463,
-      "p95": 651,
-      "p99": 795,
-      "max": 882
+      "n": 1212,
+      "min": 241,
+      "p50": 487,
+      "p95": 633,
+      "p99": 699,
+      "max": 769
     },
     "cached": {
-      "n": 2725,
-      "min": 1.97,
-      "p50": 3.58,
-      "p95": 6.87,
-      "p99": 300,
-      "max": 337
+      "n": 2882,
+      "min": 1.91,
+      "p50": 3.8,
+      "p95": 10,
+      "p99": 119,
+      "max": 272
     },
     "resolve": {
-      "n": 278,
-      "min": 11,
-      "p50": 237,
+      "n": 297,
+      "min": 16,
+      "p50": 234,
       "p95": 377,
-      "p99": 603,
-      "max": 609
+      "p99": 415,
+      "max": 428
     },
-    "cpus": 1.06,
+    "cpus": 1.09,
     "containerMib": {
-      "max": 479,
-      "secondFifth": 433,
-      "lastFifth": 463
+      "max": 485,
+      "secondFifth": 417,
+      "lastFifth": 468
     },
     "serverRssMib": {
-      "secondFifth": 399,
-      "lastFifth": 424
+      "secondFifth": 385,
+      "lastFifth": 431
     },
-    "maxTasks": 86
+    "maxTasks": 82
   },
   "after the load": {
-    "shutdownMs": 344
+    "shutdownMs": 419
   },
   "a page from Redis": {
     "n": 200,
-    "min": 2.89,
-    "p50": 3.94,
-    "p95": 5.46,
-    "p99": 5.99,
-    "max": 22
+    "min": 2.77,
+    "p50": 4.08,
+    "p95": 5.8,
+    "p99": 6.92,
+    "max": 18
   },
   "search over HTTP with Redis": {
     "n": 60,
-    "min": 32,
-    "p50": 34,
-    "p95": 36,
+    "min": 30,
+    "p50": 33,
+    "p95": 35,
     "max": 39
   },
   "the same while Redis hangs": {
     "n": 60,
     "min": 532,
     "p50": 535,
-    "p95": 539,
-    "max": 541
+    "p95": 538,
+    "max": 548
   },
   "the same without Redis": {
     "n": 60,
     "min": 30,
-    "p50": 33,
-    "p95": 36,
-    "max": 38
+    "p50": 32,
+    "p95": 34,
+    "max": 36
   },
   "install a plugin of 132 KiB": {
     "n": 20,
-    "min": 21,
+    "min": 22,
     "p50": 26,
-    "p95": 54,
-    "max": 103
+    "p95": 67,
+    "max": 102
   },
   "remove it": {
     "n": 19,
-    "min": 11,
-    "p50": 14,
-    "max": 43
+    "min": 10,
+    "p50": 13,
+    "max": 33
   },
-  "enable it": 29,
+  "enable it": 18,
   "restart that activates it, stop and start": {
     "n": 10,
-    "min": 2935,
-    "p50": 3054,
-    "max": 3163
+    "min": 2397,
+    "p50": 2745,
+    "max": 3079
   },
   "start in safe mode": {
     "n": 10,
-    "min": 1901,
-    "p50": 2196,
-    "max": 2390
+    "min": 1644,
+    "p50": 1730,
+    "max": 2076
   },
   "idle in safe mode, no plugin": {
-    "serverRssMib": 292,
-    "containerMib": 248
+    "serverRssMib": 289,
+    "containerMib": 245
   }
 }

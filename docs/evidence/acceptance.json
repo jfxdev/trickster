@@ -133,10 +133,7 @@
       },
       {
         "name": "a link among the bundles is not followed",
-        "passed": true,
-        "detail": {
-          "reconciliationError": "SOURCE_UNAVAILABLE"
-        }
+        "passed": true
       },
       {
         "name": "a disabled entry stays installed but its code does not run",
@@ -156,7 +153,7 @@
         "name": "starts without Redis, internet or any other service",
         "passed": true,
         "detail": {
-          "startupMs": 2998
+          "startupMs": 2711
         }
       },
       {
@@ -187,8 +184,8 @@
         "name": "after a restart, IDs, cursors and GUIDs are still good",
         "passed": true,
         "detail": {
-          "shutdownMs": 496,
-          "startupMs": 2994
+          "shutdownMs": 402,
+          "startupMs": 2566
         }
       },
       {
@@ -206,7 +203,7 @@
         "name": "stops with all kinds of open connections, and finishes what it can",
         "passed": true,
         "detail": {
-          "shutdownMs": 5434,
+          "shutdownMs": 5454,
           "hanging": 200
         }
       },
@@ -220,7 +217,7 @@
         "name": "works before",
         "passed": true,
         "detail": {
-          "mib": 364
+          "mib": 352
         }
       },
       {
@@ -228,8 +225,8 @@
         "passed": true,
         "detail": {
           "code": "UNAVAILABLE",
-          "peakMib": 2014,
-          "afterMib": 364,
+          "peakMib": 1827,
+          "afterMib": 345,
           "oomKilled": true
         }
       },
@@ -237,7 +234,7 @@
         "name": "a page that computes forever is ended, and leaves nothing running",
         "passed": true,
         "detail": {
-          "cpuPercentAfter": 33
+          "cpuPercentAfter": 21
         }
       },
       {
@@ -258,7 +255,7 @@
         "name": "stops cleanly after all of it",
         "passed": true,
         "detail": {
-          "shutdownMs": 421
+          "shutdownMs": 310
         }
       }
     ],
@@ -268,7 +265,7 @@
         "passed": true,
         "detail": {
           "requests": 8,
-          "ms": 1491
+          "ms": 1471
         }
       },
       {
@@ -283,7 +280,7 @@
         "name": "a challenge blocks the source until an operator looks, and is not solved",
         "passed": true,
         "detail": {
-          "retryAfterMs": 899997
+          "retryAfterMs": 899994
         }
       },
       {
@@ -298,14 +295,14 @@
         "name": "an answer that never comes ends in time, and so does the connection",
         "passed": true,
         "detail": {
-          "ms": 4006
+          "ms": 4008
         }
       },
       {
         "name": "a client that leaves takes its search along",
         "passed": true,
         "detail": {
-          "ms": 2
+          "ms": 3
         }
       },
       {
@@ -412,7 +409,12 @@
         "name": "a name that turns to a private address after the first answer leads nowhere",
         "passed": true,
         "detail": {
-          "outcomes": ["served", "ACCESS_DENIED", "served", "ACCESS_DENIED"]
+          "outcomes": [
+            "served",
+            "ACCESS_DENIED",
+            "served",
+            "ACCESS_DENIED"
+          ]
         }
       },
       {
@@ -452,7 +454,11 @@
         "passed": true,
         "detail": {
           "requests": 1,
-          "names": ["files.source.example", "private.source.example", "metadata.source.example"]
+          "names": [
+            "files.source.example",
+            "private.source.example",
+            "metadata.source.example"
+          ]
         }
       },
       {
@@ -474,7 +480,10 @@
         "name": "an endless answer and a decompression bomb end at the limit",
         "passed": true,
         "detail": {
-          "codes": ["UNAVAILABLE", "UNAVAILABLE"],
+          "codes": [
+            "UNAVAILABLE",
+            "UNAVAILABLE"
+          ],
           "grownMib": 0
         }
       },
@@ -493,7 +502,9 @@
         "name": "a renderer has the sandbox of Chromium on top of that of the container",
         "passed": true,
         "detail": {
-          "renderers": ["user:[4026532948] 2"],
+          "renderers": [
+            "user:[4026532948] 2"
+          ],
           "server": "user:[4026531837] 1"
         }
       },
@@ -575,14 +586,14 @@
         "name": "a plugin that fails on import keeps the server from starting, and safe mode helps",
         "passed": true,
         "detail": {
-          "startupMs": 2010
+          "startupMs": 3003
         }
       },
       {
         "name": "a backup restores the plugins into an empty volume, and nothing but plugins",
         "passed": true,
         "detail": {
-          "bytes": 2539140,
+          "bytes": 2539146,
           "damaged": "DIGEST_MISMATCH"
         }
       },
@@ -590,16 +601,34 @@
         "name": "the lockfile migrates to schema 2, keeps the old one, and still works",
         "passed": true,
         "detail": {
-          "versions": [1, 2]
+          "versions": [
+            1,
+            2
+          ]
         }
       },
       {
         "name": "a kill at any step of an installation leaves the state before or after it",
         "passed": true,
         "detail": {
-          "staged": ["before", "before", "before", "before"],
-          "promoted": ["before", "before", "before", "before"],
-          "committed": ["after", "after", "after", "after"]
+          "staged": [
+            "before",
+            "before",
+            "before",
+            "before"
+          ],
+          "promoted": [
+            "before",
+            "before",
+            "before",
+            "before"
+          ],
+          "committed": [
+            "after",
+            "after",
+            "after",
+            "after"
+          ]
         }
       },
       {
@@ -631,7 +660,10 @@
         "name": "without Redis, searches go on, and it is counted",
         "passed": true,
         "detail": {
-          "ms": [33, 21]
+          "ms": [
+            13,
+            13
+          ]
         }
       },
       {
@@ -642,7 +674,12 @@
         "name": "a Redis that hangs delays searches only a little",
         "passed": true,
         "detail": {
-          "ms": [516, 519, 525, 521]
+          "ms": [
+            522,
+            517,
+            518,
+            519
+          ]
         }
       },
       {
@@ -796,7 +833,7 @@
         "name": "safe mode: says so, checks the next start and gives a backup",
         "passed": true,
         "detail": {
-          "bytes": 846487
+          "bytes": 846489
         }
       },
       {
