@@ -102,7 +102,8 @@ export async function createWorld({ image, index, name }) {
   createCertificates(certificates);
   for (const part of ['config', 'plugins', 'bundles', 'secrets']) mkdirSync(join(directory, part));
   const secrets = {
-    password: randomBytes(18).toString('base64url'),
+    // Never begins with a hyphen, which commands would take for an option.
+    password: `p${randomBytes(18).toString('base64url')}`,
     apiKey: randomBytes(32).toString('hex'),
     redisPassword: randomBytes(24).toString('hex'),
   };

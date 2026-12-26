@@ -197,6 +197,9 @@ export default async function access({ world, check, project }) {
   await check(
     'ten wrong passwords block one client behind the proxy, whatever it claims',
     async () => {
+      // Forgets the wrong attempts of the checks above, which count for the same minute.
+      await world.stop();
+      await world.start();
       const attempt = (password, n) => signIn(password, { 'x-forwarded-for': `203.0.113.${n}` });
       const statuses = [];
       for (let n = 0; n < 12; n += 1)
