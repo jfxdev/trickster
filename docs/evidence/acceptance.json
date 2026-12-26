@@ -409,12 +409,7 @@
         "name": "a name that turns to a private address after the first answer leads nowhere",
         "passed": true,
         "detail": {
-          "outcomes": [
-            "served",
-            "ACCESS_DENIED",
-            "served",
-            "ACCESS_DENIED"
-          ]
+          "outcomes": ["served", "ACCESS_DENIED", "served", "ACCESS_DENIED"]
         }
       },
       {
@@ -454,11 +449,7 @@
         "passed": true,
         "detail": {
           "requests": 1,
-          "names": [
-            "files.source.example",
-            "private.source.example",
-            "metadata.source.example"
-          ]
+          "names": ["files.source.example", "private.source.example", "metadata.source.example"]
         }
       },
       {
@@ -480,10 +471,7 @@
         "name": "an endless answer and a decompression bomb end at the limit",
         "passed": true,
         "detail": {
-          "codes": [
-            "UNAVAILABLE",
-            "UNAVAILABLE"
-          ],
+          "codes": ["UNAVAILABLE", "UNAVAILABLE"],
           "grownMib": 0
         }
       },
@@ -502,9 +490,7 @@
         "name": "a renderer has the sandbox of Chromium on top of that of the container",
         "passed": true,
         "detail": {
-          "renderers": [
-            "user:[4026532948] 2"
-          ],
+          "renderers": ["user:[4026532948] 2"],
           "server": "user:[4026531837] 1"
         }
       },
@@ -601,34 +587,16 @@
         "name": "the lockfile migrates to schema 2, keeps the old one, and still works",
         "passed": true,
         "detail": {
-          "versions": [
-            1,
-            2
-          ]
+          "versions": [1, 2]
         }
       },
       {
         "name": "a kill at any step of an installation leaves the state before or after it",
         "passed": true,
         "detail": {
-          "staged": [
-            "before",
-            "before",
-            "before",
-            "before"
-          ],
-          "promoted": [
-            "before",
-            "before",
-            "before",
-            "before"
-          ],
-          "committed": [
-            "after",
-            "after",
-            "after",
-            "after"
-          ]
+          "staged": ["before", "before", "before", "before"],
+          "promoted": ["before", "before", "before", "before"],
+          "committed": ["after", "after", "after", "after"]
         }
       },
       {
@@ -660,10 +628,7 @@
         "name": "without Redis, searches go on, and it is counted",
         "passed": true,
         "detail": {
-          "ms": [
-            13,
-            13
-          ]
+          "ms": [13, 13]
         }
       },
       {
@@ -674,12 +639,7 @@
         "name": "a Redis that hangs delays searches only a little",
         "passed": true,
         "detail": {
-          "ms": [
-            522,
-            517,
-            518,
-            519
-          ]
+          "ms": [522, 517, 518, 519]
         }
       },
       {
