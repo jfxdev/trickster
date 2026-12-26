@@ -206,11 +206,11 @@ one replica, isolation of plugins, external metadata, and a marketplace.
 
 ## What blocks a public release
 
-| Blocker                                                                                                                                      | Who can settle it |
-| -------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
-| The source code of the copyleft packages in the image is not offered next to it ([what is needed](licensing.md#source-code-not-offered-yet)) | #8                |
-| The [settings](supply-chain.md#set-up-once) of the repository and of npm                                                                     | The maintainer    |
-| #9 is open: this change must be merged with green CI, and the two items that were not tested must be accepted or tested                      | The maintainer    |
+| Blocker                                                                                                                              | Who can settle it |
+| ------------------------------------------------------------------------------------------------------------------------------------ | ----------------- |
+| Questions about the law on offering the source code, which releases now do themselves ([the list](licensing.md#what-is-not-settled)) | The maintainer    |
+| The [settings](supply-chain.md#set-up-once) of the repository and of npm                                                             | The maintainer    |
+| #9 is open: this change must be merged with green CI, and the two items that were not tested must be accepted or tested              | The maintainer    |
 
 `pnpm check:release` lists what a program can find out. #9 needs nothing that is published, so neither has to wait for the other in a circle.
 **Releases are automatic.** When #9 is closed and the other blockers are gone, the next run of _Release_ publishes without asking anybody.

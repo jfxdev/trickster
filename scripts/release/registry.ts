@@ -15,7 +15,11 @@ export interface Registry {
   archive(path: string): { readonly digest: string; readonly labels: ImageLabels };
   /** Uploads an archive without a tag. Nobody finds it unless they know the digest. */
   push(path: string, digest: string): void;
+  /** The same for an OCI layout in a directory. What the registry has already is not sent again. */
+  pushLayout(directory: string, digest: string): void;
   tag(digest: string, tag: string): void;
+  /** The configuration behind a digest, as it was uploaded. */
+  config(digest: string): string;
 }
 
 type Run = (args: readonly string[]) => Buffer;
@@ -61,6 +65,18 @@ export function createRegistry(image: string, insecure = false, run: Run = skope
     };
   };
 
+  const upload = (location: string, expected: string): void => {
+    run([
+      'copy',
+      '--quiet',
+      '--all',
+      '--preserve-digests',
+      ...tlsOf('dest'),
+      location,
+      at(expected),
+    ]);
+  };
+
   return {
     digest(reference) {
       try {
@@ -87,17 +103,13 @@ export function createRegistry(image: string, insecure = false, run: Run = skope
       digest: digest(`oci-archive:${path}`, []),
       labels: labels(`oci-archive:${path}`, []),
     }),
-    push(path, expected) {
-      run([
-        'copy',
-        '--quiet',
-        '--all',
-        '--preserve-digests',
-        ...tlsOf('dest'),
-        `oci-archive:${path}`,
-        at(expected),
-      ]);
+    push: (path, expected) => {
+      upload(`oci-archive:${path}`, expected);
     },
+    pushLayout: (directory, expected) => {
+      upload(`oci:${directory}`, expected);
+    },
+    config: (reference) => run(['inspect', ...tls, '--config', '--raw', at(reference)]).toString(),
     tag(source, tag) {
       run([
         'copy',

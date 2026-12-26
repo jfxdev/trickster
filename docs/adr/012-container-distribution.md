@@ -33,6 +33,9 @@ the notice in [licensing.md](../licensing.md). Digests are checked during the bu
 of blockers. Tested artifacts are published as they are, not rebuilt. Since [ADR 030](030-continuous-release.md) this
 happens for every commit on main, without a reviewer.
 
+**Source code.** The exact source of all packages is published next to the image, before it
+([ADR 031](031-corresponding-source.md)).
+
 **Architectures.** Only amd64 is supported and can be built. CI used to evaluate arm64 in a job that was
 allowed to fail; that was removed to keep the MVP to what it ships. arm64 is planned for after the MVP
 ([issue #38](https://github.com/jfxdev/trickstarr/issues/38)): it needs a pinned browser, a mandatory

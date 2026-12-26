@@ -2,7 +2,7 @@
 // they get in memory. Everything can fail once, wherever a test wants it to.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { COMMANDS, type Context } from '../../scripts/release/commands.ts';
@@ -11,10 +11,39 @@ import { createLedger, type Ledger } from '../../scripts/release/ledger.ts';
 import type { Npm, PublishedVersion } from '../../scripts/release/packages.ts';
 import type { ImageLabels, Registry } from '../../scripts/release/registry.ts';
 import { createReleases } from '../../scripts/release/releases.ts';
+import type { SourceList } from '../../scripts/release/sources.ts';
 
 export const DAY = 24 * 60 * 60 * 1000;
 export const NOON = new Date('2026-12-26T12:00:00Z');
-const digestOf = (text: string) => `sha256:${createHash('sha256').update(text).digest('hex')}`;
+const digestOf = (text: string | Uint8Array) =>
+  `sha256:${createHash('sha256').update(text).digest('hex')}`;
+
+/** Source code with one file of this content. */
+export function sourcesOf(content: string): SourceList {
+  const name = 'tini_0.19.0-3.dsc';
+  const base = 'https://snapshot.debian.org/archive/debian/20261226T000000Z/pool/main/t/tini';
+  return {
+    schemaVersion: 1,
+    debian: [
+      {
+        source: 'tini',
+        version: '0.19.0-3',
+        binaries: ['tini 0.19.0-3+b8 amd64'],
+        builtInto: [],
+        files: [name],
+      },
+    ],
+    npm: [],
+    files: [
+      {
+        name,
+        sha256: digestOf(content).slice('sha256:'.length),
+        size: Buffer.byteLength(content),
+        url: `${base}/${name}`,
+      },
+    ],
+  };
+}
 
 type Json = Record<string, unknown>;
 interface Release {
@@ -46,6 +75,12 @@ export interface World {
   readonly settings: Map<string, unknown>;
   /** Names of operations that fail the next time. */
   readonly failing: Set<string>;
+  /** Everything that was done to the registry and downloaded, in order. */
+  readonly actions: string[];
+  /** What the source code of the images from now on consists of. */
+  sourceCode: string;
+  /** Deletes an image or source code from the registry, with all its tags. */
+  lose(digest: string): void;
   readonly lines: string[];
   readonly env: Record<string, string>;
   /** Adds a commit to main, by default one that has passed its checks. */
@@ -60,6 +95,8 @@ export interface World {
   git(...args: string[]): string;
   build(version: string, commit: string): string;
   run(command: string, env?: Record<string, string>): Promise<Record<string, string>>;
+  /** The job of release.yml that uploads the source code. Returns its digest. */
+  source(): Promise<string>;
   /** A whole run of release.yml. Returns what it had planned. */
   release(options?: {
     image?: 'success' | 'failure' | 'cancelled';
@@ -119,6 +156,8 @@ export function createWorld(): World {
     statuses: [] as World['statuses'],
     dispatched: [] as World['dispatched'],
     failing: new Set<string>(),
+    actions: [] as string[],
+    sourceCode: 'The first source',
     lines: [] as string[],
     env: {
       IMAGE: 'ghcr.io/jfxdev/trickstarr',
@@ -153,6 +192,7 @@ export function createWorld(): World {
 
   // Registry
   const blobs = new Map<string, ImageLabels>();
+  const configs = new Map<string, string>();
   const archives = new Map<string, { digest: string; labels: ImageLabels }>();
   const registry: Registry = {
     digest: (reference) =>
@@ -173,10 +213,32 @@ export function createWorld(): World {
     },
     push(path, digest) {
       attempt('registry.push');
+      world.actions.push('push image');
       blobs.set(digest, archives.get(path)?.labels ?? {});
     },
+    pushLayout(directory, digest) {
+      attempt('registry.pushLayout');
+      // Like a real one, it takes only what is complete and has the right content.
+      const blob = (name: string) => {
+        const content = readFileSync(join(directory, 'blobs', name.replace(':', '/')));
+        if (digestOf(content) !== name) throw new Error(`${name} has other content`);
+        return content.toString();
+      };
+      const manifest = JSON.parse(blob(digest)) as {
+        config: { digest: string };
+        layers: { digest: string }[];
+      };
+      for (const layer of manifest.layers) blob(layer.digest);
+      world.actions.push('push source');
+      configs.set(digest, blob(manifest.config.digest));
+      blobs.set(digest, {});
+    },
+    config: (digest) => configs.get(digest) ?? '',
     tag(digest, tag) {
-      attempt(tag === 'latest' ? 'registry.latest' : 'registry.tag');
+      const operation = tag === 'latest' ? 'latest' : tag.endsWith('-source') ? 'sourceTag' : 'tag';
+      attempt(`registry.${operation}`);
+      if (!blobs.has(digest)) throw new Error(`No ${digest}`);
+      world.actions.push(`tag ${tag}`);
       world.images.set(tag, digest);
     },
   };
@@ -323,6 +385,27 @@ export function createWorld(): World {
       registry,
       releases: createReleases(github),
       npm,
+      images: {
+        inventory: () => {
+          throw new Error('See sources.test.ts');
+        },
+        sourceIndexes: () => '',
+        sbom: () => ({}),
+      },
+      download() {
+        try {
+          attempt('download');
+        } catch (error) {
+          return Promise.reject(error as Error);
+        }
+        world.actions.push('download');
+        return Promise.resolve(
+          // A stream, as far as anybody can tell.
+          (async function* () {
+            yield await Promise.resolve(Buffer.from(world.sourceCode));
+          })(),
+        );
+      },
       log: (line) => world.lines.push(line),
       output: (name, value) => {
         outputs[name] = value;
@@ -331,6 +414,15 @@ export function createWorld(): World {
     };
     await COMMANDS[command]?.(context);
     return outputs;
+  };
+
+  let layouts = 0;
+  const source: World['source'] = async () => {
+    const path = join(root, 'sources.json');
+    writeFileSync(path, JSON.stringify(sourcesOf(world.sourceCode)));
+    // Every run has a computer of its own, so nothing is left of the one before.
+    const LAYOUT = join(root, `layout-${String((layouts += 1))}`);
+    return (await run('source', { SOURCES: path, LAYOUT })).digest ?? '';
   };
 
   const release: World['release'] = async ({ image = 'success', requested = '' } = {}) => {
@@ -346,6 +438,7 @@ export function createWorld(): World {
             COMMIT: sha,
             PLANNED_AT: plan['planned-at'] ?? '',
             ARCHIVE: build(version, sha),
+            SOURCE_DIGEST: await source(),
           });
         } else {
           await run('lookup', { VERSION: version });
@@ -377,6 +470,11 @@ export function createWorld(): World {
     git: (...args: string[]) => gitIn(author, args),
     build,
     run,
+    source,
+    lose(digest: string) {
+      blobs.delete(digest);
+      for (const [tag, content] of world.images) if (content === digest) world.images.delete(tag);
+    },
     release,
     dispose: () => {
       rmSync(root, { recursive: true, force: true });

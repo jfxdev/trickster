@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { sourceTag } from '../../scripts/release/sources.ts';
 
 const repository = fileURLToPath(new URL('../..', import.meta.url));
 const read = (path: string) => readFileSync(join(repository, path), 'utf8');
@@ -63,6 +64,7 @@ describe('workflows', () => {
     const jobs = text.split(/^ {2}(?=[\w-]+:$)/m);
     const publishing = jobs.filter((job) => job.includes('environment: release'));
     expect(publishing.map((job) => job.split(':')[0])).toEqual([
+      'publish-source',
       'publish-image',
       'publish-packages',
     ]);
@@ -72,6 +74,32 @@ describe('workflows', () => {
     }
     for (const job of jobs.filter((entry) => /(packages|contents|id-token): write/.test(entry))) {
       expect(publishing).toContain(job);
+    }
+    // No job is forgotten when it is decided whether a release has worked.
+    const conclude = jobs.find((job) => job.startsWith('conclude:')) ?? '';
+    const names = jobs.slice(jobs.findIndex((job) => job.startsWith('plan:')) + 1);
+    for (const [job = ''] of names.map((entry) => entry.split(':'))) {
+      if (job !== 'conclude') expect(conclude).toContain(`needs.${job}.result`);
+    }
+  });
+
+  it('an image is only published after its source code', () => {
+    const container = read('.github/workflows/container.yml');
+    expect(container).toContain('run: node scripts/release/cli.ts inventory');
+    const text = read('.github/workflows/release.yml');
+    const [, job = ''] = /^ {2}publish-image:\n([^]+?)^ {2}\w/m.exec(text) ?? [];
+    expect(job).toContain('needs: [plan, image, publish-source]');
+    expect(job).toContain("needs.publish-source.result == 'success'");
+    expect(job).toContain('SOURCE_DIGEST: ${{ needs.publish-source.outputs.digest }}');
+    expect(job.match(/uses: actions\/attest@/g)).toHaveLength(2);
+  });
+
+  it('what runs once a week does not run in the hourly release', () => {
+    // In a workflow that another one calls, this is the event of the caller.
+    for (const [, text] of workflows) {
+      for (const [, condition] of text.matchAll(/if: (.*github\.event_name == 'schedule'.*)/g)) {
+        expect(condition).toContain("inputs.commit == ''");
+      }
     }
   });
 });
@@ -107,6 +135,13 @@ describe('container image', () => {
     expect(dockerfile).toContain('"chromium-headless-shell=$CHROMIUM_VERSION"');
     // Whether Google's build may be passed on is not settled. See docs/licensing.md.
     expect(dockerfile).not.toMatch(/chrome-for-testing|playwright.* install/);
+  });
+
+  it('says where its source code is, under the name that a release gives it', () => {
+    expect(dockerfile).toMatch(/^COPY LICENSE docs\/licensing\.md \/licenses\/$/m);
+    expect(read('docs/licensing.md')).toContain(
+      `oras pull ghcr.io/jfxdev/trickstarr:${sourceTag('<version>')}`,
+    );
   });
 
   it('never weakens the sandbox', () => {

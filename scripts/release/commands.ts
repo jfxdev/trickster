@@ -1,5 +1,5 @@
 // The steps of release.yml. Everything outside comes in through the context, so tests can replace it.
-import { mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   mergeBlockers,
@@ -11,6 +11,7 @@ import {
   type Target,
 } from './gate.ts';
 import type { GitHubClient } from './github.ts';
+import type { ImageTools } from './image.ts';
 import type { Commit, Ledger } from './ledger.ts';
 import { PACKAGES, publishPackages, type Npm } from './packages.ts';
 import {
@@ -23,6 +24,16 @@ import {
 import { completeRelease, reserveImage } from './publish.ts';
 import type { Registry } from './registry.ts';
 import type { Releases } from './releases.ts';
+import {
+  assemble,
+  checkAgainstSbom,
+  describeArtifact,
+  listSources,
+  parseSourceList,
+  serialize,
+  type Download,
+  type RecordedSource,
+} from './sources.ts';
 import { readValidations, WORKFLOW } from './validation.ts';
 
 export interface Context {
@@ -33,6 +44,8 @@ export interface Context {
   readonly registry: Registry;
   readonly releases: Releases;
   readonly npm: Npm;
+  readonly images: ImageTools;
+  readonly download: Download;
   readonly log: (line: string) => void;
   readonly output: (name: string, value: string) => void;
   readonly wait: (milliseconds: number) => Promise<void>;
@@ -204,6 +217,7 @@ export async function plan(context: Context): Promise<void> {
       history,
       reservations,
       requested,
+      tags: new Set(tags),
       taken: [...reservations.map(({ version }) => version), ...foreign, ...tags],
       released: await releases.published(),
       image: (tag) => registry.digest(tag),
@@ -250,6 +264,53 @@ export async function plan(context: Context): Promise<void> {
   output('packages-commit', packages.commit ?? '');
 }
 
+/**
+ * Lists the source code of an image, in a file that goes with it. Publishes nothing and needs no permission, so it runs
+ * for every change: an image whose source cannot be found is not accepted.
+ */
+export function inventory(context: Context): void {
+  const { images, log } = context;
+  const image = required(context, 'LOCAL_IMAGE');
+  const recorded = JSON.parse(
+    readFileSync(required(context, 'NPM_SOURCES'), 'utf8'),
+  ) as readonly RecordedSource[];
+  const sources = listSources(images.inventory(image), images.sourceIndexes(image), recorded);
+  checkAgainstSbom(sources, images.sbom(required(context, 'ARCHIVE')));
+  const text = serialize(sources);
+  parseSourceList(text);
+  writeFileSync(required(context, 'SOURCES'), text);
+  const size = sources.files.reduce((sum, file) => sum + file.size, 0);
+  log(
+    `Source code: ${String(sources.debian.length)} Debian packages and ${String(sources.npm.length)} repositories, ` +
+      `${String(sources.files.length)} files, ${String(Math.round(size / 1e6))} MB, \`${describeArtifact(sources).digest}\``,
+  );
+}
+
+/** Makes sure that the registry has the source code of an image, before it has the image. */
+export async function source(context: Context): Promise<void> {
+  const { registry, log } = context;
+  const sources = parseSourceList(readFileSync(required(context, 'SOURCES'), 'utf8'));
+  const artifact = describeArtifact(sources);
+  const { digest } = artifact;
+  let isThere = false;
+  try {
+    isThere = registry.digest(digest) === digest;
+  } catch {
+    // So it answers before the first release, when it knows nothing of the package. If it is really out of order,
+    // the upload fails.
+  }
+  if (!isThere) {
+    const directory = required(context, 'LAYOUT');
+    await assemble(sources, artifact, directory, { load: context.download, wait: context.wait });
+    registry.pushLayout(directory, digest);
+    if (registry.digest(digest) !== digest) {
+      throw new Error('The registry does not have the source code that was uploaded');
+    }
+  }
+  log(`The source code is ${digest}${isThere ? ', which was there already' : ''}`);
+  context.output('digest', digest);
+}
+
 /** Uploads the tested archive and ties it to the version. */
 export function reserve(context: Context): void {
   const { ledger, registry, log, output } = context;
@@ -262,11 +323,13 @@ export function reserve(context: Context): void {
       plannedAt: new Date(required(context, 'PLANNED_AT')),
       now: context.now(),
       archive: required(context, 'ARCHIVE'),
+      source: required(context, 'SOURCE_DIGEST'),
       run: required(context, 'RUN_URL'),
     },
   );
   log(`${version} is ${digest}`);
   output('digest', digest);
+  output('source', required(context, 'SOURCE_DIGEST'));
 }
 
 /** Finds the digest of a version whose release was interrupted. */
@@ -276,6 +339,7 @@ export function lookup(context: Context): void {
   const found = context.ledger.read().reservations.find((entry) => entry.version === version);
   if (found === undefined) throw new Error(`${version} is not reserved`);
   context.output('digest', found.digest);
+  context.output('source', found.source);
 }
 
 export async function complete(context: Context): Promise<void> {
@@ -370,7 +434,9 @@ export async function conclude(context: Context): Promise<void> {
 
 export const COMMANDS: Readonly<Record<string, (context: Context) => unknown>> = {
   blockers: listBlockers,
+  inventory,
   plan,
+  source,
   reserve,
   lookup,
   complete,

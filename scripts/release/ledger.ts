@@ -1,6 +1,6 @@
 // The ledger of releases is the tags of the Git repository. An annotated tag `2026.12.26.1` on a commit says
-// that this version belongs to that commit and to the image with the digest in its message. The remote creates
-// a tag for only one of several writers, and that is what makes an allocation exclusive.
+// that this version belongs to that commit, and to the image and the source code with the digests in its message.
+// The remote creates a tag for only one of several writers, and that is what makes an allocation exclusive.
 import { execFileSync } from 'node:child_process';
 import { parseCalVer } from './calver.ts';
 
@@ -9,6 +9,8 @@ export interface Reservation {
   readonly commit: string;
   /** Digest of the tested image index, which is already in the registry when the tag is created. */
   readonly digest: string;
+  /** Digest of the source code of what is in the image. It is in the registry before the image. */
+  readonly source: string;
 }
 
 export interface Commit {
@@ -39,6 +41,7 @@ export interface LedgerOptions {
 }
 
 const DIGEST = /^Image-Digest: (sha256:[0-9a-f]{64})$/m;
+const SOURCE = /^Source-Digest: (sha256:[0-9a-f]{64})$/m;
 const IDENTITY = {
   name: 'github-actions[bot]',
   email: '41898282+github-actions[bot]@users.noreply.github.com',
@@ -106,23 +109,27 @@ export function createLedger(options: LedgerOptions): Ledger {
       const [name = '', commit = '', message = ''] = entry.trimStart().split('\0');
       if (parseCalVer(name) === undefined) continue;
       const digest = DIGEST.exec(message)?.[1];
-      if (digest === undefined || !known.has(commit)) foreign.push(name);
-      else reservations.push({ version: name, commit, digest });
+      const source = SOURCE.exec(message)?.[1];
+      if (digest === undefined || source === undefined || !known.has(commit)) foreign.push(name);
+      else reservations.push({ version: name, commit, digest, source });
     }
     return { reservations, foreign };
   };
 
   const same = (left: Reservation) => (right: Reservation) =>
-    left.version === right.version && left.commit === right.commit && left.digest === right.digest;
+    left.version === right.version &&
+    left.commit === right.commit &&
+    left.digest === right.digest &&
+    left.source === right.source;
 
   return {
     refresh,
     history,
     read,
     reserve(reservation, run) {
-      const { version, commit, digest } = reservation;
+      const { version, commit, digest, source } = reservation;
       if (parseCalVer(version) === undefined) throw new Error(`Not a version: "${version}"`);
-      const message = `Trickstarr ${version}\n\nImage-Digest: ${digest}\nRelease-Run: ${run}\n`;
+      const message = `Trickstarr ${version}\n\nImage-Digest: ${digest}\nSource-Digest: ${source}\nRelease-Run: ${run}\n`;
       const object = git(
         ['hash-object', '-t', 'tag', '-w', '--stdin'],
         tagObject(commit, version, message),
