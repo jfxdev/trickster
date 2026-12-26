@@ -14,6 +14,10 @@ import type { ProviderLoader, ScraperFactory } from './application/ports.js';
 import type { PluginAcquisition } from './application/plugins/acquisition/plugin-acquisition.js';
 import type { PluginManager } from './application/plugins/plugin-manager.js';
 import { createProviderCalls, type ProviderCalls } from './application/provider-calls.js';
+import {
+  createDiagnosticHistory,
+  createProviderDiagnostics,
+} from './application/provider-diagnostics.js';
 import type { ContextDependencies } from './application/provider-context.js';
 import type { ProviderHealthService } from './application/provider-health.js';
 import { registerProviders, type ProviderRegistry } from './application/provider-registry.js';
@@ -170,10 +174,16 @@ async function assemble(
   };
   const executor = createInProcessExecutor({ registration, contexts });
   const counters = createCounters();
+  const history = createDiagnosticHistory(clock);
   const calls = createProviderCalls({
     executor,
     clock,
-    instrumentation: counters,
+    instrumentation: {
+      record: (event) => {
+        counters.record(event);
+        history.record(event);
+      },
+    },
     refusals,
     limits: settings.search,
   });
@@ -235,6 +245,7 @@ async function assemble(
       logger: root,
       isReady: () => ready,
       admin: {
+        diagnostics: createProviderDiagnostics({ calls, counters, history, network }),
         managed:
           plugins === undefined || acquisition === undefined ? undefined : { plugins, acquisition },
         ...(settings.pluginStore.mode === 'declarative' && plugins !== undefined

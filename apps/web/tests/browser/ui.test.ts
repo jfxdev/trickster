@@ -1,6 +1,7 @@
 import type { Page } from 'playwright-core';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { createUiHarness, find, inPage, PHONE, signIn } from '../support/browser.js';
+import { testDiagnostics } from '../support/diagnostics.js';
 import { MARKUP } from '../support/sources.js';
 
 // The compiled application, served by the real server, in a real browser. What needs neither layout nor the
@@ -9,6 +10,8 @@ import { MARKUP } from '../support/sources.js';
 const ui = await createUiHarness();
 afterEach(() => ui.stop());
 afterAll(() => ui.close());
+
+testDiagnostics(ui);
 
 describe('the whole way', () => {
   it('leads from the password to the artifact, with nothing but the keyboard', async () => {

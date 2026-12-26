@@ -49,6 +49,8 @@ describe('/openapi.json', () => {
       'GET /torznab/download': [],
       ...Object.fromEntries(
         [
+          'GET /admin/v1/diagnostics/{id}',
+          'POST /admin/v1/diagnostics/{id}',
           'GET /admin/v1/plugins',
           'GET /admin/v1/plugins/{id}',
           'POST /admin/v1/plugin-previews',

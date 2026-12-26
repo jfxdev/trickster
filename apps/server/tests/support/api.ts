@@ -100,9 +100,14 @@ export function createApiHarness() {
         env['TRICKSTER_PLUGIN_MODE'] === 'declarative'
           ? {}
           : { loader: staticProviderLoader(sources.map(providerOf)) }),
-        scrapers: {
-          create: (manifest, { signal }) => createFixtureScraper({ manifest, signal, routes: [] }),
-        },
+        ...(routes.network === undefined
+          ? {
+              scrapers: {
+                create: (manifest, { signal }) =>
+                  createFixtureScraper({ manifest, signal, routes: [] }),
+              },
+            }
+          : {}),
         logDestination: logs.destination,
         // Whether the web UI has been built must not matter here. This directory has none.
         uiDirectory: directory,

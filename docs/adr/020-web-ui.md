@@ -129,7 +129,7 @@ CI fails above **95 kB of JavaScript and 6 kB of CSS**, compressed (`pnpm check:
 
 About half of the JavaScript is Vue and its router, and a quarter is PrimeVue. At 1.6 Mbit/s, a slow mobile connection,
 the budget takes half a second, once: afterwards the files come from the cache. Managing plugins took 10.6 kB of it, of
-which 9.4 kB are loaded with its page; the other pages need 84.0 kB. **1.6 kB are left for diagnostics (#17),** which
+which 9.4 kB are loaded with its page; the other pages need 84.0 kB. **The remaining 1.6 kB was reserved for diagnostics (#17),** which
 will probably need savings or a decision about the budget. **The page of the plugins is loaded when it is opened,**
 because it is the largest, is rarely needed, and the search comes first. The others are one bundle, since splitting them
 off would save about 5 kB and cost a request for each. The budget still counts everything together. Whoever hits the

@@ -2,6 +2,15 @@ import { isProviderError, type RetryHint } from '@trickster/sdk';
 import { InvalidOutput } from './output.js';
 import type { ExecutionErrorCode, ExecutionFailure } from './provider-executor.js';
 
+const ERROR_NAMES: ReadonlySet<string> = new Set([
+  'Error',
+  'TypeError',
+  'RangeError',
+  'ReferenceError',
+  'SyntaxError',
+  'ProviderError',
+]);
+
 const MESSAGES: Readonly<Record<ExecutionErrorCode, string>> = {
   RATE_LIMITED: 'The source limits the rate of requests',
   CHALLENGE_REQUIRED: 'The source asked for a challenge',
@@ -49,13 +58,17 @@ export function diagnose(error: unknown): Diagnosis {
       // Taken at its word, this would look as if the client had gone away.
       return error.code === 'CANCELLED'
         ? { failure: failure('INTERNAL'), reason: 'reported a cancellation nobody asked for' }
-        : { failure: failure(error.code, error.retry), reason: error.message };
+        : { failure: failure(error.code, error.retry), reason: 'provider reported a typed error' };
     }
     // The message of an unexpected error may contain anything, such as a page.
-    return {
-      failure: failure('INTERNAL'),
-      reason: error instanceof Error ? `threw ${error.name}` : 'threw a non-error',
-    };
+    const name = error instanceof Error ? error.name : undefined;
+    const reason =
+      name === undefined
+        ? 'threw a non-error'
+        : ERROR_NAMES.has(name)
+          ? `threw ${name}`
+          : 'threw an error';
+    return { failure: failure('INTERNAL'), reason };
   } catch {
     return { failure: failure('INTERNAL'), reason: 'threw an unreadable error' };
   }

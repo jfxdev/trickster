@@ -7,6 +7,8 @@ import {
 import { retryHint, type Impact } from './failure.js';
 
 export type BreakerState = 'closed' | 'open' | 'half-open';
+export type CircuitReset =
+  'reset' | 'unchanged' | 'busy' | 'cooldown' | 'protected' | 'unavailable';
 
 type Reason = 'failures' | 'rate-limited' | 'challenge' | 'denied';
 
@@ -62,6 +64,7 @@ export interface SourceState {
   assertCurrent(ticket: Ticket): void;
   settle(ticket: Ticket, impact: Impact, retryAfterMs?: number): void;
   snapshot(): SourceSnapshot;
+  reset(): CircuitReset;
 }
 
 /**
@@ -69,7 +72,7 @@ export interface SourceState {
  * until the cooldown passes, and then lets exactly one request through to find out.
  */
 export function createSourceState(clock: Clock): SourceState {
-  let suspended: { reason: Reason; until: number } | undefined;
+  let suspended: { reason: Reason; until: number; protected: boolean } | undefined;
   // Why tickets of an earlier generation were overtaken, kept after the source has recovered.
   let latest: Reason = 'failures';
   let probing = false;
@@ -95,11 +98,13 @@ export function createSourceState(clock: Clock): SourceState {
     const level = extending ? Math.max(0, strikes - 1) : strikes;
     const wait = retryHint(retryAfterMs ?? Math.min(maxMs, baseMs * 2 ** level)).retryAfterMs;
     const until = clock.now() + Math.max(wait, 1000);
-    if (extending) {
-      suspended = { reason, until: Math.max(suspended?.until ?? 0, until) };
-      return;
-    }
-    suspended = { reason, until };
+    // An ordinary failure during recovery may change the cooldown, but cannot make it resettable.
+    suspended = {
+      reason,
+      until: extending ? Math.max(suspended?.until ?? 0, until) : until,
+      protected: reason !== 'failures' || suspended?.protected === true,
+    };
+    if (extending) return;
     strikes += 1;
     generation += 1;
     failures = 0;
@@ -139,6 +144,20 @@ export function createSourceState(clock: Clock): SourceState {
           suspend('failures', retryAfterMs);
         }
       }
+    },
+    reset: () => {
+      if (suspended !== undefined) {
+        if (suspended.protected) return 'protected';
+        if (suspended.until > clock.now()) return 'cooldown';
+        if (probing) return 'busy';
+      } else if (failures === 0) {
+        return 'unchanged';
+      }
+      suspended = undefined;
+      failures = 0;
+      strikes = 0;
+      generation += 1;
+      return 'reset';
     },
     snapshot: () => {
       if (suspended === undefined) {

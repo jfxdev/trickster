@@ -12,6 +12,11 @@ export type {
   UploadInstallationQueryDto,
   UploadPreviewQueryDto,
 } from './api/admin/dto.js';
+export type {
+  DiagnosticRequestDto,
+  DiagnosticResultDto,
+  DiagnosticStatusDto,
+} from './api/diagnostics/dto.js';
 export type { LoginRequestDto, ServiceStatusDto, SessionStateDto } from './api/ui/dto.js';
 export type { ApiErrorBody } from './api/errors.js';
 export type {

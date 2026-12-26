@@ -52,9 +52,10 @@ magnet links and torrent metadata, of which the executor only checks the SDK sch
 
 ## For diagnostics (#17)
 
-`calls.providers()` has the lifecycle and the number of active and abandoned calls of each provider. Run a
-probe with `calls.health(provider, signal)`, so that it competes for the same slots. A diagnostic that needs
-another operation adds it to `ProviderExecutor` and to `ProviderCalls`.
+[Provider diagnostics](provider-diagnostics.md) uses `calls.providers()` to report lifecycle, active and
+abandoned calls. Health and test search use `calls.health` and `calls.search`, with the caller's signal
+and the same slots and deadlines as regular traffic. The circuit reset changes local state in the
+network governor without invoking a provider. See [ADR 025](adr/025-provider-diagnostics.md).
 
 ## Testing
 

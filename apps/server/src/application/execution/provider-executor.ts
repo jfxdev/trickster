@@ -48,7 +48,7 @@ export interface ExecutionOptions {
 /** Plain data, so that it can cross a process boundary. */
 export interface ExecutionFailure {
   readonly code: ExecutionErrorCode;
-  /** Written by the application. Text from a provider only goes to the log. */
+  /** Written by the application. Free text from the provider is omitted. */
   readonly message: string;
   readonly retry?: RetryHint;
 }

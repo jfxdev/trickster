@@ -20,7 +20,7 @@ The works and sources in the pictures are invented.
 | **Overview**    | Whether the service accepts work, which versions run, and which providers need attention          |
 | **Providers**   | What each provider can do and how its source behaves                                              |
 | **Plugins**     | Install, change and remove what is in the [plugin store](plugin-management.md), and see what runs |
-| **Diagnostics** | Nothing yet (#17)                                                                                 |
+| **Diagnostics** | Check provider manifests, probe health, test search and inspect errors and metrics                |
 
 ## Discover
 
@@ -86,6 +86,14 @@ restart.
   message says otherwise.
 
 ![Installed plugins in the dark theme](assets/web-ui-plugins-dark.png)
+
+## Diagnostics
+
+Choose a registered provider to see its manifest validation, lifecycle, circuit state, recent errors and
+call metrics. **Probe health** asks the provider for a fresh status. **Test search** checks one page and
+shows the number of results. **Reset circuit** clears ordinary failures after cooldown when the
+provider and its network queue are idle. Source restrictions remain in force.
+See [Provider diagnostics](provider-diagnostics.md) for details and Swagger access.
 
 ## Keyboard
 

@@ -200,6 +200,49 @@ describe('source state', () => {
     expect(state.snapshot()).toMatchObject({ health: 'healthy', breaker: 'closed' });
   });
 
+  it('resets ordinary faults only when their cooldown and any recovery probe have ended', () => {
+    const state = createSourceState(clock);
+    expect(state.reset()).toBe('unchanged');
+    failTimes(state, FAILURE_THRESHOLD);
+    expect(state.reset()).toBe('cooldown');
+    vi.advanceTimersByTime(30_000);
+    const probe = state.admit();
+    expect(state.reset()).toBe('busy');
+    state.settle(probe, 'neutral');
+    expect(state.reset()).toBe('reset');
+    expect(state.snapshot()).toEqual({ health: 'healthy', breaker: 'closed', retryAfterMs: null });
+    expect(state.admit().probe).toBe(false);
+    failTimes(state, FAILURE_THRESHOLD);
+    expect(state.snapshot().retryAfterMs).toBe(30_000);
+  });
+
+  it.each([
+    ['rate-limited', 60_000],
+    ['challenge', 900_000],
+    ['denied', 300_000],
+  ] as const)('retains %s restrictions until a recovery probe succeeds', (reason, cooldown) => {
+    const state = createSourceState(clock);
+    state.settle(state.admit(), reason);
+    expect(state.reset()).toBe('protected');
+    expect(state.snapshot().retryAfterMs).toBe(cooldown);
+    vi.advanceTimersByTime(cooldown);
+    expect(state.reset()).toBe('protected');
+    const probe = state.admit();
+    expect(probe.probe).toBe(true);
+    expect(() => state.admit()).toThrow('suspended');
+    state.settle(probe, 'failure');
+    expect(state.snapshot()).toEqual({
+      health: 'unavailable',
+      breaker: 'open',
+      retryAfterMs: 60_000,
+    });
+    vi.advanceTimersByTime(60_000);
+    expect(state.snapshot().breaker).toBe('half-open');
+    expect(state.reset()).toBe('protected');
+    state.settle(state.admit(), 'success');
+    expect(state.reset()).toBe('unchanged');
+  });
+
   it('forgets failures after a success', () => {
     const state = createSourceState(clock);
     failTimes(state, FAILURE_THRESHOLD - 1);
@@ -313,6 +356,35 @@ describe('governor', () => {
     });
   const transient = () =>
     new SourceFailure('UNAVAILABLE', 'flaky', { impact: 'failure', transient: true });
+
+  it('resets idle source failures without restoring spent rate tokens', async () => {
+    const onChange = vi.fn();
+    const governor = build({ maxRetries: 0, burst: 1 }, onChange);
+    const pending = governor.run(call(), async (attempt) => {
+      await attempt.pace('source.example');
+      await sleep(20, attempt.signal);
+      throw transient();
+    });
+    const result = expect(pending).rejects.toMatchObject({ code: 'UNAVAILABLE' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(governor.resetCircuit('a')).toBe('busy');
+    await vi.advanceTimersByTimeAsync(20);
+    await result;
+    expect(governor.resetCircuit('a')).toBe('reset');
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ health: 'healthy' }));
+    const sent = vi.fn();
+    const next = governor.run(call(), async (attempt) => {
+      await attempt.pace('source.example');
+      sent();
+    });
+    await vi.advanceTimersByTimeAsync(900);
+    expect(sent).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(100);
+    await next;
+    expect(sent).toHaveBeenCalledOnce();
+    await governor.close(0);
+    expect(governor.resetCircuit('a')).toBe('unavailable');
+  });
 
   it('paces requests by the stricter of the server and the source', async () => {
     const governor = build();

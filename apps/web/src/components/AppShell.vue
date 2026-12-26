@@ -9,7 +9,7 @@ import {
   Plug,
   Radar,
   Search,
-  Stethoscope,
+  SlidersHorizontal,
   Sun,
 } from '@lucide/vue';
 import { computed, ref, shallowRef, useTemplateRef } from 'vue';
@@ -29,7 +29,7 @@ const PAGES = [
   { to: '/overview', text: 'Overview', icon: Gauge },
   { to: '/providers', text: 'Providers', icon: Radar },
   { to: '/plugins', text: 'Plugins', icon: Plug },
-  { to: '/diagnostics', text: 'Diagnostics', icon: Stethoscope },
+  { to: '/diagnostics', text: 'Diagnostics', icon: SlidersHorizontal },
 ];
 const THEME_ICONS = { system: Monitor, light: Sun, dark: Moon };
 

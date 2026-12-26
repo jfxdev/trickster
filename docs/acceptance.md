@@ -159,7 +159,14 @@ which builds synthetic plugins, installs them as uploaded archives and restarts 
 | Draining and stopping                                                | `create-executor.ts`                                          | `execution/contract.test.ts`: lifecycle                                       |
 | Integration of #5                                                    | Resolution runs through `ProviderCalls`                       | `resolution/service.test.ts`: "shares slots and the budget …"                 |
 
-Diagnostics do not exist yet. #17 has to run them through `ProviderCalls`, which the import rules enforce.
+## #17 Provider diagnostics
+
+| Criterion                                                                   | Implementation                                               | Evidence                                                                                |
+| --------------------------------------------------------------------------- | ------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
+| Password-only Swagger and embedded UI, CSRF and no credential crossover     | `api/diagnostics/routes.ts`, mounted in both operator scopes | `api/diagnostics.test.ts`, `api/docs.test.ts`, Chromium and WebKit diagnostics journeys |
+| Manifest validation, bounded test search and fresh health                   | `application/provider-diagnostics.ts`, `DiagnosticsView.vue` | `execution/diagnostics.test.ts`, `components/operations.test.ts`                        |
+| Shared execution, saturation, cancellation, disabled and draining states    | `ProviderCalls` and `ProviderExecutor`                       | `execution/diagnostics.test.ts`                                                         |
+| Redacted history, counters and circuit reset with cooldown and restrictions | `provider-diagnostics.ts`, network governor and source state | `api/diagnostics.test.ts`, `network/policy.test.ts`                                     |
 
 ## #39 Web UI
 
@@ -179,7 +186,7 @@ Diagnostics do not exist yet. #17 has to run them through `ProviderCalls`, which
 | Themes, phones, keyboard, accessibility                          | `styles/tokens.css`, `AppShell.vue`                      | `browser/accessibility.test.ts`: axe-core on every page; `browser/ui.test.ts` |
 | Size of the bundle                                               | `scripts/check-bundle.mjs`                               | `pnpm check:bundle` in CI                                                     |
 
-Diagnostics wait for #17. Real devices with iOS have not been tried.
+Real devices with iOS have not been tried.
 
 ## #12 Administrative API
 
@@ -243,6 +250,5 @@ This is a review of the parts named here, not an exhaustive security audit.
 | Metrics endpoint, benchmarks on low-power hardware, final acceptance | #9                            |
 | Reconciliation                                                       | #13                           |
 | Asking providers for new releases, and by identifiers                | No issue yet; changes the SDK |
-| Diagnostics                                                          | #17                           |
 | Developer CLI and a generated template                               | #18                           |
 | Safe mode, which replaces editing the lockfile by hand               | #19                           |

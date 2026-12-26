@@ -1,5 +1,6 @@
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { createUiHarness, find, inPage, PHONE, signIn } from '../support/browser.js';
+import { testDiagnostics } from '../support/diagnostics.js';
 import { describePluginLife } from '../support/plugin-life.js';
 
 // The engine of Safari. It has to be installed, so these tests run only where somebody asks for them, as CI does:
@@ -13,6 +14,7 @@ describe.skipIf(!wanted)('in WebKit', async () => {
 
   describe('search and appearance', () => {
     afterEach(() => ui.stop());
+    testDiagnostics(ui, PHONE);
     it('a search leads to an artifact', async () => {
       const { open } = await ui.start();
       const { page, complaints } = await open('/ui/', PHONE);
