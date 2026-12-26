@@ -1,6 +1,8 @@
 {
   "image": [
-    "Google's terms for passing on the Chrome Headless Shell binary in a public image are not confirmed. See docs/licensing.md."
+    "Google's terms do not allow passing on the Chrome Headless Shell binary, as far as we can tell. See docs/licensing.md.",
+    "Canonical's policy does not allow passing on a modified Ubuntu without approval or a rebuild. See docs/licensing.md.",
+    "The source code of the copyleft packages in the image is not offered next to it. See docs/licensing.md."
   ],
   "sdk": [],
   "provider-testing": []

@@ -27,7 +27,8 @@ neither four numbers nor `2026.01.05`, so calendar versions would not work there
 and web UI say `0.0.0` for good. The version is given to the build of the image, which puts it into the labels and into
 `build.json`, from where the server, its metrics and the web UI have it. Everything else is `0.0.0-dev`.
 
-The date is that of the plan, a few minutes before the image is public. The user agent no longer has a version.
+The date is that of the plan, a few minutes before the image is public. Sources see it
+in the user agent, `Trickstarr/2026.12.26.1`, so that whoever runs one can tell which release sends them requests.
 
 ### Candidates and releases are separate workflows
 
@@ -43,7 +44,8 @@ run that is lost, replaced or cancelled therefore costs time and no commit.
 - **Due** is every commit in the first-parent history of main since the first release. The first release is the newest
   commit that can be released. A push of several commits without a merge commit counts as several.
 - **Order:** the fewest failed attempts first, then versions that are reserved already, then the oldest commit.
-- **A failure holds up nobody.** Attempts are counted as commit statuses (`release/image`, `release/packages`). After
+- **A failure holds up nobody.** GitHub cancels a job that reaches its time limit, so a cancelled attempt counts like a
+  failed one. Otherwise a commit whose image never gets ready would be tried forever. Attempts are counted as commit statuses (`release/image`, `release/packages`). After
   three, a person has to ask for another one by starting the workflow with the commit.
 - **Checks that never ran are started,** at most three times. Checks that failed are not: somebody runs them again, or
   a later commit fixes the cause.
@@ -91,7 +93,8 @@ The two halves are independent. A blocker of the image does not hold back the SD
 ### No approval, but protection
 
 The gate of [supply-chain.md](../supply-chain.md#what-has-to-be-true) no longer asks for a reviewer and refuses an
-environment that waits for one. It asks for what replaces that: a protected main, an environment that only main can
+environment that waits for one. It asks for what replaces that: a main
+with the rules in `release/rulesets/main.json`, of which it names each one that is missing, an environment that only main can
 use, and a ruleset for the tags. What it cannot confirm is a blocker.
 
 ## Alternatives

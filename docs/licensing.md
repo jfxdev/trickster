@@ -11,7 +11,7 @@ carry besides it. It records what was checked and is not legal advice.
 | Node.js and what it bundles | MIT and others                                             | `/licenses/node/LICENSE`                   |
 | npm packages                | MIT, ISC, BSD-3-Clause, Apache-2.0, BlueOak-1.0.0, MPL-2.0 | `LICENSE` in each package, `node_modules/` |
 | Bundled into the web UI     | MIT and ISC                                                | `/licenses/web/license.md`                 |
-| Ubuntu packages             | Various, mostly LGPL, MIT and BSD                          | `/usr/share/doc/<package>/copyright`       |
+| Ubuntu packages             | Various, mostly LGPL, MIT and BSD. **See below**           | `/usr/share/doc/<package>/copyright`       |
 | Chrome Headless Shell       | Chromium's open source licenses. **See below.**            | Next to the binary, in `/opt/browsers/`    |
 | EasyList and EasyPrivacy    | CC BY-SA 3.0. **See below**                                | `/licenses/licensing.md` (this page)       |
 
@@ -42,7 +42,7 @@ bundle or the image.
 `BlueOak-1.0.0` is a permissive license, used by helpers of `@fastify/static` (`glob`, `minimatch`, `lru-cache`
 and others). It asks that whoever gets a copy also gets its text or a link to it: <https://blueoakcouncil.org/license/1.0.0>.
 
-## Chrome Headless Shell: confirmation needed
+## Chrome Headless Shell: not permitted, as far as we can tell
 
 `playwright-core` no longer uses a Chromium built by Playwright. It uses Google's _Chrome for Testing_ headless shell.
 Building the image for yourself downloads it from Google. **Publishing** the image passes it on, so the right to do that
@@ -51,16 +51,17 @@ that other projects publish it, grants no such right.
 
 Checked on 2026-12-26, for version 161.0.8219.4 with the digest in the `Dockerfile`:
 
-| Source                                                                        | What it says                                                                                                                                                                |
-| ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `LICENSE.headless_shell` in the archive                                       | Notices of Chromium and its dependencies. Opens with Chromium's BSD-3-Clause license, which allows redistribution in binary form with the notice. The image keeps this file |
-| `ABOUT` in the same archive                                                   | "Google Chrome. Copyright 2026 Google LLC. All rights reserved", and refers to the terms at `chrome://terms`                                                                |
-| [Chrome's additional terms](https://www.google.com/chrome/terms/), 2025-09-30 | Apply to "the executable code version of Chrome", on top of Google's general terms. Say nothing about passing it on. AVC video is licensed for personal, unpaid use only    |
-| Google's general terms, <https://policies.google.com/terms>                   | **Not read:** could not be reached from where this was checked                                                                                                              |
-| An official statement on redistributing Chrome for Testing                    | **None found**                                                                                                                                                              |
+| Source                                                                                                  | What it says                                                                                                                                                                                                  |
+| ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `LICENSE.headless_shell` in the archive                                                                 | Notices of Chromium and its dependencies. Opens with Chromium's BSD-3-Clause license, which allows redistribution in binary form with the notice. The image keeps this file                                   |
+| `ABOUT` in the same archive                                                                             | "Google Chrome. Copyright 2026 Google LLC. All rights reserved", and refers to the terms at `chrome://terms`                                                                                                  |
+| [Chrome's additional terms](https://www.google.com/chrome/terms/), 2025-09-30                           | Apply to "the executable code version of Chrome", on top of Google's general terms. Say nothing about passing it on. AVC video is licensed for personal, unpaid use only                                      |
+| [Google's general terms](https://policies.google.com/terms?hl=en&gl=US), 2026-07-30, which these add to | The license for software is "personal", and: **"You may not copy, modify, distribute, sell, or lease any part of our services or software."** Open source licenses can override this for the parts they cover |
+| An official statement on redistributing Chrome for Testing                                              | **None found**                                                                                                                                                                                                |
 
-The two files in the archive contradict each other, and nothing from Google resolves it. So the right is **not
-established**, and the blocker stays.
+Chromium's license covers Chromium's code. But the archive calls the binary Google Chrome and refers to terms that forbid
+passing it on, and nothing from Google exempts Chrome for Testing. So there is **no permission to rely on**, and the
+blocker stays until Google gives one in writing or the image has another browser.
 
 ### Options
 
@@ -70,7 +71,7 @@ test, with the sandbox on, and all 69 tests of the scraper's browser (`tests/net
 |                          | Now: Chrome for Testing | Debian's `chromium-headless-shell`         | Snapshot of the Chromium project                        |
 | ------------------------ | ----------------------- | ------------------------------------------ | ------------------------------------------------------- |
 | Version                  | 161.0.8219.4            | 156.0.8078.159                             | 161.0.8219.0, revision 1771710                          |
-| Right to pass it on      | Not established         | In Debian `main`, with a `copyright` file  | Chromium's licenses, but **the archive has no notices** |
+| Right to pass it on      | No, see above           | In Debian `main`, with a `copyright` file  | Chromium's licenses, but **the archive has no notices** |
 | Security fixes           | One build per milestone | Debian's security team, last on 2026-12-18 | None: builds of the main branch                         |
 | What Playwright tests    | Yes                     | No, five milestones older                  | Nearly                                                  |
 | Image, compressed        | 317 MB                  | 318 MB                                     | 314 MB                                                  |
@@ -83,7 +84,7 @@ Sizes and times are from one run each, so small differences mean nothing. The ar
 own: `icudtl.dat` and other files came from the full Chromium of the same revision.
 
 **Recommended: Debian's build,** unless Google confirms the terms. It is the only one with clear licenses _and_ security
-updates. Trivy and the SBOM would see it as a package, too. It costs a different base image, about 90 MiB more memory, and
+updates, and its base image also removes [the problem with Ubuntu](#ubuntu-a-modified-version-may-not-be-passed-on). Trivy and the SBOM would see it as a package, too. It costs a different base image, about 90 MiB more memory, and
 a browser that `playwright-core` is not tested with, so our own browser tests must carry that on each upgrade.
 `check:browser` needs another rule: it compares milestones, and Debian is on an older one than Chrome's stable
 release. Packages can be pinned by a time at `snapshot.debian.org`, as Ubuntu's are now.
@@ -92,6 +93,44 @@ The other ways: get Google's written confirmation and record it here, or leave t
 have operators install it. The latter breaks the promise of one complete image that also starts offline.
 
 This would be a different browser architecture, so **the maintainer decides**. Until then nothing about the browser changes.
+
+## Ubuntu: a modified version may not be passed on
+
+[Canonical's policy](https://canonical.com/legal/intellectual-property-policy) of 15 July 2015, read on 2026-12-26:
+
+> You can redistribute Ubuntu, but only where there has been no modification to it. […] Any redistribution of modified
+> versions of Ubuntu must be approved, certified or provided by Canonical if you are going to associate it with the
+> Trademarks. Otherwise you must remove and replace the Trademarks and will need to recompile the source code to create
+> your own binaries. This does not affect your rights under any open source licence applicable to any of the components of
+> Ubuntu.
+
+The `Dockerfile` upgrades packages of `ubuntu:24.04`, adds 52, removes setuid bits and deletes files. Whether that is a
+modified version in the sense of the policy, and what the last sentence leaves of it, is a question for Canonical or a
+lawyer. Many images are built like this, but that is no permission. The ways out:
+
+1. **Debian as the base,** which the recommended browser needs anyway.
+   [Debian's policy](https://www.debian.org/trademark) (version 2.0) has no such condition: it asks not to use the name for
+   the product and not to suggest an endorsement. It allows true statements such as "based on Debian".
+2. Written approval from Canonical, recorded here.
+
+## Source code of the packages
+
+This applies to **every** distribution, also to Debian. Whoever passes on binaries under the GPL or LGPL has to offer their
+exact source code. From a server this means:
+
+- [GPL-2.0](https://spdx.org/licenses/GPL-2.0-only.html), section 3: "offering equivalent access to copy the source code
+  from the same place", or a written offer that is valid for three years. A link to somebody else's server is not enough. Passing on an offer received from
+  others (3c) is for noncommercial distribution only, and needs such an offer.
+- [GPL-3.0](https://spdx.org/licenses/GPL-3.0-only.html), section 6d: a server of a third party is enough, with "clear
+  directions next to the object code", for as long as the binaries are offered.
+
+Nothing does that yet. Measured on 2026-12-26 for the packages of the current `Dockerfile`: 144 binary packages from 101
+source packages, all of which `snapshot.ubuntu.com` has in the exact version, 729 MB together. The `copyright` files of 74
+of them, 469 MB, name the GPL, LGPL or MPL; that is a search for words, so it is an upper limit.
+
+**Recommended:** publish the source packages next to the image in GHCR, as an artifact that is named after the digest of
+the package list. That satisfies both versions, and since the list only changes with the snapshot, most releases need no
+upload. This is not built yet, because it depends on which distribution the image will have.
 
 ## EasyList and EasyPrivacy
 
