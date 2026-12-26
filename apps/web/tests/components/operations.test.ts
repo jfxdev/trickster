@@ -142,10 +142,11 @@ describe('plugins', () => {
     };
     server.routes['GET plugins'] = plugins({
       restartRequired: true,
-      removed: [{ id: 'gone', version: '3.0.0' }],
+      removed: [{ id: 'gone', version: '3.0.0', state: 'stopped', activeCalls: 0 }],
       plugins: [
         plugin('one', { versions: [pluginVersion('1.0.0', { source: npm })] }),
         plugin('two', {
+          state: 'version-pending',
           desiredVersion: '2.0.0',
           previousVersion: '1.0.0',
           pendingActivation: true,
@@ -154,26 +155,26 @@ describe('plugins', () => {
             pluginVersion('1.0.0'),
           ],
         }),
-        plugin('three', { enabled: false, pendingActivation: true }),
-        plugin('four', { enabled: false, activeVersion: null }),
-        plugin('five', { pendingActivation: null }),
+        plugin('three', { state: 'stopped', enabled: false, pendingActivation: true }),
+        plugin('four', { state: 'disabled', enabled: false, activeVersion: null }),
       ],
     });
     const page = await openApp('/plugins');
-    const [one, two, three, four, five] = page
+    const [one, two, three, four] = page
       .all('article')
       .map((element) => element.textContent.replaceAll(/\s+/g, ' '));
     expect(one).toContain('Running');
     expect(one).toContain('@scope/one@1.0.0 from https://registry.example');
-    expect(two).toContain('Starts with a restart');
+    expect(two).toContain('Changes with a restart');
     expect(two).toContain('two.tgz of owner/two v2');
     expect(two).toContain('Does not fit this server');
-    expect(two).toContain('running, previous');
-    expect(three).toContain('Stops with a restart');
+    expect(two).toContain('loaded, previous');
+    // It refuses calls already, so nothing may say that it runs.
+    expect(three).toContain('Stopped, still loaded');
+    expect(three).not.toMatch(/running/i);
     expect(four).toContain('Disabled');
-    expect(five).toContain('State unknown');
     expect(page.text()).toContain('Restart required');
-    expect(page.text()).toContain('gone 3.0.0');
+    expect(page.text()).toMatch(/loaded until the restart\s*gone 3\.0\.0\s*Stopped/);
     expect(page.text()).toContain('is not sandboxed');
   });
 

@@ -5,6 +5,8 @@ export const ENV: NodeJS.ProcessEnv = {
   TRICKSTER_PASSWORD: PASSWORD,
   TRICKSTER_API_KEY: API_KEY,
   TRICKSTER_PORT: '0',
+  // Tests have no proxy that ends TLS. Those about TLS set this back.
+  TRICKSTER_ALLOW_INSECURE_HTTP: 'true',
 };
 
 export function captureLogs() {

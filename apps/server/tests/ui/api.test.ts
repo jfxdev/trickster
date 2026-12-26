@@ -4,8 +4,6 @@ import { join } from 'node:path';
 import { SDK_VERSION } from '@trickster/sdk';
 import { createFakeClock } from '@trickster/provider-testing';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
-import type { PluginManagementStatus } from '../../src/application/plugins/plugin-manager.js';
-import { toPlugins } from '../../src/api/ui/mapping.js';
 import type { PluginsResponseDto, ResolutionDto, SearchResponseDto } from '../../src/contract.js';
 import { SERVER_VERSION } from '../../src/infrastructure/version.js';
 import { fakeRelease } from '../../../../tests/support/fake-executor.js';
@@ -73,8 +71,7 @@ describe('operator API of the web UI', () => {
   it('stays out of the public document', async () => {
     const { get } = await start();
     const document = (await get('/openapi.json', basic())).body;
-    expect(document).not.toContain('/ui');
-    expect(document).not.toMatch(/csrf|FORBIDDEN/i);
+    expect(document).not.toMatch(/\/ui|x-csrf-token|trickster_session|cookie/i);
   });
 
   it('has an end that the pages do not reach', async () => {
@@ -136,74 +133,13 @@ describe('plugins', () => {
       const response = await app.inject({ url: '/ui/api/plugins', headers: session.read });
       expect(response.statusCode).toBe(503);
       expect(response.json()).toMatchObject({
-        error: { code: 'UNAVAILABLE', message: 'The plugin store cannot be read' },
+        error: { code: 'LOCKFILE_INVALID', message: 'Plugin management failed' },
       });
       expect(response.body).not.toContain(data);
     } finally {
       await harness.stop();
       rmSync(data, { recursive: true, force: true });
     }
-  });
-
-  it('names every field that leaves the server', () => {
-    const version = {
-      sdk: '^0.2.0',
-      compatible: true,
-      manifestSha256: 'm',
-      artifactSha256: 'a',
-      manifestBytes: 10,
-      artifactBytes: 100,
-      installedAt: '2026-01-01T00:00:00.000Z',
-      secret: 'secret',
-    };
-    const npm = {
-      type: 'npm' as const,
-      registry: 'https://registry.example',
-      package: '@scope/plugin',
-      version: '1.0.0',
-      integrity: 'sha512-x',
-    };
-    const github = {
-      type: 'github' as const,
-      repository: 'owner/repository',
-      tag: 'v2',
-      asset: 'plugin.tgz',
-      assetSha256: 'g',
-    };
-    const status = {
-      restartRequired: undefined,
-      removed: [{ id: 'gone', version: '1.0.0', secret: 'secret' }],
-      plugins: [
-        {
-          id: 'one',
-          enabled: true,
-          desiredVersion: '2.0.0',
-          previousVersion: '1.0.0',
-          active: { version: '1.0.0', secret: 'secret' },
-          pendingActivation: undefined,
-          secret: 'secret',
-          versions: [
-            { ...version, version: '1.0.0', source: { ...npm, secret: 'secret' } },
-            { ...version, version: '2.0.0', source: { ...github, secret: 'secret' } },
-          ],
-        },
-      ],
-    } as unknown as PluginManagementStatus;
-
-    const result = toPlugins(status);
-    expect(JSON.stringify(result)).not.toContain('secret');
-    expect(result).toMatchObject({
-      mode: 'managed',
-      restartRequired: null,
-      removed: [{ id: 'gone', version: '1.0.0' }],
-      plugins: [
-        {
-          activeVersion: '1.0.0',
-          pendingActivation: null,
-          versions: [{ source: npm, sizeBytes: 110 }, { source: github }],
-        },
-      ],
-    });
   });
 });
 

@@ -4,17 +4,17 @@ The complete reference is in the server itself: open `/docs` in a browser, or re
 explains what a reference does not. The reasons are in [ADR 018](adr/018-http-api.md). For Torznab see
 [Torznab](torznab.md), for TLS and proxies [Behind a reverse proxy](reverse-proxy.md).
 
-| Endpoint                            | Access                                                     |
-| ----------------------------------- | ---------------------------------------------------------- |
-| `GET /healthz`, `GET /readyz`       | Public                                                     |
-| `GET /api/v1/providers`             | API key                                                    |
-| `POST /api/v1/search`               | API key                                                    |
-| `POST /api/v1/releases/:id/resolve` | API key                                                    |
-| `GET /torznab/api`                  | API key, also as the parameter `apikey`                    |
-| `GET /torznab/download`             | Signature in the link                                      |
-| `GET /docs`, `GET /openapi.json`    | Password, as HTTP Basic with the name `admin`              |
-| `/admin/*`                          | Password. Reserved for managing plugins (#12), empty today |
-| `/`, `/ui/*`                        | The [web UI](web-ui.md), which has a session of its own    |
+| Endpoint                            | Access                                                                    |
+| ----------------------------------- | ------------------------------------------------------------------------- |
+| `GET /healthz`, `GET /readyz`       | Public                                                                    |
+| `GET /api/v1/providers`             | API key                                                                   |
+| `POST /api/v1/search`               | API key                                                                   |
+| `POST /api/v1/releases/:id/resolve` | API key                                                                   |
+| `GET /torznab/api`                  | API key, also as the parameter `apikey`                                   |
+| `GET /torznab/download`             | Signature in the link                                                     |
+| `GET /docs`, `GET /openapi.json`    | Password, as HTTP Basic with the name `admin`                             |
+| `/admin/v1/*`                       | Password. [Managing plugins](plugin-management.md#the-administrative-api) |
+| `/`, `/ui/*`                        | The [web UI](web-ui.md), which has a session of its own                   |
 
 `/ui/api` belongs to the web UI of the same version. It is not a public interface and can change at any time.
 
@@ -22,13 +22,15 @@ explains what a reference does not. The reasons are in [ADR 018](adr/018-http-ap
 
 There are exactly two, and neither works in place of the other. The **API key** is for applications: send it as
 `X-API-Key`. The **password** is for you: your browser asks for it at `/docs`. _Try it out_ needs the API key as
-well. Press _Authorize_ to enter it; it is forgotten when the page is closed or reloaded.
+well, and the requests under _Administration_ never take it. Press _Authorize_ to enter it; it is forgotten when the page is closed or reloaded.
 
 Ten wrong attempts from one address within a minute block that address for the rest of the minute, for this
 credential. Rotate a credential by changing it and restarting. A new API key also:
 
 - ends all release IDs, cursors and Torznab links;
 - **gives every release a new GUID,** so clients take everything for new once.
+
+Whatever takes the password [needs TLS](reverse-proxy.md#operators-need-tls), or the setting that allows to do without.
 
 ## Search and resolve
 
@@ -93,5 +95,5 @@ When a client disconnects, its search or resolution is cancelled, unless another
 
 ## Compatibility
 
-Within `v1` there may be new endpoints, new optional fields in requests, new fields in responses and new error
+Within `v1`, also below `/admin`, there may be new endpoints, new optional fields in requests, new fields in responses and new error
 codes. Clients should ignore what they do not know. Anything else would be `v2`.

@@ -67,7 +67,7 @@ export function createPageLoader(options: PageLoaderOptions): PageLoader {
       const refusals = calls.refusals(manifest);
       const loaded = await cache.load({
         // With the count, so that nothing from before a refusal is found again, wherever it is stored.
-        key: `search:${String(FORMAT)}:${id}:${version}:${String(refusals)}:${fingerprint}`,
+        key: `search:${String(FORMAT)}:${id}:${version}:${calls.era(manifest)}:${fingerprint}`,
         signal,
         lifetime: ({ page }) => {
           const empty = page.items.length === 0;

@@ -1,5 +1,8 @@
 import type { Clock, Logger } from '@trickster/sdk';
-import { createPluginManager } from './application/plugins/create-plugin-manager.js';
+import {
+  createPluginManager,
+  type PluginRuntime,
+} from './application/plugins/create-plugin-manager.js';
 import type { PluginManager } from './application/plugins/plugin-manager.js';
 import { activationOf } from './application/plugins/state.js';
 import type { ProviderSettings } from './application/provider-registry.js';
@@ -15,9 +18,10 @@ export interface PluginStartup {
   readonly providers: Readonly<Record<string, ProviderSettings>>;
   /**
    * Manages the store for a process that has loaded exactly `source`. Call it only after that has
-   * succeeded. Yields nothing in manual mode, in which the operator edits the configuration.
+   * succeeded, with access to what was loaded. Yields nothing in manual mode, in which the operator
+   * edits the configuration.
    */
-  manage(): PluginManager | undefined;
+  manage(runtime: PluginRuntime): PluginManager | undefined;
   /** Gives up the store. For a process that does not get as far as `manage`. */
   close(): Promise<void>;
 }
@@ -71,10 +75,11 @@ export async function preparePlugins(options: PluginStartupOptions): Promise<Plu
         active.map(({ id }) => [id, { ...settings.providers[id], enabled: true }]),
       ),
       close: () => store.close(),
-      manage: () =>
+      manage: (runtime) =>
         createPluginManager({
           store,
           active,
+          runtime,
           limits,
           hasher: contentHasher,
           clock,

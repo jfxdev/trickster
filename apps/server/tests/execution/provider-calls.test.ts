@@ -274,6 +274,24 @@ describe('providers that are out of service', () => {
     expect(counts()).toMatchObject({ [`provider-call/${name}/other/PROVIDER_DISABLED`]: 1 });
   });
 
+  it('say so to what waits, even if their calls never return', async () => {
+    const { executor, run, reached, status } = start(
+      { concurrency: MAX_UNRETURNED, providerConcurrency: MAX_UNRETURNED },
+      everywhere(hang),
+    );
+    const running = Array.from({ length: MAX_UNRETURNED }, () => run('search'));
+    await settle();
+    const waiting = OPERATIONS.map((name) => run(name));
+    const drained = executor.drain('sample', 1000);
+    await vi.advanceTimersByTimeAsync(1000);
+    await drained;
+    expect(codes(await Promise.all([...running, ...waiting]))).toEqual(
+      Array(MAX_UNRETURNED + 3).fill('PROVIDER_STOPPED'),
+    );
+    expect(status()).toMatchObject({ lifecycle: 'stopped', abandoned: MAX_UNRETURNED });
+    expect(reached()).toHaveLength(MAX_UNRETURNED);
+  });
+
   it('let what runs finish, and refuse what waits, once they are drained', async () => {
     const { calls, executor, run, reached } = start(
       { providerConcurrency: 1 },

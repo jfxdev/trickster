@@ -3,7 +3,7 @@ import { ProviderError, releaseRef, searchQuerySchema } from '@trickster/sdk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryStore } from '../../src/infrastructure/cache/memory-store.js';
 import { after, fakeRelease, type FakeProvider } from '../../../../tests/support/fake-executor.js';
-import { createHarness, MOVIE, names, page } from '../support/search.js';
+import { createHarness, MOVIE, names, page, paged } from '../support/search.js';
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -220,6 +220,37 @@ describe('caching search pages', () => {
         'health',
       ]);
     });
+  });
+
+  it('does not answer for a provider that has left service', async () => {
+    const { search, health, executor } = createHarness({
+      providers: [one(), paged('b', 3, 1)],
+    });
+    const { signal } = new AbortController();
+    const query = { ...MOVIE, pageSize: 2 };
+    const before = await search({ query });
+    expect(names(before)).toEqual(['x', 'b0']);
+    await health.check('a', signal);
+    const { length } = executor.calls;
+
+    await executor.drain('a', 0);
+    const after = await search({ query });
+    expect(names(after)).toEqual(['b0', 'b1']);
+    expect(after).toMatchObject({
+      partial: true,
+      providers: [
+        { provider: { id: 'a' }, status: 'failed', error: { code: 'PROVIDER_STOPPED' } },
+        { provider: { id: 'b' }, status: 'ok' },
+      ],
+    });
+    await expect(health.check('a', signal)).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'PROVIDER_STOPPED' },
+    });
+    expect(executor.calls.slice(length).filter(({ id }) => id === 'a')).toEqual([]);
+    // The others can still be continued with a cursor from before.
+    const { nextCursor = '' } = before;
+    expect(names(await search({ query, cursor: nextCursor }))).toEqual(['b1', 'b2']);
   });
 
   it('does not keep pages with signed URLs or credentials', async () => {

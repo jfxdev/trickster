@@ -128,6 +128,13 @@ const operations: Record<string, Operation> = {
     before: (manager) => manager.install(next),
     run: (manager) => manager.selectVersion('sample', '1.1.0'),
   },
+  'a rollback': {
+    before: async (manager) => {
+      await manager.install(next);
+      await manager.selectVersion('sample', '1.1.0');
+    },
+    run: (manager) => manager.rollback('sample', '1.0.0'),
+  },
   disabling: { run: (manager) => manager.disable('sample') },
   'the removal of a version': {
     before: (manager) => manager.install(next),

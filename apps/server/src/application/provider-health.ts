@@ -55,7 +55,7 @@ export function createProviderHealth(options: ProviderHealthOptions): ProviderHe
       if (manifest === undefined) throw new AppError('UNKNOWN_PROVIDER', 'Unknown provider');
       const refusals = calls.refusals(manifest);
       const loaded = await cache.load({
-        key: `health:1:${manifest.id}:${manifest.version}:${String(refusals)}:${scopeOf(providerId)}`,
+        key: `health:1:${manifest.id}:${manifest.version}:${calls.era(manifest)}:${scopeOf(providerId)}`,
         signal,
         lifetime: () => lifetimeOf(manifest),
         withdrawn: () => calls.refusals(manifest) !== refusals,

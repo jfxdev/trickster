@@ -407,6 +407,34 @@ describe('sharing, cancellation and limits', () => {
     expect(codeOf(await pending)).toBe('TIMEOUT');
   });
 
+  it('lets nobody join a call of a provider that is leaving service, but finishes it', async () => {
+    let finish = (): void => undefined;
+    const { publish, resolve, executor } = createResolutionHarness([
+      {
+        resolve: () =>
+          new Promise((done) => {
+            finish = () => {
+              done(fakeMagnet());
+            };
+          }),
+      },
+    ]);
+    const id = publish('sample:1');
+    const running = resolve(id);
+    await vi.waitFor(() => {
+      expect(executor.calls).toHaveLength(1);
+    });
+    const drained = executor.drain('sample', 1000);
+    await expect(resolve(id)).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'PROVIDER_STOPPED' },
+    });
+    finish();
+    await expect(running).resolves.toMatchObject({ ok: true, value: { searchMetadata: 'merged' } });
+    await drained;
+    expect(executor.calls).toHaveLength(1);
+  });
+
   it('shares slots and the budget of unreturned calls with searches and probes', async () => {
     const stuck: FakeProvider = { search: hang, resolve: hang, health: hang };
     const { resolve, publish, calls, executor } = createResolutionHarness([stuck], {

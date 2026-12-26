@@ -105,7 +105,9 @@ describe('installing', () => {
               compatible: true,
             },
           ],
+          state: 'disabled',
           active: null,
+          activeCalls: 0,
           pendingActivation: false,
         },
       ],
@@ -400,8 +402,11 @@ describe('desired and active state', () => {
       restartRequired: true,
       plugins: [{ enabled: false, active: { version: '1.0.0' }, pendingActivation: true }],
     });
-    // Changing it back needs no restart.
-    await expect(manager.enable('sample')).resolves.toMatchObject({ restartRequired: false });
+    // Out of service until the next start, although it is the right version.
+    await expect(manager.enable('sample')).resolves.toMatchObject({
+      restartRequired: true,
+      plugins: [{ state: 'activation-pending', active: { version: '1.0.0' } }],
+    });
     await manager.install(v('1.1.0'));
     await expect(manager.selectVersion('sample', '1.1.0')).resolves.toMatchObject({
       restartRequired: true,
@@ -428,7 +433,7 @@ describe('desired and active state', () => {
     await manager.enable('sample');
     await expect(manager.remove('sample')).resolves.toEqual({
       plugins: [],
-      removed: active,
+      removed: [{ ...active[0], state: 'stopped', activeCalls: 0 }],
       restartRequired: true,
     });
     await manager.install(installRequest({}, 'other content'));

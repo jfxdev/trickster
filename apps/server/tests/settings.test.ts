@@ -169,7 +169,13 @@ describe('titles for Torznab', () => {
 describe('settings', () => {
   it('has safe defaults', () => {
     expect(loadSettings({})).toEqual({
-      server: { host: '127.0.0.1', port: 8080, publicUrl: undefined, trustedProxies: [] },
+      server: {
+        host: '127.0.0.1',
+        port: 8080,
+        publicUrl: undefined,
+        trustedProxies: [],
+        allowInsecureHttp: false,
+      },
       api: DEFAULT_API,
       logging: { level: 'info' },
       scraper: DEFAULT_LIMITS,
@@ -198,7 +204,13 @@ describe('settings', () => {
       ].join('\n'),
     );
     expect(loadSettings(env)).toEqual({
-      server: { host: '0.0.0.0', port: 9000, publicUrl: undefined, trustedProxies: [] },
+      server: {
+        host: '0.0.0.0',
+        port: 9000,
+        publicUrl: undefined,
+        trustedProxies: [],
+        allowInsecureHttp: false,
+      },
       api: DEFAULT_API,
       logging: { level: 'debug' },
       scraper: DEFAULT_LIMITS,
@@ -286,6 +298,18 @@ describe('settings', () => {
     expect(read(60)).toBe(60);
     expect(() => read(0)).toThrow('resolution.referenceTtlSeconds');
     expect(() => read(604_801)).toThrow('resolution.referenceTtlSeconds');
+  });
+
+  it('lets operators in without TLS only if told so explicitly', () => {
+    const env = file('insecure.yaml', 'version: 1\nserver: { allowInsecureHttp: true }');
+    expect(loadSettings(env).server.allowInsecureHttp).toBe(true);
+    const read = (value: string, more = {}) =>
+      loadSettings({ ...more, TRICKSTER_ALLOW_INSECURE_HTTP: value }).server.allowInsecureHttp;
+    expect(read('true')).toBe(true);
+    expect(read('false', env)).toBe(false);
+    for (const value of ['1', 'yes', 'TRUE']) {
+      expect(() => read(value)).toThrow('TRICKSTER_ALLOW_INSECURE_HTTP');
+    }
   });
 
   it.each([

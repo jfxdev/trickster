@@ -21,10 +21,10 @@ rendering and no state library: one search and one session are two small modules
 - **It uses the DTOs of the server and none of its code.** `@trickster/server/contract` exports types and nothing else.
   The boundary rule refuses any other import from the server, the SDK or Node.js, also in `.vue` files.
 - **It calls the same routes as every client,** mounted once more under `/ui/api/v1` (ADR 021). So there is no second
-  contract for searches, resolutions or providers. `/ui/api` adds only the session, the state of the service and a
-  read-only view of the plugin store. These belong to the image and are not part of the public document.
-- **What the server cannot do is said and not simulated.** Plugins are read-only and diagnostics are an explanation,
-  until #12 and #17 bring the operations.
+  contract for searches, resolutions or providers. `/ui/api` adds only the session, the state of the service and
+  plugin management (ADR 023). These belong to the image and are not part of the public document.
+- **What the server cannot do is said and not simulated.** Plugins are read-only until the UI uses the operations of
+  [ADR 023](023-administrative-api.md), and diagnostics are an explanation until #17 brings them.
 
 ### Served by Fastify, below `/ui` only
 
@@ -131,5 +131,5 @@ save about 5 kB and cost a request for each. Whoever hits the limit should split
 
 ## Left for later phases
 
-Installing, updating and removing plugins (#12), diagnostics (#17), a live view of cooldowns, and removing the
-read-only notices when the server has these operations.
+Installing, updating and removing plugins with the operations of ADR 023, diagnostics (#17), a live view of cooldowns, and removing the
+read-only notices.

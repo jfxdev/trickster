@@ -115,8 +115,7 @@ incompatible plugin before running it. See [ADR 008](adr/008-compatibility.md).
 
 ## Install a plugin
 
-This is the manual way. [Managing plugins](plugin-management.md) describes the plugin store, which cannot be
-used by operators yet.
+This is the manual way. [Managing plugins](plugin-management.md) describes the plugin store and its API.
 
 1. Put both files in their own directory:
 

@@ -73,6 +73,12 @@ export interface ProviderCalls {
    * while the count was lower must not be used any more. Nothing else follows from the number.
    */
   refusals(provider: ProviderIdentity): number;
+  /**
+   * Part of the key of whatever keeps or shares answers. It changes with every refusal, and when the
+   * provider leaves service, so that neither a cache nor a call on its way answers for it any more. The
+   * call that is made instead says why.
+   */
+  era(provider: ProviderIdentity): string;
   /** Refuses calls that are waiting or still to come. */
   close(): void;
 }
@@ -129,9 +135,10 @@ export function createProviderCalls(options: ProviderCallsOptions): ProviderCall
         signal,
       });
       try {
-        // The executor counts a call before it first yields, so no other can slip in after this.
-        const { active = 0, abandoned = 0 } = statusOf(provider) ?? {};
-        if (active + abandoned >= MAX_UNRETURNED) return refuse();
+        const { lifecycle, active = 0, abandoned = 0 } = statusOf(provider) ?? {};
+        // The executor counts a call before it first yields, so no other can slip in after this. It has
+        // a better answer itself if the provider has left service meanwhile.
+        if (lifecycle === 'ready' && active + abandoned >= MAX_UNRETURNED) return refuse();
         return await run({ signal, timeoutMs: deadline - clock.now() });
       } finally {
         release();
@@ -176,6 +183,8 @@ export function createProviderCalls(options: ProviderCallsOptions): ProviderCall
     health: (provider, signal) =>
       call('health', provider, signal, (bounds) => executor.health(provider, bounds)),
     refusals: ({ id }) => refusals.count(id),
+    era: (provider) =>
+      `${String(refusals.count(provider.id))}${statusOf(provider)?.lifecycle === 'ready' ? '' : ':out'}`,
     close: () => {
       closed = true;
       scheduler.close();

@@ -78,10 +78,11 @@ cursor, before its items would take more than 4 MiB as JSON.
 | Aspect          | Decision                                                                                                        |
 | --------------- | --------------------------------------------------------------------------------------------------------------- |
 | What            | Normalized pages of one provider, and health results. Never a merged response                                   |
-| Key             | Provider ID and version, number of refusals so far, and a keyed digest of configuration, query, locale, cursor  |
+| Key             | Provider ID and version, its era, and a keyed digest of configuration, query, locale, cursor                    |
 | Lifetime        | Searches 5 min, empty pages 30 s, health 30 s, up to 10% less at random. A provider may ask for less, not more  |
 | Stampedes       | Identical requests share one call. It is cancelled only when nobody waits for it any more                       |
 | Stale-if-error  | For 10 min after expiry, if the source is `RATE_LIMITED`, `UNAVAILABLE` or timed out. Labelled `stale`          |
+| Era             | Number of refusals so far, and whether the provider has left service (ADR 022)                                  |
 | Withdrawn       | `ACCESS_DENIED` and `CHALLENGE_REQUIRED` end the use of every older answer, see below                           |
 | Never stored    | Errors, and pages or health messages that seem to contain a credential or a signed URL                          |
 | Local store     | LRU, at most 128 MiB (estimated) and 10,000 entries                                                             |

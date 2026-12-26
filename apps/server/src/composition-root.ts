@@ -7,6 +7,7 @@ import { createApi } from './api-composition.js';
 import { createProviderCaches } from './application/cache/provider-caches.js';
 import { PROVIDER_CACHE_SHARE } from './application/cache/settings.js';
 import { createCounters, type Counters } from './application/instrumentation.js';
+import { DRAIN_GRACE_MS } from './application/execution/provider-executor.js';
 import { createRefusalLog, noticeRefusals } from './application/execution/refusals.js';
 import type { SourceStatus } from './application/network/governor.js';
 import type { ProviderLoader, ScraperFactory } from './application/ports.js';
@@ -35,9 +36,6 @@ import { loadUiAssets, UI_DIRECTORY } from './infrastructure/ui-assets.js';
 import { SERVER_VERSION } from './infrastructure/version.js';
 import { preparePlugins, type PluginStartup } from './plugin-composition.js';
 import { createSearchRuntime } from './search-composition.js';
-
-// Leaves room for the browser to close within the process's shutdown limit.
-const DRAIN_GRACE_MS = 5000;
 
 export interface ApplicationOptions {
   readonly env: NodeJS.ProcessEnv;
@@ -130,16 +128,6 @@ async function assemble(
   });
   const settings: Settings = { ...configured, providers: startup.providers };
   const { registry } = registration;
-  const plugins = startup.manage();
-  const acquisition =
-    plugins === undefined
-      ? undefined
-      : createAcquisition({
-          manager: plugins,
-          network: options.network,
-          clock,
-          logger: createScopedLogger(root),
-        });
   const network =
     options.scrapers === undefined
       ? createNetworkRuntime({
@@ -175,6 +163,19 @@ async function assemble(
     refusals,
     limits: settings.search,
   });
+  const plugins = startup.manage({
+    providers: () => executor.providers(),
+    drain: (id) => executor.drain(id, DRAIN_GRACE_MS),
+  });
+  const acquisition =
+    plugins === undefined
+      ? undefined
+      : createAcquisition({
+          manager: plugins,
+          network: options.network,
+          clock,
+          logger: createScopedLogger(root),
+        });
 
   const searching = createSearchRuntime({
     calls,
@@ -217,14 +218,16 @@ async function assemble(
       clock,
       logger: root,
       isReady: () => ready,
+      admin: {
+        managed:
+          plugins === undefined || acquisition === undefined ? undefined : { plugins, acquisition },
+      },
       ui:
         assets === undefined
           ? undefined
           : {
               assets,
               version: SERVER_VERSION,
-              pluginMode: settings.pluginStore.mode,
-              plugins: async () => plugins?.status(),
             },
       ...(options.routes === undefined ? {} : { routes: options.routes }),
       ...(options.adminRoutes === undefined ? {} : { adminRoutes: options.adminRoutes }),

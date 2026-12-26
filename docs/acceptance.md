@@ -1,4 +1,4 @@
-# Acceptance of #4, #5, #6, #7, #10 and #16
+# Acceptance of #4, #5, #6, #7, #10, #14 and #16
 
 What these issues ask for, where it is, and which test shows it. `server/` stands for `apps/server/src`, and
 test names without a directory are in `apps/server/tests`. "Superseded" means that a later decision in the same
@@ -11,6 +11,7 @@ issue replaces the requirement.
 | #6 Reference provider and guide    | Close          | CI passes                                   |
 | #7 REST, Torznab and OpenAPI       | Close          | CI passes, with the job _Interoperability_  |
 | #10 Plugin store                   | Close          | CI passes, with the container smoke test    |
+| #14 Plugin lifecycle               | Close          | CI passes                                   |
 | #16 Execution and trust boundaries | Close          | CI passes and #5 is merged, as #16 requires |
 
 The bodies of the issues repeat plans for the whole product. What belongs to another issue is listed
@@ -122,6 +123,29 @@ work without them. They go only to whoever has the API key or a signed link.
 
 Not shown by a test: power failures, and the supported file systems other than ext4.
 
+## #14 Plugin lifecycle, updates and rollback
+
+`lifecycle` stands for `plugin-store/lifecycle.test.ts`, and "external" for `tests/integration/plugin-lifecycle.test.ts`,
+which builds synthetic plugins, installs them as uploaded archives and restarts the whole application.
+
+| Criterion                                                                | Implementation                                                                  | Evidence                                                                                                       |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Explicit states and transitions, desired and active apart                | `create-plugin-manager.ts` (ADR 022)                                            | `lifecycle`: states                                                                                            |
+| Installing while running, without activation                             | `PluginManager.install`                                                         | `plugin-store/manager.test.ts`; external                                                                       |
+| Activation at a restart, `restartRequired`                               | Derived from both states                                                        | `lifecycle`: states; external                                                                                  |
+| Update to a verified version, bound to the approved content              | `selectVersion`                                                                 | `lifecycle`: updating; external: "is updated and rolled back …"                                                |
+| Rollback on request, the previous version is kept                        | `rollback`, `state.ts`                                                          | `lifecycle`: rolling back; external                                                                            |
+| No new calls for a disabled or removed plugin, existing ones are drained | `PluginRuntime`, `provider-executor.ts`                                         | `lifecycle`: leaving service; external: "leaves service at once …"                                             |
+| Nobody else can drain a provider                                         | Wired in the composition root                                                   | `tests/integration/encapsulation`                                                                              |
+| Caches and shared calls do not answer in its place                       | `ProviderCalls.era`                                                             | `search/caching.test.ts`: "does not answer for a provider that has left service"; `resolution/service.test.ts` |
+| Removal keeps the files of what runs                                     | ADR 016                                                                         | `plugin-store/store.test.ts`: the files of running plugins                                                     |
+| Integrity and SDK range before a change and before activation            | `selectVersion`, `rollback`, `enable`; the loader                               | `lifecycle`: "changes nothing if that version is damaged …"; `plugin-store/manager.test.ts`                    |
+| References, cursors and pages of another version                         | ADR 022, table                                                                  | External: "each version only sees what it has issued"; `search/caching.test.ts`                                |
+| Atomic, one after the other, repeatable                                  | `PluginStore.update`                                                            | `plugin-store/interruption.test.ts`: a rollback; `lifecycle`: concurrent commands, a change that fails         |
+| A failed activation changes nothing, and there is a way back             | Loader; [by hand](plugin-management.md#when-a-plugin-stops-the-start) until #19 | External: "stops the start, and is rolled back …"                                                              |
+| Order of shutdown                                                        | `composition-root.ts`                                                           | External: "keeps the store to its server until the last call has ended"                                        |
+| No hot loading, no restart by itself, no sandbox                         | ADR 022, ADR 013                                                                | Documented                                                                                                     |
+
 ## #16 Provider execution and trust boundaries
 
 | Criterion                                                            | Implementation                                                | Evidence                                                                      |
@@ -152,7 +176,25 @@ Diagnostics do not exist yet. #17 has to run them through `ProviderCalls`, which
 | Themes, phones, keyboard, accessibility                          | `styles/tokens.css`, `AppShell.vue`                      | `browser/accessibility.test.ts`: axe-core on every page; `browser/ui.test.ts` |
 | Size of the bundle                                               | `scripts/check-bundle.mjs`                               | `pnpm check:bundle` in CI                                                     |
 
-Managing plugins waits for #12, and diagnostics for #17.
+The UI does not use the operations of #12 yet, and diagnostics wait for #17.
+
+## #12 Administrative API
+
+| Criterion                                             | Implementation                                        | Evidence                                                                                  |
+| ----------------------------------------------------- | ----------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Every operation, for scripts and for the web UI       | `server/api/admin/routes.ts`, mounted twice (ADR 023) | `admin/plugins.test.ts`: the whole life of a plugin, with the password and with a session |
+| Only the password or a session, never the API key     | Scopes in `server/api/app.ts`                         | `admin/access.test.ts`: every operation, at both places                                   |
+| CSRF                                                  | `requireCsrfHeader`, `session-access.ts`              | `admin/access.test.ts`: changes that another site could cause                             |
+| TLS by default, trusted proxies, explicit opt-in      | `requireTls` in `server/api/access.ts`                | `admin/access.test.ts`: operator access without TLS; container smoke test                 |
+| Integrity, publisher and approval are kept apart      | `server/api/admin/dto.ts`, `mapping.ts`               | `admin/mapping.test.ts`: what leaves the server                                           |
+| Approval bound to digests, checked again              | `archiveDigest`; `selectVersion` with an approval     | `admin/plugins.test.ts`: another archive, other files                                     |
+| Uploads are streams with limits, and can be cancelled | `archiveOf` in `routes.ts`                            | `admin/uploads.test.ts`, over real connections                                            |
+| Stable codes with a status for every reason           | `server/api/admin/errors.ts`                          | `admin/mapping.test.ts`: the answer to a refusal                                          |
+| Concurrent changes, impossible transitions            | The store makes one change at a time (ADR 016)        | `admin/plugins.test.ts`: "that arrive at once …", "that contradict each other …"          |
+| In the OpenAPI document, without secrets of the UI    | `server/api/docs.ts`                                  | `api/docs.test.ts`                                                                        |
+| In the image                                          | `tests/container/admin-probe.mjs`                     | Container smoke test: install, restart, run, disable, remove                              |
+
+The command line of the original issue is postponed until after the MVP.
 
 ## Measurements
 
@@ -196,8 +238,8 @@ This is a review of the parts named here, not an exhaustive security audit.
 | -------------------------------------------------------------------- | ----------------------------- |
 | Publishing the packages and the image                                | #8                            |
 | Metrics endpoint, benchmarks on low-power hardware, final acceptance | #9                            |
-| Plugin sources, administration, reconciliation, upgrades             | #11 to #14                    |
+| Reconciliation, and using the administrative API in the web UI       | #13, #39                      |
 | Asking providers for new releases, and by identifiers                | No issue yet; changes the SDK |
 | Diagnostics                                                          | #17                           |
 | Developer CLI and a generated template                               | #18                           |
-| Safe mode                                                            | #19                           |
+| Safe mode, which replaces editing the lockfile by hand               | #19                           |

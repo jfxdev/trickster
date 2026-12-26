@@ -4,17 +4,23 @@ import { join, relative } from 'node:path';
 import { createFakeClock, createFakeLogger } from '@trickster/provider-testing';
 import type { ProviderManifestInput } from '@trickster/sdk';
 import {
+  createCounters,
   createPluginManager,
+  createProviderCalls,
   DEFAULT_PLUGIN_STORE,
+  DEFAULT_SEARCH,
+  DRAIN_GRACE_MS,
   openFilesystemPluginStore,
   PluginManagementError,
   type ActivePlugin,
   type InstallRequest,
   type PluginPackage,
+  type PluginRuntime,
   type PluginStore,
   type PluginStoreLimits,
 } from '@trickster/server';
 import { contentHasher } from '../../src/infrastructure/content-hasher.js';
+import { createFakeExecutor, type FakeProvider } from '../../../../tests/support/fake-executor.js';
 import { sha256 } from '../../../../tests/support/plugin-directory.js';
 import { sampleManifestInput } from '../../../../tests/support/sample-provider.js';
 
@@ -66,10 +72,13 @@ export function dataDirectory() {
     lockfile: join(root, 'plugins.lock.json'),
     async open({
       active = [],
+      behavior = {},
       limits = {},
       sdkVersion,
     }: {
       active?: readonly ActivePlugin[];
+      /** What every active plugin does. */
+      behavior?: Omit<FakeProvider, 'manifest' | 'enabled'>;
       limits?: Partial<PluginStoreLimits>;
       sdkVersion?: string;
     } = {}) {
@@ -77,16 +86,30 @@ export function dataDirectory() {
       await owner?.close();
       const store = await openFilesystemPluginStore({ directory: root, logger });
       owner = store;
+      const executor = createFakeExecutor(
+        ...active.map(({ id, version }) => ({ ...behavior, manifest: { id, version } })),
+      );
+      const calls = createProviderCalls({
+        executor,
+        clock,
+        instrumentation: createCounters(),
+        limits: DEFAULT_SEARCH,
+      });
+      const runtime: PluginRuntime = {
+        providers: () => executor.providers(),
+        drain: (id) => executor.drain(id, DRAIN_GRACE_MS),
+      };
       const manager = createPluginManager({
         store,
         active,
+        runtime,
         limits: { ...DEFAULT_PLUGIN_STORE, ...limits },
         hasher: contentHasher,
         clock,
         logger,
         ...(sdkVersion === undefined ? {} : { sdkVersion }),
       });
-      return { store, manager, logger };
+      return { store, manager, logger, calls, runtime, executor };
     },
     /** The last process has died, so it closes nothing. Whoever calls this has to free its lock. */
     abandon: () => {
