@@ -48,13 +48,26 @@ Everything from Debian comes from the component `main`, which only takes softwar
 under Debian's [Free Software Guidelines](https://www.debian.org/social_contract). The packages are unmodified. The
 image keeps the `copyright` file of each and the texts in `/usr/share/common-licenses/`.
 
-**Source code.** For GPL and LGPL packages, whoever passes on the image has to make the source available. The SBOM names
-every package with its version, and `https://snapshot.debian.org/package/<source package>/<version>/` keeps the source
-of each. Whoever changes a package must offer the changed source.
+### Source code: not offered yet
+
+**This holds back the image,** in `release/blockers.json`. Whoever passes on binaries under the GPL or LGPL has to offer
+their exact source code, whatever the distribution. For a download the license texts in the image ask for this:
+
+- **GPL-2.0, section 3:** access to the source "from the same place", or a written offer that is valid for three years. A
+  link to Debian's server is not enough.
+- **GPL-3.0, section 6d:** the server of a third party is enough, with "clear directions next to the object code", for as
+  long as the binaries are offered.
+
+The SBOM names every package with its version, and `https://snapshot.debian.org/package/<source package>/<version>/`
+has the source of each. One way to meet both: publish the source packages next to the image in GHCR. They only
+change with the packages of the image, so most releases would need no upload. Nothing does this yet.
+
+### The browser
 
 **The browser is Debian's `chromium-headless-shell`.** Its `copyright` file, read on 2026-12-26 for 156.0.8078.159-1~deb13u1,
 puts Chromium under the BSD-3-Clause license, which allows redistribution in binary form with the notice, and lists the
-licenses of what it contains. The image has that file. This covers copyright. Patents, for example on video formats, were
+licenses of what it contains. The image has that file. Some parts are under the LGPL, so the source has to be offered
+for it, too. Patents, for example on video formats, were
 not looked into.
 
 ### Why not Google's build

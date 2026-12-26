@@ -127,7 +127,8 @@ work without them. They go only to whoever has the API key or a signed link.
 | A provider built with the packages from a registry                               | `pnpm test:pack npm`                       | Job _Use the packages from npm_, after publishing                                                        |
 | Protected main, tags and environment instead of an approval                      | `scripts/release/gate.ts`                  | `release/gate.test.ts`                                                                                   |
 
-**Missing before #8 can be closed:** the [settings](supply-chain.md#set-up-once) that only the maintainer can make, #9, and after that a first release of the
+**Missing before #8 can be closed:** the [source code](licensing.md#source-code-not-offered-yet) of the packages in the
+image, the [settings](supply-chain.md#set-up-once) that only the maintainer can make, #9, and after that a first release of the
 image and of both packages that shows that the pipeline works on GitHub and npm. No test here can show that.
 
 ## #10 Plugin store

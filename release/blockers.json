@@ -1,5 +1,7 @@
 {
-  "image": [],
+  "image": [
+    "The source code of the copyleft packages in the image is not offered next to it. See docs/licensing.md."
+  ],
   "sdk": [],
   "provider-testing": []
 }

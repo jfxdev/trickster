@@ -327,9 +327,10 @@ interface Outcome {
 function outcomeOf(text: string): 'success' | 'failure' | undefined {
   const { commit, results } = JSON.parse(text) as Outcome;
   if (commit === '') return undefined;
-  if (results.includes('failure')) return 'failure';
-  // Cancelled says nothing, and the next run tries again. Skipped goes with a failure or a resumption.
-  return results.includes('success') && !results.includes('cancelled') ? 'success' : undefined;
+  // GitHub cancels a job that takes too long. If that did not count, a commit whose image never gets ready
+  // would be tried forever, and none after it. Skipped goes with a failure or a resumption.
+  if (results.includes('failure') || results.includes('cancelled')) return 'failure';
+  return results.includes('success') ? 'success' : undefined;
 }
 
 /** Writes down how it went, and starts what is left to do. */

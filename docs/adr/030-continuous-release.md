@@ -43,7 +43,8 @@ run that is lost, replaced or cancelled therefore costs time and no commit.
 - **Due** is every commit in the first-parent history of main since the first release. The first release is the newest
   commit that can be released. A push of several commits without a merge commit counts as several.
 - **Order:** the fewest failed attempts first, then versions that are reserved already, then the oldest commit.
-- **A failure holds up nobody.** Attempts are counted as commit statuses (`release/image`, `release/packages`). After
+- **A failure holds up nobody.** GitHub cancels a job that reaches its time limit, so a cancelled attempt counts like a
+  failed one. Otherwise a commit whose image never gets ready would be tried forever. Attempts are counted as commit statuses (`release/image`, `release/packages`). After
   three, a person has to ask for another one by starting the workflow with the commit.
 - **Checks that never ran are started,** at most three times. Checks that failed are not: somebody runs them again, or
   a later commit fixes the cause.

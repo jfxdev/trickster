@@ -62,7 +62,7 @@ export interface World {
   run(command: string, env?: Record<string, string>): Promise<Record<string, string>>;
   /** A whole run of release.yml. Returns what it had planned. */
   release(options?: {
-    image?: 'success' | 'failure';
+    image?: 'success' | 'failure' | 'cancelled';
     requested?: string;
   }): Promise<Record<string, string>>;
   dispose(): void;
