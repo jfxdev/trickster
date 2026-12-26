@@ -20,7 +20,7 @@
     "check:bundle": "node scripts/check-bundle.mjs",
     "check:browser": "node scripts/check-browser.mjs",
     "check:packages": "node scripts/check-packages.mjs",
-    "check:release": "node scripts/release-gate.mjs",
+    "check:release": "node scripts/release/cli.ts blockers",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "filters:fetch": "node scripts/fetch-filters.mjs",

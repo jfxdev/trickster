@@ -1,6 +1,9 @@
 // Proves that the packed SDK and toolkit work outside the workspace, and that the built server
 // loads the resulting plugin, with its own SDK copy, from a read-only plugin directory and takes it
 // from a search to a verified artifact. Run `pnpm build` first.
+//   pack-smoke.mjs               packs both packages itself
+//   pack-smoke.mjs <directory>   uses the tarballs there, which are the ones to be published
+//   pack-smoke.mjs npm           installs the current versions from npm, as everybody else would
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -17,11 +20,13 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createWorld, STEPS } from '../tests/support/external-acceptance.mjs';
 
 const repository = fileURLToPath(new URL('..', import.meta.url));
+const [source] = process.argv.slice(2);
+const fromNpm = source === 'npm';
 const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'));
 const run = (command, args, cwd) =>
   execFileSync(command, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
@@ -30,11 +35,13 @@ const work = mkdtempSync(join(tmpdir(), 'trickstarr-pack-'));
 const plugins = join(work, 'plugins');
 const installed = join(plugins, 'external');
 try {
-  const tarballs = join(work, 'tarballs');
+  const tarballs = source === undefined || fromNpm ? join(work, 'tarballs') : resolve(source);
   const consumer = join(work, 'consumer');
 
-  for (const name of ['sdk', 'provider-testing']) {
-    run('pnpm', ['pack', '--pack-destination', tarballs], join(repository, 'packages', name));
+  if (source === undefined) {
+    for (const name of ['sdk', 'provider-testing']) {
+      run('pnpm', ['pack', '--pack-destination', tarballs], join(repository, 'packages', name));
+    }
   }
   const tarball = (prefix) => {
     const found = readdirSync(tarballs).find((file) => file.startsWith(prefix));
@@ -47,8 +54,9 @@ try {
     }
     return `file:${join(tarballs, found)}`;
   };
-  const sdk = tarball('trickstarr-sdk-');
-  const toolkit = tarball('trickstarr-provider-testing-');
+  const versionOf = (name) => readJson(join(repository, 'packages', name, 'package.json')).version;
+  const sdk = fromNpm ? versionOf('sdk') : tarball('trickstarr-sdk-');
+  const toolkit = fromNpm ? versionOf('provider-testing') : tarball('trickstarr-provider-testing-');
 
   cpSync(join(repository, 'tests/external-consumer'), consumer, { recursive: true });
   const root = readJson(join(repository, 'package.json'));
@@ -69,10 +77,18 @@ try {
   );
   writeFileSync(
     join(consumer, 'pnpm-workspace.yaml'),
-    // The toolkit depends on the SDK, which is not published yet.
-    `packages: ['.']\noverrides:\n  '@trickstarr/sdk': '${sdk}'\nignoredBuiltDependencies: [esbuild]\n`,
+    // The toolkit depends on the SDK by its version, which npm need not have yet.
+    [
+      `packages: ['.']`,
+      ...(fromNpm ? [] : ['overrides:', `  '@trickstarr/sdk': '${sdk}'`]),
+      'ignoredBuiltDependencies: [esbuild]\n',
+    ].join('\n'),
   );
-  run('pnpm', ['install', '--prefer-offline', '--no-frozen-lockfile'], consumer);
+  run(
+    'pnpm',
+    ['install', fromNpm ? '--force' : '--prefer-offline', '--no-frozen-lockfile'],
+    consumer,
+  );
   run('pnpm', ['exec', 'tsc', '-p', 'tsconfig.json'], consumer);
   const bundle = () =>
     run(

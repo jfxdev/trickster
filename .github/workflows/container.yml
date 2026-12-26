@@ -3,17 +3,26 @@ name: Container
 # Builds, runs and scans the image. Publishes nothing: release.yml calls this and does that.
 on:
   pull_request:
-  push:
-    branches: [main]
   schedule:
     - cron: '23 4 * * 1'
+  # candidate.yml and release.yml use this for a commit on main.
   workflow_call:
+    inputs:
+      commit:
+        description: The commit to check. The one that started the workflow if empty.
+        type: string
+        default: ''
+      version:
+        description: Version of a release. Without it, this is a development build.
+        type: string
+        default: ''
 
 permissions:
   contents: read
 
+# Only a newer push to the same pull request replaces a run. Every commit on main is checked to the end.
 concurrency:
-  group: container-${{ github.workflow }}-${{ github.ref }}
+  group: container-${{ github.event.pull_request.number || github.run_id }}${{ inputs.version }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -29,10 +38,13 @@ jobs:
     name: Image (amd64)
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    env:
+      RELEASE_VERSION: ${{ inputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: ${{ inputs.commit || github.sha }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
@@ -53,7 +65,9 @@ jobs:
         run: skopeo copy oci-archive:out/image.tar docker-daemon:trickstarr:ci
 
       - name: Smoke test
-        run: node scripts/container-smoke.mjs trickstarr:ci out/smoke.json
+        run: |
+          SMOKE_VERSION="${RELEASE_VERSION:-0.0.0-dev}" SMOKE_REVISION="$(git rev-parse HEAD)" \
+            node scripts/container-smoke.mjs trickstarr:ci out/smoke.json
 
       - name: Summary
         run: |

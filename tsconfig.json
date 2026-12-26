@@ -3,6 +3,7 @@
   "compilerOptions": {
     "lib": ["ES2023", "DOM"],
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "paths": {
       "@trickstarr/sdk": ["./packages/sdk/src/index.ts"],
       "@trickstarr/provider-testing": ["./packages/provider-testing/src/index.ts"],
@@ -17,6 +18,7 @@
     "packages/*/tests/**/*.ts",
     "providers/*/src/**/*.ts",
     "providers/*/tests/**/*.ts",
+    "scripts/release/**/*.ts",
     "tests/**/*.ts",
     "vitest.config.ts"
   ],

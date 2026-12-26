@@ -126,9 +126,13 @@ ARG VERSION=0.0.0-dev
 ARG REVISION=unknown
 LABEL org.opencontainers.image.title="Trickstarr" \
       org.opencontainers.image.description="Discovery and torrent metadata resolution for authorized sources" \
+      org.opencontainers.image.url="https://github.com/jfxdev/trickstarr" \
       org.opencontainers.image.source="https://github.com/jfxdev/trickstarr" \
+      org.opencontainers.image.documentation="https://github.com/jfxdev/trickstarr/blob/main/docs/container.md" \
       org.opencontainers.image.version="$VERSION" \
       org.opencontainers.image.revision="$REVISION"
+# What the server and the web UI say about themselves. A file, so that no variable can change it.
+RUN printf '{"version":"%s","revision":"%s"}\n' "$VERSION" "$REVISION" > /app/apps/server/build.json
 
 USER 10001:10001
 EXPOSE 8080

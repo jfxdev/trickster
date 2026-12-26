@@ -1,6 +1,7 @@
 // Checks a built image as it is meant to be deployed: with docker/compose.yaml.
 // Usage: node scripts/container-smoke.mjs <image> [report.json]
-// SMOKE_FORBIDDEN names text that must not occur anywhere in the image.
+// SMOKE_FORBIDDEN names text that must not occur anywhere in the image. SMOKE_VERSION and SMOKE_REVISION are what
+// the image has to say about itself, everywhere.
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -60,6 +61,20 @@ function inspectImage() {
   const history = docker(['history', '--no-trunc', '--format', '{{.CreatedBy}}', image]).stdout;
   assert.doesNotMatch(history, /TRICKSTARR_(PASSWORD|API_KEY)|no-sandbox/);
   report.architecture = architecture;
+  report.version = config.Labels['org.opencontainers.image.version'];
+  report.revision = config.Labels['org.opencontainers.image.revision'];
+  const { SMOKE_VERSION: version = report.version, SMOKE_REVISION: revision = report.revision } =
+    process.env;
+  assert.deepEqual([report.version, report.revision], [version, revision], 'another build');
+  const build = docker([
+    'run',
+    '--rm',
+    '--entrypoint',
+    'cat',
+    image,
+    '/app/apps/server/build.json',
+  ]);
+  assert.deepEqual(JSON.parse(build.stdout), { version, revision });
 }
 
 /** Measures the image's file system and looks for the forbidden text in all of it. */
@@ -217,6 +232,9 @@ async function servesWebUi() {
   const headers = { cookie: cookie.split(';')[0] };
   const status = await (await get('/ui/api/status', headers)).json();
   assert.equal(status.ready, true);
+  assert.equal(status.version, report.version, 'the web UI shows another version');
+  const metrics = await (await get('/metrics', { 'x-api-key': apiKey })).text();
+  assert.ok(metrics.includes(`trickstarr_build_info{version="${report.version}"} 1`));
   assert.equal((await get('/api/v1/providers', headers)).status, 401);
   assert.equal((await get('/openapi.json', headers)).status, 401);
   const end = (more) =>

@@ -27,7 +27,24 @@ function pack(directory, destination) {
   return resolve(directory, result.filename);
 }
 
-function check(folder) {
+/** Says so if npm has this version with other content: then the change reaches nobody without a new version. */
+async function compareWithPublished(name, version, tarball) {
+  const response = await fetch(
+    `https://registry.npmjs.org/${name.replace('/', '%2f')}/${version}`,
+    {
+      signal: AbortSignal.timeout(30_000),
+    },
+  ).catch(() => undefined);
+  if (!response?.ok) return;
+  const { dist } = await response.json();
+  const integrity = `sha512-${createHash('sha512').update(readFileSync(tarball)).digest('base64')}`;
+  if (dist.integrity === integrity) return;
+  console.log(
+    `::warning::${name}@${version} is published with other content. It stays as it is until the version changes.`,
+  );
+}
+
+async function check(folder) {
   const directory = join(repository, 'packages', folder);
   const tarball = pack(directory, output);
   assert.equal(sha256(pack(directory, join(work, 'again'))), sha256(tarball), 'not reproducible');
@@ -44,6 +61,11 @@ function check(folder) {
 
   const manifest = json(run('tar', ['-xzOf', tarball, 'package/package.json']));
   const { name, version, publishConfig, repository: origin } = manifest;
+  assert.match(
+    version,
+    /^\d+\.\d+\.\d+(-[\w.-]+)?$/,
+    'npm needs SemVer, not the version of the application',
+  );
   assert.equal(manifest.license, 'MIT');
   assert.equal(origin.url, REPOSITORY_URL, 'npm provenance needs the repository');
   assert.equal(origin.directory, `packages/${folder}`);
@@ -59,12 +81,13 @@ function check(folder) {
       `${dependency} must have an exact version, not ${range}`,
     );
   }
+  await compareWithPublished(name, version, tarball);
   console.log(`${name}@${version}: ${files.length} files, sha256 ${sha256(tarball)}`);
   return { manifest, tarball };
 }
 
 try {
-  const packages = ['sdk', 'provider-testing'].map(check);
+  const packages = [await check('sdk'), await check('provider-testing')];
   const [sdk, toolkit] = packages.map((entry) => entry.manifest);
   assert.equal(toolkit.dependencies[sdk.name], sdk.version, 'the toolkit needs this SDK version');
   writeFileSync(
