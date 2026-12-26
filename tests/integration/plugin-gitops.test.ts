@@ -55,6 +55,8 @@ async function start(desired: readonly object[], mode = 'declarative'): Promise<
 }
 const find = (id: string, version?: string, options?: Parameters<typeof declarativeBundle>[3]) =>
   declarativeBundle(data.base, id, version, options);
+type LocalPin = ReturnType<typeof find>['pin'];
+
 const registry = ({ registry }: Application) =>
   registry.list().map(({ manifest }) => [manifest.id, manifest.version]);
 const lockfile = () => readFileSync(data.lockfile, 'utf8');
@@ -135,7 +137,35 @@ describe('declarative plugins through the server', () => {
     expect(lockfile()).toBe(committed);
   });
 
-  it('preserves the last committed state when any bundle is absent, altered, or declares another version', async () => {
+  it.each([
+    {
+      fault: 'a missing archive',
+      change: (pin: LocalPin) => ({ ...pin, source: { ...pin.source, path: 'missing.tgz' } }),
+    },
+    {
+      fault: 'a mismatched archive digest',
+      change: (pin: LocalPin) => ({ ...pin, archiveDigest: '0'.repeat(64) }),
+    },
+    {
+      fault: 'a mismatched artifact digest',
+      change: (pin: LocalPin) => ({ ...pin, artifactSha256: '0'.repeat(64) }),
+    },
+    {
+      fault: 'a different version',
+      change: (pin: LocalPin) => ({ ...pin, version: '1.1.0' }),
+    },
+    {
+      fault: 'a different provider ID',
+      change: (pin: LocalPin) => ({ ...pin, id: 'unrelated' }),
+    },
+    {
+      fault: 'a symlink to the archive',
+      change: (pin: LocalPin) => {
+        symlinkSync(join(data.base, pin.source.path), join(data.base, 'linked.tgz'));
+        return { ...pin, source: { ...pin.source, path: 'linked.tgz' } };
+      },
+    },
+  ])('preserves the last committed state with $fault', async ({ change }) => {
     const { pin: first } = find('sample');
     const { pin: update } = find('sample', '2.0.0');
     const { pin: second } = find('second');
@@ -143,28 +173,23 @@ describe('declarative plugins through the server', () => {
     const committed = lockfile();
     const artifacts = artifactPaths();
 
-    const { path } = second.source;
-    const badPins = [
-      { ...second, source: { type: 'local', path: 'missing.tgz' } },
-      { ...second, archiveDigest: '0'.repeat(64) },
-      { ...second, artifactSha256: '0'.repeat(64) },
-      { ...second, version: '1.1.0' },
-      { ...second, id: 'unrelated' },
-      { ...second, source: { type: 'local', path: 'linked.tgz' } },
-    ];
-    symlinkSync(join(data.base, path), join(data.base, 'linked.tgz'));
-    for (const bad of badPins) {
-      const recovered = await start([update, bad]);
-      const { read } = await signedIn(recovered.app);
-      const response = await recovered.app.inject({ url: '/ui/api/plugins', headers: read });
-      const status = response.json<{ mode: string; reconciliationError?: string }>();
-      expect(status.mode).toBe('declarative');
-      expect(status.reconciliationError).toMatch(/^[A-Z_]+$/);
-      expect(registry(recovered)).toEqual([['sample', '1.0.0']]);
-      expect(lockfile()).toBe(committed);
-      expect(artifactPaths()).toEqual(artifacts);
-    }
+    const recovered = await start([update, change(second)]);
+    const { read } = await signedIn(recovered.app);
+    const response = await recovered.app.inject({ url: '/ui/api/plugins', headers: read });
+    const status = response.json<{ mode: string; reconciliationError?: string }>();
+    expect(status.mode).toBe('declarative');
+    expect(status.reconciliationError).toMatch(/^[A-Z_]+$/);
+    expect(registry(recovered)).toEqual([['sample', '1.0.0']]);
+    expect(lockfile()).toBe(committed);
+    expect(artifactPaths()).toEqual(artifacts);
+  });
 
+  it('accepts a valid declaration after a conflict and prunes a removed set', async () => {
+    const { pin: first } = find('sample');
+    const { pin: update } = find('sample', '2.0.0');
+    const { pin: second } = find('second');
+    await start([first]);
+    const committed = lockfile();
     const conflict = await start([{ ...first, artifactSha256: '0'.repeat(64) }]);
     expect(registry(conflict)).toEqual([['sample', '1.0.0']]);
     expect(lockfile()).toBe(committed);
