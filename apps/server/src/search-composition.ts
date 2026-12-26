@@ -14,6 +14,7 @@ import { createSearchService, type SearchService } from './application/search/se
 import { createMemoryStore } from './infrastructure/cache/memory-store.js';
 import { createRedisStore } from './infrastructure/cache/redis-store.js';
 import { createTieredStore } from './infrastructure/cache/tiered-store.js';
+import type { PluginDigests } from './domain/managed-plugin.js';
 import type { Settings } from './infrastructure/config.js';
 import type { Secrets } from './infrastructure/secrets.js';
 import { createTokenSealer } from './infrastructure/token-sealer.js';
@@ -23,6 +24,7 @@ export interface SearchRuntimeOptions {
   readonly calls: ProviderCalls;
   readonly instrumentation: Instrumentation;
   readonly registry: ProviderRegistry;
+  readonly pins?: ReadonlyMap<string, PluginDigests>;
   readonly settings: Settings;
   readonly secrets: Secrets;
   readonly clock: Clock;
@@ -66,15 +68,23 @@ export function createSearchRuntime(options: SearchRuntimeOptions): SearchRuntim
     encryption: secrets.apiKey.deriveKey('search-cursor'),
     digest: secrets.apiKey.deriveKey('search-fingerprint'),
   });
+  const implementations = new Map<string, string | null>();
   const scopes = new Map(
     registry.list().map((entry) => {
+      const { id } = entry.manifest;
       const config = entry.enabled ? JSON.stringify(entry.config) : '';
-      return [entry.manifest.id, sealer.digest(`config:${config}`)];
+      const pin = options.pins?.get(id);
+      const implementation =
+        pin === undefined ? null : `${pin.manifestSha256}:${pin.artifactSha256}`;
+      implementations.set(id, implementation);
+      const key =
+        implementation === null ? `config:${config}` : JSON.stringify([implementation, config]);
+      return [id, sealer.digest(key)];
     }),
   );
   // Names a release in memory without revealing its reference.
   const keyOf = ({ id, version }: ProviderIdentity, ref: ReleaseRef) =>
-    sealer.digest(JSON.stringify(['release', id, version, ref]));
+    sealer.digest(JSON.stringify(['release', id, version, implementations.get(id), ref]));
   const identities = createIdentityLedger({ clock, keyOf });
   // Its own key too, so that a GUID, which clients keep, matches nothing else.
   const guidKey = secrets.apiKey.deriveKey('release-guid');
@@ -84,6 +94,7 @@ export function createSearchRuntime(options: SearchRuntimeOptions): SearchRuntim
     identities,
     guidOf,
     keyOf,
+    implementationOf: (id) => implementations.get(id),
   });
   const shared = {
     calls,

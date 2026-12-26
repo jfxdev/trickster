@@ -1,7 +1,7 @@
 # Provider diagnostics
 
 Sign in to the embedded UI and open **Diagnostics**. Select a registered provider. The page works in
-both manual and managed plugin modes. It describes the version known to the running service.
+manual, managed and declarative plugin modes. It describes the version known to the running service.
 Inspect a staged plugin's manifest through the plugin installation preview.
 
 - **Manifest** checks the registered manifest against the SDK schema and compatibility range.
@@ -15,8 +15,8 @@ Inspect a staged plugin's manifest through the plugin installation preview.
   including admission failures. Entries have an operation, time and typed code. The history and
   counters live in memory and start over on restart.
 - **Reset circuit** clears ordinary failure state after cooldown, while both the provider and the
-  source are idle. Queued calls count as pending work. Rate limits, challenge and access restrictions, and their automatic recovery
-  probes stay in force. Reset leaves rate buckets, cache invalidations, history and metrics intact.
+  source are idle. Queued calls count as pending work. Rate limits, challenge and access restrictions,
+  and their automatic recovery probes stay in force. Reset leaves rate buckets, cache invalidations, history and metrics intact.
   A disabled, draining or stopped provider remains unavailable. Reset itself sends no source request.
 
 Health and test search use the same provider queue, deadlines and scoped network limits as discovery

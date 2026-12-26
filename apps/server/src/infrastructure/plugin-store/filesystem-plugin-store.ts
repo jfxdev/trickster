@@ -1,12 +1,13 @@
 import { mkdir, readdir, rename, rm, rmdir } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import type { Logger } from '@trickster/sdk';
-import type { PluginChange, PluginStore } from '../../application/plugins/plugin-store.js';
+import type { PluginAddition, PluginStore } from '../../application/plugins/plugin-store.js';
 import { findVersion, NO_PLUGINS } from '../../application/plugins/state.js';
 import {
   PluginManagementError,
   type InstalledVersion,
   type PluginState,
+  type PluginStoreMode,
 } from '../../domain/managed-plugin.js';
 import type { PluginPin } from '../../domain/plugin.js';
 import { FileProblem, readCanonicalFile, resolveRoot } from '../plugins/confined-file.js';
@@ -36,6 +37,7 @@ export interface FilesystemPluginStoreOptions {
   /** An existing directory on a supported file system. */
   readonly directory: string;
   readonly logger: Logger;
+  readonly mode?: PluginStoreMode;
 }
 
 interface Committed {
@@ -51,12 +53,14 @@ interface Committed {
 const versionPath = (id: string, version: InstalledVersion): string =>
   `${ARTIFACTS}/${id}/${version.version}/${String(version.generation)}-${version.artifactSha256}`;
 
-const pinOf = (id: string, version: InstalledVersion): PluginPin => ({
-  id,
-  path: versionPath(id, version),
-  manifestSha256: version.manifestSha256,
-  artifactSha256: version.artifactSha256,
-});
+const pinOf = (id: string, version: InstalledVersion) =>
+  ({
+    id,
+    version: version.version,
+    path: versionPath(id, version),
+    manifestSha256: version.manifestSha256,
+    artifactSha256: version.artifactSha256,
+  }) satisfies PluginPin;
 
 /** Unique to one change, and recognizable when it is left behind. */
 const temporaryName = (generation: number): string => `.${LOCKFILE}.${String(generation)}.tmp`;
@@ -94,6 +98,7 @@ async function removeIfEmpty(directory: string): Promise<void> {
 export async function openFilesystemPluginStore({
   directory,
   logger,
+  mode = 'managed',
 }: FilesystemPluginStoreOptions): Promise<PluginStore> {
   const root = await resolveRoot(directory).catch(() => {
     throw new PluginManagementError(
@@ -147,7 +152,7 @@ export async function openFilesystemPluginStore({
         'the lockfile is gone, but there are plugins; restore it from a backup',
       );
     }
-    return { state: parseLockfile(bytes), bytes };
+    return { state: parseLockfile(bytes, mode), bytes };
   }
 
   /**
@@ -158,7 +163,7 @@ export async function openFilesystemPluginStore({
     let copy: PluginState;
     try {
       const path = join(at(RECOVERY), LOCKFILE);
-      copy = parseLockfile(await readCanonicalFile(path, 'the copy', MAX_LOCKFILE_BYTES));
+      copy = parseLockfile(await readCanonicalFile(path, 'the copy', MAX_LOCKFILE_BYTES), mode);
     } catch (error) {
       if (error instanceof FileProblem || error instanceof PluginManagementError) return [];
       throw error;
@@ -226,7 +231,7 @@ export async function openFilesystemPluginStore({
   }
 
   /** Stages, verifies and promotes one version. Nothing refers to it until the commit. */
-  async function add({ id, version, files }: NonNullable<PluginChange['add']>): Promise<void> {
+  async function add({ id, version, files }: PluginAddition): Promise<void> {
     const staging = `${STAGING}/${String(generation)}`;
     const staged = at(staging);
     try {
@@ -267,17 +272,19 @@ export async function openFilesystemPluginStore({
     for (const path of ['plugins', ARTIFACTS, STAGING, RECOVERY]) await ensureDirectory(at(path));
     generation = Math.max(generation, await sweep(committed.state)) + 1;
     if (committed.bytes === undefined) {
-      const bytes = serializeLockfile(NO_PLUGINS);
+      const bytes = serializeLockfile(NO_PLUGINS, mode);
       await commit(bytes, undefined);
       committed = { ...committed, bytes };
     }
 
     const next = await change(committed.state, generation);
     if (next === undefined) return committed.state;
-    const bytes = serializeLockfile(next.state);
+    const bytes = serializeLockfile(next.state, mode);
     // Before anything is stored: what cannot be read back must not be committed.
-    const state = parseLockfile(bytes);
+    const state = parseLockfile(bytes, mode);
     if (next.add !== undefined) await add(next.add);
+    for (const addition of next.additions ?? []) await add(addition);
+    if (next.beforeCommit !== undefined) await next.beforeCommit(sourceOf(state));
     // A repair changes nothing that one could want back, and the state before it leads to the
     // damaged files, which are about to be removed.
     const isRepair = versionsOf(committed.state).some(
@@ -324,6 +331,13 @@ export async function openFilesystemPluginStore({
     }
   };
 
+  const sourceOf = ({ plugins }: PluginState) => ({
+    directory: root,
+    allow: plugins
+      .filter(({ enabled }) => enabled)
+      .map((plugin) => pinOf(plugin.id, findVersion(plugin, plugin.desiredVersion))),
+  });
+
   return Object.freeze<PluginStore>({
     read: () => guarded(async () => (await load()).state),
     update,
@@ -331,12 +345,10 @@ export async function openFilesystemPluginStore({
     recover: async () => {
       await update(() => undefined);
     },
-    activate({ plugins }) {
-      const chosen = plugins
-        .filter(({ enabled }) => enabled)
-        .map((plugin) => [plugin.id, findVersion(plugin, plugin.desiredVersion)] as const);
-      running = chosen.map((entry) => versionPath(...entry));
-      return { directory: root, allow: chosen.map((entry) => pinOf(...entry)) };
+    activate(state) {
+      const source = sourceOf(state);
+      running = source.allow.map(({ path }) => path);
+      return source;
     },
     async close() {
       closed = true;

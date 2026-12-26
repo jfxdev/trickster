@@ -1,6 +1,5 @@
 import type { PluginAcquisition } from '../../application/plugins/acquisition/plugin-acquisition.js';
 import type { PluginManager } from '../../application/plugins/plugin-manager.js';
-
 import type { ProviderDiagnostics } from '../../application/provider-diagnostics.js';
 
 /**
@@ -9,6 +8,10 @@ import type { ProviderDiagnostics } from '../../application/provider-diagnostics
  */
 export interface AdminServices {
   readonly diagnostics: ProviderDiagnostics;
+  readonly declarative?: {
+    readonly plugins: Pick<PluginManager, 'status'>;
+    readonly error?: string;
+  };
   /** Absent if the operator lists the plugins in the configuration, which leaves nothing to manage here. */
   readonly managed:
     | {

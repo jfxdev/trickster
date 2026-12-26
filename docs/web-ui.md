@@ -41,8 +41,9 @@ The works and sources in the pictures are invented.
 
 ![Reviewing a plugin before it is installed](assets/web-ui-plugin-review-light.png)
 
-The page manages plugins in [managed mode](plugin-management.md#turn-it-on). In manual mode it only says that plugins
-come from the configuration file.
+The page manages plugins in [managed mode](plugin-management.md#turn-on-managed-mode). In manual mode it only says that plugins
+come from the configuration file. In [declarative mode](plugin-management.md#declarative-mode-gitops), the page shows the committed
+state and any reconciliation error. Deploy changes through the configuration file and restart the service.
 
 **Install** has three steps.
 

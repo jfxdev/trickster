@@ -71,7 +71,7 @@ export interface Application {
   readonly resolution: ArtifactResolutionService;
   readonly health: ProviderHealthService;
   /**
-   * Manages installed plugins. Absent unless `plugins.mode` is `managed`. It does not check who is
+   * Manages installed plugins. Absent in manual mode. Read-only in declarative mode. It does not check who is
    * calling, so whatever exposes it has to demand the operator's password (#12).
    */
   readonly plugins: PluginManager | undefined;
@@ -96,7 +96,7 @@ interface Foundation {
   readonly configured: Settings;
   readonly clock: Clock;
   readonly root: ReturnType<typeof createRootLogger>;
-  readonly startup: PluginStartup;
+  readonly startup: PluginStartup<Awaited<ReturnType<typeof registerProviders>>>;
 }
 
 export async function createApplication(options: ApplicationOptions): Promise<Application> {
@@ -105,11 +105,23 @@ export async function createApplication(options: ApplicationOptions): Promise<Ap
   const configured = loadSettings(env);
   const root = createRootLogger(configured.logging.level, options.logDestination);
 
-  if (options.loader !== undefined && configured.pluginStore.mode === 'managed') {
+  if (options.loader !== undefined && configured.pluginStore.mode !== 'manual') {
     throw new AppError('CONFIG_INVALID', 'The plugin store cannot be combined with a loader');
   }
   const logger = createScopedLogger(root);
-  const startup = await preparePlugins({ settings: configured, clock, logger });
+  const startup = await preparePlugins({
+    settings: configured,
+    clock,
+    logger,
+    network: options.network,
+    register: (source, settings) =>
+      registerProviders({
+        loader: directoryProviderLoader(source),
+        settings,
+        validator: ajvConfigValidator,
+        logger,
+      }),
+  });
   try {
     return await assemble(options, { secrets, configured, clock, root, startup });
   } catch (error) {
@@ -124,12 +136,14 @@ async function assemble(
   { secrets, configured, clock, root, startup }: Foundation,
 ): Promise<Application> {
   const { env } = options;
-  const registration = await registerProviders({
-    loader: options.loader ?? directoryProviderLoader(startup.source),
-    settings: startup.providers,
-    validator: ajvConfigValidator,
-    logger: createScopedLogger(root),
-  });
+  const registration =
+    startup.registration ??
+    (await registerProviders({
+      loader: options.loader ?? directoryProviderLoader(startup.source),
+      settings: startup.providers,
+      validator: ajvConfigValidator,
+      logger: createScopedLogger(root),
+    }));
   const settings: Settings = { ...configured, providers: startup.providers };
   const { registry } = registration;
   const network =
@@ -178,7 +192,7 @@ async function assemble(
     drain: (id) => executor.drain(id, DRAIN_GRACE_MS),
   });
   const acquisition =
-    plugins === undefined
+    plugins === undefined || settings.pluginStore.mode !== 'managed'
       ? undefined
       : createAcquisition({
           manager: plugins,
@@ -187,8 +201,10 @@ async function assemble(
           logger: createScopedLogger(root),
         });
 
+  const pins = new Map(startup.source.allow.map((pin) => [pin.id, pin]));
   const searching = createSearchRuntime({
     calls,
+    pins,
     instrumentation: counters,
     registry,
     settings,
@@ -232,6 +248,16 @@ async function assemble(
         diagnostics: createProviderDiagnostics({ calls, counters, history, network }),
         managed:
           plugins === undefined || acquisition === undefined ? undefined : { plugins, acquisition },
+        ...(settings.pluginStore.mode === 'declarative' && plugins !== undefined
+          ? {
+              declarative: {
+                plugins,
+                ...(startup.reconciliationError === undefined
+                  ? {}
+                  : { error: startup.reconciliationError }),
+              },
+            }
+          : {}),
       },
       ui:
         assets === undefined

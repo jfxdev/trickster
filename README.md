@@ -76,8 +76,8 @@ for third-party terms.
 | `TRICKSTER_LOG_LEVEL`           | `info`      | `fatal`, `error`, `warn`, `info`, `debug`, `silent`                                                  |
 | `TRICKSTER_CONFIG_FILE`         | none        | Optional YAML file                                                                                   |
 | `TRICKSTER_PLUGIN_DIR`          | none        | Absolute path of the plugin directory; may be read-only                                              |
-| `TRICKSTER_PLUGIN_MODE`         | `manual`    | `managed` uses the plugin store instead: [Managing plugins](docs/plugin-management.md)               |
-| `TRICKSTER_DATA_DIR`            | `/data`     | Absolute path of the persistent directory, on a local disk; only used in managed mode                |
+| `TRICKSTER_PLUGIN_MODE`         | `manual`    | `managed` and `declarative` use the [persistent plugin store](docs/plugin-management.md)             |
+| `TRICKSTER_DATA_DIR`            | `/data`     | Absolute path of the persistent directory, on a local disk; used in managed and declarative modes    |
 | `TRICKSTER_REDIS_URL`           | none        | Optional cache for what exceeds memory: [Searching](docs/search.md)                                  |
 
 Environment variables override the file. Unknown keys are rejected.

@@ -55,7 +55,7 @@ magnet links and torrent metadata, of which the executor only checks the SDK sch
 [Provider diagnostics](provider-diagnostics.md) uses `calls.providers()` to report lifecycle, active and
 abandoned calls. Health and test search use `calls.health` and `calls.search`, with the caller's signal
 and the same slots and deadlines as regular traffic. The circuit reset changes local state in the
-network governor without invoking a provider. See [ADR 024](adr/024-provider-diagnostics.md).
+network governor without invoking a provider. See [ADR 025](adr/025-provider-diagnostics.md).
 
 ## Testing
 

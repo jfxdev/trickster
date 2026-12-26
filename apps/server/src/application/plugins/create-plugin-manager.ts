@@ -8,6 +8,7 @@ import {
   type PluginDigests,
   type PluginLifecycleState,
   type PluginState,
+  type PluginStoreMode,
 } from '../../domain/managed-plugin.js';
 import type { ProviderStatus } from '../execution/provider-executor.js';
 import type { ContentHasher } from '../ports.js';
@@ -54,6 +55,7 @@ export interface PluginManagerOptions {
   readonly clock: Clock;
   readonly logger: Logger;
   readonly sdkVersion?: string;
+  readonly mode?: PluginStoreMode;
 }
 
 function checkApproval(approval: TrustApproval, actual: PluginDigests, id: string): void {
@@ -91,6 +93,7 @@ export function createPluginManager(options: PluginManagerOptions): PluginManage
     clock,
     logger,
     sdkVersion = SDK_VERSION,
+    mode = 'managed',
   } = options;
   const running = new Map(active.map((plugin) => [plugin.id, plugin]));
 
@@ -166,10 +169,20 @@ export function createPluginManager(options: PluginManagerOptions): PluginManage
     }
   };
 
+  const assertManaged = (): void => {
+    if (mode === 'declarative') {
+      throw new PluginManagementError(
+        'PLUGINS_DECLARATIVE',
+        'edit the plugin declaration and restart the server',
+      );
+    }
+  };
+
   /** Everything that changes the state goes through here. */
   const update = async (
     ...[edit]: Parameters<PluginStore['update']>
   ): ReturnType<PluginStore['update']> => {
+    assertManaged();
     try {
       const state = await store.update((current, generation) => {
         // In the order of the changes: if the one before has failed but was stored, no later read may
@@ -214,6 +227,7 @@ export function createPluginManager(options: PluginManagerOptions): PluginManage
     inspect: (files) => inspectPackage(files, hasher, sdkVersion),
 
     async install(request) {
+      assertManaged();
       const { files, source } = request;
       const { manifest, ...content } = inspectPackage(files, hasher, sdkVersion);
       const { id, version, sdk } = manifest;

@@ -16,11 +16,10 @@ import {
   type ManagedPlugin,
   type PluginProvenance,
   type PluginState,
+  type PluginStoreMode,
 } from '../../domain/managed-plugin.js';
 
 export const LOCKFILE_SCHEMA_VERSION = 1;
-/** Who decides about the desired state. Other ways of managing plugins must not take over silently. */
-const MODE = 'managed';
 const MAX_GENERATION = 999_999_999_999_999;
 export const MAX_LOCKFILE_BYTES = 4 * 1024 * 1024;
 
@@ -67,7 +66,7 @@ const pluginSchema = z
 
 const lockfileSchema = z.strictObject({
   schemaVersion: z.literal(LOCKFILE_SCHEMA_VERSION),
-  mode: z.literal(MODE),
+  mode: z.enum(['managed', 'declarative']),
   plugins: z
     .array(pluginSchema)
     .max(PLUGIN_STORE_CEILINGS.maxPlugins)
@@ -91,7 +90,10 @@ function validate(value: unknown): PluginState {
  * Reads a lockfile, or explains why it cannot be used. Nothing is ever skipped or repaired: state
  * that this version does not understand has to stay as it is.
  */
-export function parseLockfile(bytes: Uint8Array): PluginState {
+export function parseLockfile(
+  bytes: Uint8Array,
+  expectedMode: PluginStoreMode = 'managed',
+): PluginState {
   let value: unknown;
   try {
     value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
@@ -107,7 +109,7 @@ export function parseLockfile(bytes: Uint8Array): PluginState {
       `the lockfile has schema version ${String(schemaVersion)}, this server supports ${String(LOCKFILE_SCHEMA_VERSION)}`,
     );
   }
-  if (typeof mode === 'string' && mode !== MODE) {
+  if (typeof mode === 'string' && mode !== expectedMode) {
     throw new PluginManagementError(
       'LOCKFILE_UNSUPPORTED',
       'the lockfile belongs to another way of managing plugins',
@@ -119,10 +121,10 @@ export function parseLockfile(bytes: Uint8Array): PluginState {
 const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /** Equal states give equal bytes: fixed key order, and entries ordered by ID and version. */
-export function serializeLockfile(state: PluginState): Buffer {
+export function serializeLockfile(state: PluginState, mode: PluginStoreMode = 'managed'): Buffer {
   const { plugins } = validate({
     schemaVersion: LOCKFILE_SCHEMA_VERSION,
-    mode: MODE,
+    mode,
     plugins: state.plugins,
   });
   const orderedSource = (source: PluginProvenance): object =>
@@ -152,7 +154,7 @@ export function serializeLockfile(state: PluginState): Buffer {
   });
   const content = {
     schemaVersion: LOCKFILE_SCHEMA_VERSION,
-    mode: MODE,
+    mode,
     plugins: plugins.toSorted((a, b) => byText(a.id, b.id)).map(plugin),
   };
   return Buffer.from(`${JSON.stringify(content, null, 2)}\n`);

@@ -85,8 +85,13 @@ export const toPlugin = (plugin: ManagedPluginStatus): PluginDto => ({
   versions: plugin.versions.map(versionOf),
 });
 
-export const toPlugins = (status: PluginManagementStatus): PluginsResponseDto => ({
-  mode: 'managed',
+export const toPlugins = (
+  status: PluginManagementStatus,
+  mode: 'managed' | 'declarative' = 'managed',
+  reconciliationError?: string,
+): PluginsResponseDto => ({
+  mode,
+  ...(reconciliationError === undefined ? {} : { reconciliationError }),
   restartRequired: status.restartRequired,
   plugins: status.plugins.map(toPlugin),
   removed: status.removed.map(({ id, version, state, activeCalls }) => ({

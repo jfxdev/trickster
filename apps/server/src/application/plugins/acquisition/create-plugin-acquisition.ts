@@ -26,17 +26,17 @@ import type {
   ArtifactSources,
 } from './ports.js';
 
-export interface PluginAcquisitionOptions {
+export interface ArtifactAcquisitionOptions {
   readonly sources: ArtifactSources;
   readonly archives: ArchiveReader;
-  readonly manager: PluginManager;
+  readonly inspect: PluginManager['inspect'];
   readonly hasher: ContentHasher;
   readonly clock: Clock;
   readonly logger: Logger;
   readonly timeoutMs?: number;
 }
 
-interface Acquired {
+export interface Acquired {
   readonly report: AcquisitionReport;
   readonly files: PluginPackage;
 }
@@ -83,8 +83,8 @@ function installationOf(
   return sameContent(installed, plugin) ? 'installed' : 'conflict';
 }
 
-export function createPluginAcquisition(options: PluginAcquisitionOptions): PluginAcquisition {
-  const { sources, archives, manager, hasher, clock, logger } = options;
+export function createArtifactAcquisition(options: ArtifactAcquisitionOptions) {
+  const { sources, archives, inspect, hasher, clock, logger } = options;
   const { timeoutMs = ACQUISITION_TIMEOUT_MS } = options;
   const shutdown = new AbortController();
   const running = new Set<Promise<unknown>>();
@@ -124,7 +124,7 @@ export function createPluginAcquisition(options: PluginAcquisitionOptions): Plug
         published: published === undefined ? 'absent' : 'verified',
         expected: expected === undefined ? 'absent' : 'verified',
       },
-      plugin: manager.inspect(files),
+      plugin: inspect(files),
     });
     return { report, files };
   }
@@ -191,6 +191,28 @@ export function createPluginAcquisition(options: PluginAcquisitionOptions): Plug
     }
   }
 
+  return Object.freeze({
+    assertWanted,
+    get: bounded,
+    async close() {
+      shutdown.abort();
+      await Promise.allSettled(running);
+      await sources.close();
+    },
+  });
+}
+
+export interface PluginAcquisitionOptions extends Omit<ArtifactAcquisitionOptions, 'inspect'> {
+  readonly manager: PluginManager;
+}
+
+export function createPluginAcquisition(options: PluginAcquisitionOptions): PluginAcquisition {
+  const { manager } = options;
+  const artifacts = createArtifactAcquisition({
+    ...options,
+    inspect: (files) => manager.inspect(files),
+  });
+
   return Object.freeze<PluginAcquisition>({
     // Asynchronous, so that a refusal is always a rejection.
     async preview(selection, { expected: text, signal } = {}) {
@@ -199,9 +221,9 @@ export function createPluginAcquisition(options: PluginAcquisitionOptions): Plug
       if (text !== undefined && expected === undefined) {
         throw new PluginAcquisitionError('SELECTION_INVALID', 'the expected digest is not one');
       }
-      return bounded(selection, expected, signal, async ({ report }) => {
+      return artifacts.get(selection, expected, signal, async ({ report }) => {
         const installation = installationOf(await manager.status(), report.plugin);
-        assertWanted(signal);
+        artifacts.assertWanted(signal);
         return Object.freeze({ ...report, installation });
       });
     },
@@ -216,7 +238,7 @@ export function createPluginAcquisition(options: PluginAcquisitionOptions): Plug
           'the operator has not approved an archive by its digest',
         );
       }
-      return bounded(selection, approved, signal, async ({ report, files }) => {
+      return artifacts.get(selection, approved, signal, async ({ report, files }) => {
         const { expected } = approval;
         const status = await manager.install({
           files,
@@ -227,10 +249,6 @@ export function createPluginAcquisition(options: PluginAcquisitionOptions): Plug
       });
     },
 
-    async close() {
-      shutdown.abort();
-      await Promise.allSettled(running);
-      await sources.close();
-    },
+    close: artifacts.close,
   });
 }

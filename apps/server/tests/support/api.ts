@@ -96,7 +96,8 @@ export function createApiHarness() {
           ...env,
         },
         // The plugin store brings its own loader.
-        ...(env['TRICKSTER_PLUGIN_MODE'] === 'managed'
+        ...(env['TRICKSTER_PLUGIN_MODE'] === 'managed' ||
+        env['TRICKSTER_PLUGIN_MODE'] === 'declarative'
           ? {}
           : { loader: staticProviderLoader(sources.map(providerOf)) }),
         ...(routes.network === undefined

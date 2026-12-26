@@ -170,7 +170,7 @@ describe('diagnostics', () => {
     await page.fill('Provider', 'one');
     expect(page.button('Probe health').disabled).toBe(false);
     await page.fill('Provider', 'two');
-    expect(page.text()).toContain('Reading diagnostics…');
+    expect(page.text()).toContain('Loading diagnostics…');
     expect(page.text()).not.toContain('Valid and SDK compatible');
     expect(page.text()).not.toContain('Probe health');
 
@@ -191,11 +191,11 @@ describe('diagnostics', () => {
     await page.click('Refresh');
 
     for (const [status, message] of [
-      ['reset', 'Circuit reset.'],
-      ['busy', 'Provider busy.'],
-      ['cooldown', 'Circuit cooling down.'],
-      ['protected', 'Wait for normal source recovery.'],
-      ['unavailable', 'Circuit reset is unavailable'],
+      ['reset', 'Reset complete'],
+      ['busy', 'Provider busy'],
+      ['cooldown', 'Cooling down'],
+      ['protected', 'Await source recovery'],
+      ['unavailable', 'Reset unavailable'],
     ]) {
       server.routes['POST diagnostics/one'] = { kind: 'reset', status };
       await page.click('Reset circuit');
