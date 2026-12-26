@@ -209,3 +209,7 @@ Layout and dependency rules are in [ADR 001](docs/adr/001-monorepo.md); the othe
 [`docs/adr`](docs/adr). [Final acceptance](docs/final-acceptance.md) and [acceptance per issue](docs/acceptance.md) map requirements to tests.
 [Running providers](docs/provider-execution.md) explains how server code calls a
 provider. MIT licensed.
+
+The container image also contains software of others, under the GPL, the LGPL, the MPL and more. Its
+[source code](docs/licensing.md#get-the-source-code) is published next to each image. Report vulnerabilities as
+[SECURITY.md](SECURITY.md) says.

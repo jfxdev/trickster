@@ -1,0 +1,34 @@
+[
+  {
+    "repository": "https://github.com/ghostery/adblocker",
+    "commit": "6f0610bf5eec1f31c4975ce0e707cdf47023e5b5",
+    "sha256": "36a614c6577a8c1f89379ef950fb324567b590884f27c2a0a1965da1e1e316d3",
+    "size": 14554839,
+    "packages": [
+      "@ghostery/adblocker@2.20.3",
+      "@ghostery/adblocker-content@2.20.3",
+      "@ghostery/adblocker-extended-selectors@2.20.3"
+    ]
+  },
+  {
+    "repository": "https://github.com/ghostery/url-parser",
+    "commit": "d866962e2d65f03fc461425801b603d905cb4bbc",
+    "sha256": "cd6734ecad22ab6e226325c7e2321bd6bf5b70d65c09ee47def50c9e4e80cfc1",
+    "size": 135560,
+    "packages": ["@ghostery/url-parser@1.3.1"]
+  },
+  {
+    "repository": "https://github.com/remusao/mono",
+    "commit": "27c72bf6f12f8e500b19509eef5eb14445e6e2d5",
+    "sha256": "f27b86211ecb77df7b32a6d2a0cb8b2337747fd7444eac7bcfff96958b0d6931",
+    "size": 310368,
+    "packages": [
+      "@remusao/guess-url-type@2.1.0",
+      "@remusao/small@2.1.0",
+      "@remusao/smaz@2.2.0",
+      "@remusao/smaz-compress@2.2.0",
+      "@remusao/smaz-decompress@2.2.0",
+      "@remusao/trie@2.1.0"
+    ]
+  }
+]

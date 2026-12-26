@@ -110,27 +110,28 @@ work without them. They go only to whoever has the API key or a signed link.
 
 `release/` stands for `tests/release`, and "smoke" for the container smoke test (`scripts/container-smoke.mjs`).
 
-| Criterion                                                                        | Implementation                             | Evidence                                                                                                 |
-| -------------------------------------------------------------------------------- | ------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
-| One image with UI and Swagger; non-root sandbox; limits; secrets; `/data`; Redis | `Dockerfile`, `docker/` (ADR 012, ADR 007) | Smoke                                                                                                    |
-| Pinned actions, least privilege                                                  | `.github/workflows`                        | `tests/integration/distribution`: workflows                                                              |
-| Every commit on main is checked, whatever comes after it                         | `candidate.yml`                            | `tests/integration/distribution`: "every gate runs for a candidate …"                                    |
-| UTC days, several releases in one day                                            | `scripts/release/calver.ts`                | `release/calver.test.ts`; `release/release.test.ts`: "happens once for each push …"                      |
-| Replaced, cancelled and missing runs, runs that end in another order             | `scripts/release/plan.ts`                  | `release/release.test.ts`: no commit is lost                                                             |
-| Two releases at the same time                                                    | `scripts/release/ledger.ts`                | `release/ledger.test.ts`: two writers; `release/release.test.ts`: "when two runs release …"              |
-| The same commit twice; existing tags; versions never change                      | `ledger.ts`, `publish.ts`                  | `release/release.test.ts`: "is not repeated …", versions cannot change                                   |
-| Interrupted at every step, finished without building again                       | `publish.ts`                               | `release/release.test.ts`: an interrupted release                                                        |
-| `latest` belongs to the newest commit                                            | `newestRelease`                            | `release/release.test.ts`: "when the checks of an older commit end last", "… without moving latest back" |
-| Failed gates publish nothing and hold up nobody                                  | `validation.ts`, `plan.ts`                 | `release/release.test.ts`: failed checks                                                                 |
-| What was tested is what is published                                             | Archive and tarballs of the same run       | `tests/integration/distribution`: "never builds where it publishes"; `release/packages.test.ts`          |
-| A browser that may be passed on, and works with the scraper                      | `Dockerfile` (ADR 012, licensing)          | `scripts/container-browser-tests.sh`; `tests/integration/distribution`; `check:browser`                  |
-| One version in labels, server, metrics and web UI                                | `build.json` (ADR 030)                     | Smoke: image metadata, web UI                                                                            |
-| Packages: only new versions, partial publication, `latest`, integrity            | `scripts/release/packages.ts`              | `release/packages.test.ts`                                                                               |
-| A provider built with the packages from a registry                               | `pnpm test:pack npm`                       | Job _Use the packages from npm_, after publishing                                                        |
-| Protected main, tags and environment instead of an approval                      | `scripts/release/gate.ts`                  | `release/gate.test.ts`                                                                                   |
+| Criterion                                                                        | Implementation                                  | Evidence                                                                                                 |
+| -------------------------------------------------------------------------------- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| One image with UI and Swagger; non-root sandbox; limits; secrets; `/data`; Redis | `Dockerfile`, `docker/` (ADR 012, ADR 007)      | Smoke                                                                                                    |
+| Pinned actions, least privilege                                                  | `.github/workflows`                             | `tests/integration/distribution`: workflows                                                              |
+| Every commit on main is checked, whatever comes after it                         | `candidate.yml`                                 | `tests/integration/distribution`: "every gate runs for a candidate …"                                    |
+| UTC days, several releases in one day                                            | `scripts/release/calver.ts`                     | `release/calver.test.ts`; `release/release.test.ts`: "happens once for each push …"                      |
+| Replaced, cancelled and missing runs, runs that end in another order             | `scripts/release/plan.ts`                       | `release/release.test.ts`: no commit is lost                                                             |
+| Two releases at the same time                                                    | `scripts/release/ledger.ts`                     | `release/ledger.test.ts`: two writers; `release/release.test.ts`: "when two runs release …"              |
+| The same commit twice; existing tags; versions never change                      | `ledger.ts`, `publish.ts`                       | `release/release.test.ts`: "is not repeated …", versions cannot change                                   |
+| Interrupted at every step, finished without building again                       | `publish.ts`                                    | `release/release.test.ts`: an interrupted release                                                        |
+| `latest` belongs to the newest commit                                            | `newestRelease`                                 | `release/release.test.ts`: "when the checks of an older commit end last", "… without moving latest back" |
+| Failed gates publish nothing and hold up nobody                                  | `validation.ts`, `plan.ts`                      | `release/release.test.ts`: failed checks                                                                 |
+| What was tested is what is published                                             | Archive and tarballs of the same run            | `tests/integration/distribution`: "never builds where it publishes"; `release/packages.test.ts`          |
+| A browser that may be passed on, and works with the scraper                      | `Dockerfile` (ADR 012, licensing)               | `scripts/container-browser-tests.sh`; `tests/integration/distribution`; `check:browser`                  |
+| The exact source code of all packages, next to the image and before it           | `debian.ts`, `sources.ts`, `image.ts` (ADR 031) | `release/sources.test.ts`; `release/release.test.ts`: the source code; `scripts/source-rehearsal.sh`     |
+| One version in labels, server, metrics and web UI                                | `build.json` (ADR 030)                          | Smoke: image metadata, web UI                                                                            |
+| Packages: only new versions, partial publication, `latest`, integrity            | `scripts/release/packages.ts`                   | `release/packages.test.ts`                                                                               |
+| A provider built with the packages from a registry                               | `pnpm test:pack npm`                            | Job _Use the packages from npm_, after publishing                                                        |
+| Protected main, tags and environment instead of an approval                      | `scripts/release/gate.ts`                       | `release/gate.test.ts`                                                                                   |
 
-**Missing before #8 can be closed:** the [source code](licensing.md#source-code-not-offered-yet) of the packages in the
-image, the [settings](supply-chain.md#set-up-once) that only the maintainer can make, #9, and after that a first release of the
+**Missing before #8 can be closed:** the [open questions](licensing.md#what-is-not-settled) about offering the source
+code, the [settings](supply-chain.md#set-up-once) that only the maintainer can make, #9, and after that a first release of the
 image and of both packages that shows that the pipeline works on GitHub and npm. No test here can show that.
 
 ## #10 Plugin store

@@ -13,6 +13,8 @@ nothing has been published.
 | pnpm                            | SHA-256                        | `Dockerfile`                       |
 | npm packages                    | Lockfile, no install scripts   | `pnpm-lock.yaml`                   |
 | Filter lists                    | Commit and SHA-256             | `filters.lock.json`                |
+| Source code of Debian packages  | Debian's signed index          | The same snapshot                  |
+| Source code of MPL packages     | Commit and SHA-256             | `release/npm-sources.json`         |
 | GitHub Actions                  | Commit                         | `.github/workflows/`               |
 | BuildKit, SBOM generator, Trivy | Digest                         | `scripts/`, `container.yml`        |
 | Seccomp profile                 | Digest of the upstream profile | `tests/integration/`               |
@@ -29,6 +31,8 @@ that must not.
 | `pnpm check:licenses`                                                  | Every change, weekly                        | Fails        |
 | `pnpm check:packages`, `pnpm test:pack`                                | Every change, weekly                        | Fails        |
 | Trivy on the image: fixable HIGH and CRITICAL, and secrets             | Every change, weekly                        | Fails        |
+| Every package in the image has its notices and its exact source code   | Every change, weekly                        | Fails        |
+| Source code uploaded, downloaded and unpacked (a local registry)       | Weekly                                      | Fails        |
 | Smoke test, with a planted secret that must not reach the image or log | Every change, weekly                        | Fails        |
 | [Acceptance](final-acceptance.md) of the image, as an operator runs it | Every change, weekly; before release        | Fails        |
 | Browser tests of the scraper, with the browser of the image            | Every change, weekly                        | Fails        |
@@ -80,9 +84,10 @@ run:
 
 1. A push to main starts `candidate.yml`. It runs every gate for that commit and keeps the image and the packages as
    artifacts. It publishes nothing.
-2. `release.yml` finds the commit, builds the image once more with its version, tests and scans it, and publishes exactly
-   that archive as `ghcr.io/jfxdev/trickstarr:<version>`, with SBOM, provenance and a release on GitHub. Then it moves
-   `latest`.
+2. `release.yml` finds the commit, builds the image once more with its version, tests and scans it. It publishes the
+   [source code](adr/031-corresponding-source.md) of its packages as `ghcr.io/jfxdev/trickstarr:<version>-source`, and then
+   exactly that archive as `ghcr.io/jfxdev/trickstarr:<version>`, with SBOM, provenance and a release on GitHub. Then it
+   moves `latest`.
 3. If `packages/sdk` or `packages/provider-testing` has a version that npm does not have, the tested tarballs go to npm.
 
 The application has the UTC date as its version: `2026.12.26`, and for further releases on that day `2026.12.26.1`,
@@ -124,8 +129,11 @@ Only the maintainer can do this.
    a release, so it works with them.
 5. **Actions:** leave the default permissions of the token at reading. The workflows ask for what they need.
 6. **npm:** see below.
-7. **GHCR:** after the first release, make the package `trickstarr` public. Check that it is linked to this repository.
-8. **Clear the blockers:** settle what `release/blockers.json` lists, if anything, and remove it there in a pull request.
+7. **GHCR:** after the first release, make the package `trickstarr` public. Check that it is linked to this repository, and
+   that `oras pull ghcr.io/jfxdev/trickstarr:<version>-source` works without signing in.
+8. **Reports of vulnerabilities:** turn on _Private vulnerability reporting_ in the security settings.
+   [SECURITY.md](../SECURITY.md) points there.
+9. **Clear the blockers:** settle what `release/blockers.json` lists, if anything, and remove it there in a pull request.
    Close #9 as completed.
 
 The gate cannot see bypass lists or whether immutable releases are on. Check these yourself.
@@ -160,6 +168,9 @@ Look at the summary of the latest run of _Release_: it lists every commit withou
 | `held by its own blockers`                 | Nothing. A later commit without the blocker is released                                                                                                                                     |
 | `The tag … was not made by a release`      | Find out who made it. Its number is skipped                                                                                                                                                 |
 | `… in the registry, not …`                 | Somebody changed a version in GHCR. Find out who, and delete the wrong tag. The next run puts the right image back, unless the commit is `given up`: then start _Release_ with its full SHA |
+| `does not have the source code …`          | Somebody deleted it from GHCR. See [Restore lost source code](#restore-lost-source-code)                                                                                                    |
+| `Debian's index has no source of …`        | A package in the image is not from the snapshot. Look at how it got there. Do not go around the check                                                                                       |
+| `release/npm-sources.json has no source …` | Record the commit that the new version was built from: `npm view <package> gitHead`, and compare it with the tag of its repository                                                          |
 | `npm has other content as …`               | That version was published from elsewhere. Raise the version of the package                                                                                                                 |
 
 - **Withdraw a release:** versions do not change, so revert the commit. The next release becomes `latest`. Until then,
@@ -168,12 +179,41 @@ Look at the summary of the latest run of _Release_: it lists every commit withou
   [Plugin management](plugin-management.md) for what a downgrade means for `/data`.
 - GitHub turns schedules off in repositories without activity for 60 days. The next push starts releases anyway.
 
+### Keep the source code
+
+**The source has to stay for as long as anybody can get the image.** The [licenses](licensing.md#what-the-licenses-ask-for)
+ask for this, and it is the only rule: three years are for written offers, and there are none.
+
+- **Never delete or change a tag that ends with `-source`** while the image of that version exists in GHCR, with or without a
+  tag. Do not set up anything that cleans up GHCR by age, or that deletes what has no tag.
+- **To remove a version for good,** delete the image first. **Its source belongs to other versions as well:** GHCR deletes
+  whatever has the same digest, with all its tags. So delete it only if no other version names it. This lists them:
+  `git for-each-ref refs/tags --format='%(refname:short) %(contents)' | grep -E '^[0-9.]+ |Source-Digest'`.
+- **If the repository or the package moves or closes,** take the image offline before the source.
+- Every run of _Release_ checks that each version still has its source.
+
+### Restore lost source code
+
+The same packages always give the same digest, and `snapshot.debian.org` keeps every version. With `skopeo`, signed in to
+`ghcr.io` with a token that may write packages, on an up-to-date main:
+
+```sh
+gh release download <version> --pattern '*.sources.json' --output sources.json
+SOURCES=sources.json LAYOUT="$(mktemp -d)" node scripts/release/cli.ts source
+git cat-file -p <version>    # has to name the same Source-Digest
+```
+
+Then start _Release_ with the full SHA of the commit as `commit`. It puts the tag back. If the digest is another one, the tools
+have changed since that release: use them as they were in the commit of main at that time. Until the source is back, take the
+image offline if this lasts.
+
 ### Verify a release
 
 ```sh
 gh attestation verify oci://ghcr.io/jfxdev/trickstarr:<version> --repo jfxdev/trickstarr
+gh attestation verify oci://ghcr.io/jfxdev/trickstarr:<version>-source --repo jfxdev/trickstarr
 docker buildx imagetools inspect ghcr.io/jfxdev/trickstarr:<version> --format '{{ json .SBOM }}'
-git cat-file -p <version>    # commit and digest
+git cat-file -p <version>    # commit, and the digests of image and source code
 npm audit signatures         # where the packages are installed
 ```
 

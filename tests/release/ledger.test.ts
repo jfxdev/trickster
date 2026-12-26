@@ -12,10 +12,10 @@ describe('the ledger of releases', () => {
     world.dispose();
   });
 
-  it('ties a version to a commit and a digest, for everybody', () => {
+  it('ties a version to a commit, an image and its source code, for everybody', () => {
     const commit = world.commit();
     world.ledger.refresh();
-    const entry = { version: '2026.12.26', commit, digest: digest('a') };
+    const entry = { version: '2026.12.26', commit, digest: digest('a'), source: digest('c') };
     expect(world.ledger.reserve(entry, 'https://example.org/1')).toBe('reserved');
     expect(world.clone().read()).toEqual({ reservations: [entry], foreign: [] });
     world.git('fetch', '--quiet', '--tags');
@@ -30,20 +30,26 @@ describe('the ledger of releases', () => {
     const others = world.clone();
     world.ledger.refresh();
     // Neither has seen the tag of the other when it writes its own.
-    const mine = { version: '2026.12.26', commit: first, digest: digest('a') };
+    const mine = { version: '2026.12.26', commit: first, digest: digest('a'), source: digest('c') };
     expect(world.ledger.reserve(mine, 'run')).toBe('reserved');
     expect(others.reserve({ ...mine, commit: second, digest: digest('b') }, 'run')).toBe('taken');
     expect(others.read().reservations).toEqual([mine]);
   });
 
-  it('accepts the same reservation again, but no other image or commit', () => {
+  it('accepts the same reservation again, but no other image, source code or commit', () => {
     const [first, second] = [world.commit(), world.commit()];
     world.ledger.refresh();
-    const entry = { version: '2026.12.26', commit: first, digest: digest('a') };
+    const entry = {
+      version: '2026.12.26',
+      commit: first,
+      digest: digest('a'),
+      source: digest('c'),
+    };
     world.ledger.reserve(entry, 'run 1');
     expect(world.ledger.reserve(entry, 'run 2')).toBe('reserved');
     expect(world.ledger.reserve({ ...entry, digest: digest('b') }, 'run')).toBe('taken');
     expect(world.ledger.reserve({ ...entry, commit: second }, 'run')).toBe('taken');
+    expect(world.ledger.reserve({ ...entry, source: digest('d') }, 'run')).toBe('taken');
     expect(world.ledger.read().reservations).toEqual([entry]);
   });
 
@@ -55,6 +61,9 @@ describe('the ledger of releases', () => {
     world.git('checkout', '--quiet', '--orphan', 'elsewhere');
     world.git('commit', '--quiet', '-m', 'Not on main');
     world.git('tag', '-a', '2026.12.26.2', '-m', `Release\n\nImage-Digest: ${digest('a')}`);
+    world.git('checkout', '--quiet', 'main');
+    // On main, but nobody can tell what source code belongs to it.
+    world.git('tag', '-a', '2026.12.26.3', '-m', `Release\n\nImage-Digest: ${digest('a')}`);
     world.git('push', '--quiet', '--tags');
     world.ledger.refresh();
     expect(world.ledger.read().reservations).toEqual([]);
@@ -62,9 +71,13 @@ describe('the ledger of releases', () => {
       '2026.12.26',
       '2026.12.26.1',
       '2026.12.26.2',
+      '2026.12.26.3',
     ]);
     expect(
-      world.ledger.reserve({ version: '2026.12.26', commit, digest: digest('a') }, 'run'),
+      world.ledger.reserve(
+        { version: '2026.12.26', commit, digest: digest('a'), source: digest('c') },
+        'run',
+      ),
     ).toBe('taken');
   });
 
@@ -90,7 +103,12 @@ describe('the ledger of releases', () => {
     world.ledger.refresh();
     expect(world.ledger.file(commit, 'a.json')).toBe('{"a":1}');
     expect(world.ledger.file(commit, 'b.json')).toBeUndefined();
-    const nowhere = { version: '2026.12.26', commit: 'f'.repeat(40), digest: digest('a') };
+    const nowhere = {
+      version: '2026.12.26',
+      commit: 'f'.repeat(40),
+      digest: digest('a'),
+      source: digest('c'),
+    };
     expect(() => world.ledger.reserve(nowhere, 'run')).toThrow('could not be created');
     expect(() => world.ledger.reserve({ ...nowhere, version: 'latest' }, 'run')).toThrow(
       'Not a version',

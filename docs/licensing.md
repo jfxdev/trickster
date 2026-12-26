@@ -18,8 +18,10 @@ carry besides it. It records what was checked and is not legal advice.
 `pnpm check:licenses` fails on any production npm package whose license is not on the reviewed list
 in `scripts/check-licenses.mjs`.
 
-`@ghostery/adblocker` and its helpers are MPL-2.0. They are shipped unmodified; their source is
-published at <https://github.com/ghostery/adblocker> and <https://github.com/remusao/mono>.
+`@ghostery/adblocker` and its helpers are MPL-2.0. They are shipped unmodified. npm has only their compiled files. The
+source of the exact versions is [offered with the image](#get-the-source-code); it comes from
+<https://github.com/ghostery/adblocker>, <https://github.com/ghostery/url-parser> and <https://github.com/remusao/mono>, at
+the commits in `release/npm-sources.json`. **Whoever updates one of them must update the commit there, too.**
 
 The page at `/docs` is Swagger UI 5.34.0 (Apache-2.0, Copyright 2020-2021 SmartBear Software Inc.), unmodified.
 `@fastify/swagger-ui` contains it but not its notices, so these are in [`licenses/swagger-ui`](licenses/swagger-ui),
@@ -48,27 +50,79 @@ Everything from Debian comes from the component `main`, which only takes softwar
 under Debian's [Free Software Guidelines](https://www.debian.org/social_contract). The packages are unmodified. The
 image keeps the `copyright` file of each and the texts in `/usr/share/common-licenses/`.
 
-### Source code: not offered yet
+### What the licenses ask for
 
-**This holds back the image,** in `release/blockers.json`. Whoever passes on binaries under the GPL or LGPL has to offer
-their exact source code, whatever the distribution. For a download the license texts in the image ask for this:
+Read in the texts that Debian's `base-files` 13.8+deb13u8 puts into the image, in `/usr/share/common-licenses/`:
 
-- **GPL-2.0, section 3:** access to the source "from the same place", or a written offer that is valid for three years. A
-  link to Debian's server is not enough.
-- **GPL-3.0, section 6d:** the server of a third party is enough, with "clear directions next to the object code", for as
-  long as the binaries are offered.
+| License          | For passing on binaries by download                                                                                              | Met by                                                                                             |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| GPL-2.0, § 3     | "Equivalent access to copy the source code from the same place", with "the scripts used to control compilation and installation" | The source packages, in the repository of the image                                                |
+| GPL-3.0, § 6d    | "Equivalent access to the Corresponding Source in the same way through the same place", for as long as the binaries are offered  | The same                                                                                           |
+| LGPL-2.1, § 4, 6 | As the GPL-2.0. A program that uses the library must leave it replaceable, and say that it uses it                               | The same; shared libraries; this page                                                              |
+| LGPL-3.0, § 4    | As the GPL-3.0 for the library, and the same for programs that use it                                                            | The same                                                                                           |
+| MPL-2.0, § 3.2   | The source has to be available, and recipients have to be told how to get it                                                     | The same; this page                                                                                |
+| All of these     | Their text and the copyright notices                                                                                             | `/usr/share/common-licenses/`, `/usr/share/doc/<package>/copyright`, `LICENSE` in each npm package |
 
-The SBOM names every package with its version, and `https://snapshot.debian.org/package/<source package>/<version>/`
-has the source of each. One way to meet both: publish the source packages next to the image in GHCR. They only
-change with the packages of the image, so most releases would need no upload. Nothing does this yet.
+A link to Debian is not enough: the GPL-2.0 has no rule for the server of a third party. The GPL-3.0 has one. No package
+is under the AGPL: it is only named in the text of the MPL-1.1.
+
+The rules of the GPL-3.0 for devices ("User Products", § 6) do not concern an image for download. Whoever sells a device
+with Trickstarr on it has to look at them.
+
+### Get the source code
+
+**The source of every Debian package in the image, and of the npm packages under the MPL-2.0, is at
+`ghcr.io/jfxdev/trickstarr:<version>-source`,** next to the image `ghcr.io/jfxdev/trickstarr:<version>`, at no charge and
+without an account. The version is in the label `org.opencontainers.image.version` of the image. A local build has the
+version `0.0.0-dev`, and whoever passes it on has to offer the source themselves.
+
+```sh
+oras pull ghcr.io/jfxdev/trickstarr:<version>-source   # 1.5 GB, see https://oras.land
+sha256sum --check SHA256SUMS
+dpkg-source --extract tini_0.19.0-3.dsc                # the package dpkg-dev
+```
+
+The files are those that Debian has published, with its patches and build scripts in `debian/`. `SOURCES.json` says which
+one belongs to which package. How the image is put together from the packages is in the `Dockerfile`, in the tag of this
+repository with the name of the version.
+
+Without `oras`, `skopeo copy docker://ghcr.io/jfxdev/trickstarr:<version>-source dir:source` downloads the same files, named
+after their SHA-256. For a single one, `curl` is enough. Its SHA-256 is in `trickstarr-<version>.sources.sha256` in the
+[release](https://github.com/jfxdev/trickstarr/releases):
+
+```sh
+token=$(curl -s 'https://ghcr.io/token?scope=repository:jfxdev/trickstarr:pull' | jq -r .token)
+curl -L -H "Authorization: Bearer $token" -o <file> https://ghcr.io/v2/jfxdev/trickstarr/blobs/sha256:<SHA-256>
+```
+
+**Whoever passes the image on,** for example in a registry of their own, has the same duties. Copy the tag with `-source` to the
+same place: `skopeo copy --all docker://ghcr.io/jfxdev/trickstarr:<version>-source docker://<registry>/<name>:<version>-source`.
+
+How this works, and how long the source is kept, is in [ADR 031](adr/031-corresponding-source.md) and in
+[Supply chain](supply-chain.md#keep-the-source-code).
+
+### What is not settled
+
+**This holds back the image,** in `release/blockers.json`. The source is found, checked and uploaded by the release itself,
+but these questions are about the law and not about the program. The maintainer has to decide them, with legal advice if
+in doubt. Record the answers here, and remove the blocker in the same pull request.
+
+1. **Is an artifact "equivalent access"?** It is in the same repository, without cost or account. But it is no image, and
+   `docker pull` only takes it with newer versions of Docker (tried with 29.10). So some people need another free program
+   for the source than for the image.
+2. **Images of candidates.** GitHub lets everybody who is signed in download the image that CI has built for a commit, for
+   7 days. Next to it is only the list with the addresses at Debian. Is a test result passed on in the sense of the
+   licenses? If so, the artifacts have to go, or their source has to be next to them, too.
+3. **Is Debian's record complete?** For what is linked into a package statically we rely on `Built-Using`. Chromium names
+   nothing there, although parts of the Rust compiler's library are in it. Those are under permissive licenses.
+4. **Patents,** for example on video formats in Chromium and its libraries, were not looked into.
 
 ### The browser
 
 **The browser is Debian's `chromium-headless-shell`.** Its `copyright` file, read on 2026-12-26 for 156.0.8078.159-1~deb13u1,
 puts Chromium under the BSD-3-Clause license, which allows redistribution in binary form with the notice, and lists the
-licenses of what it contains. The image has that file. Some parts are under the LGPL, so the source has to be offered
-for it, too. Patents, for example on video formats, were
-not looked into.
+licenses of what it contains. The image has that file. Some parts are under the LGPL, and its source is offered like that
+of all packages.
 
 ### Why not Google's build
 

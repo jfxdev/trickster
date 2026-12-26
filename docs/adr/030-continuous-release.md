@@ -54,19 +54,19 @@ run that is lost, replaced or cancelled therefore costs time and no commit.
 
 ### Tags in Git are the ledger
 
-An annotated tag `2026.12.26.1` on a commit, with the digest of the image in its message, says that the three belong
-together. The remote creates a tag only if there is none, so of two writers one loses, whatever GitHub's concurrency
+An annotated tag `2026.12.26.1` on a commit, with the digests of the image and of its
+[source code](031-corresponding-source.md) in its message, says that they belong together. The remote creates a tag only if there is none, so of two writers one loses, whatever GitHub's concurrency
 groups do. Whoever loses plans again and builds again; an image never gets another version than it was tested with.
 
-| Step                                                            | If the run ends after it                                      |
-| --------------------------------------------------------------- | ------------------------------------------------------------- |
-| 1. Build the image with its version, test it, scan it           | Nothing has happened. The next run starts over                |
-| 2. Upload it to GHCR without a tag                              | The same. An image that nobody can find by a name stays there |
-| 3. **Create the tag in Git**                                    | Commit, version and image are fixed. A later run continues    |
-| 4. Attest the image                                             | A later run attests it once more, which does no harm          |
-| 5. Tag it in GHCR; a tag with another digest is an error        | A later run finds it and goes on                              |
-| 6. Publish the release on GitHub, as a draft until it has files | A draft is deleted and made again                             |
-| 7. Move `latest`                                                | A later run notices that `latest` is behind                   |
+| Step                                                            | If the run ends after it                                   |
+| --------------------------------------------------------------- | ---------------------------------------------------------- |
+| 1. Build the image with its version, test it, scan it           | Nothing has happened. The next run starts over             |
+| 2. Upload its source code, then the image, without a tag        | The same. What nobody can find by a name stays there       |
+| 3. **Create the tag in Git**                                    | Commit, version and image are fixed. A later run continues |
+| 4. Attest the image and the source code                         | A later run attests it once more, which does no harm       |
+| 5. Tag both in GHCR; a tag with another digest is an error      | A later run finds it and goes on                           |
+| 6. Publish the release on GitHub, as a draft until it has files | A draft is deleted and made again                          |
+| 7. Move `latest`                                                | A later run notices that `latest` is behind                |
 
 Because step 2 comes before step 3, finishing a release never needs a build, or an artifact that may have expired.
 

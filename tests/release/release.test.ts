@@ -26,6 +26,10 @@ const versionsOf = () =>
   Object.fromEntries(
     world.ledger.read().reservations.map(({ version, commit }) => [version, commit]),
   );
+const SOURCE_FILES = (version: string) => [
+  `trickstarr-${version}.sources.json`,
+  `trickstarr-${version}.sources.sha256`,
+];
 const latest = () => world.images.get('latest');
 const latestOnGitHub = () =>
   world.releases.filter((entry) => entry.make_latest === 'true').at(-1)?.tag_name;
@@ -50,11 +54,12 @@ describe('an automatic release', () => {
       tag_name: '2026.12.26',
       draft: false,
       make_latest: 'true',
-      assets: ['sbom.json'],
+      assets: ['sbom.json', ...SOURCE_FILES('2026.12.26')],
     });
     for (const text of [
       commit,
       reservation?.digest,
+      `ghcr.io/jfxdev/trickstarr:2026.12.26-source\`, \`${reservation?.source ?? ''}`,
       'Provider SDK | 0.2.0',
       'Changes since "the start"',
     ]) {
@@ -250,7 +255,9 @@ describe('failed checks', () => {
 
 describe('an interrupted release', () => {
   it.each([
+    ['before its source code is uploaded', 'registry.pushLayout', 'build'],
     ['before the version is reserved', 'registry.push', 'build'],
+    ['before its source code has its tag', 'registry.sourceTag', 'resume'],
     ['before the image has its tag', 'registry.tag', 'resume'],
     ['at the notes', 'POST releases/generate-notes', 'resume'],
     ['before the release exists', 'POST releases', 'resume'],
@@ -262,6 +269,7 @@ describe('an interrupted release', () => {
     writeFileSync(join(world.env.ASSETS ?? '', 'sbom.json'), '{}');
     world.commit();
     await drain();
+    world.sourceCode = 'A security update';
     const commit = world.commit();
     world.failing.add(operation);
     expect(await world.release()).toMatchObject({ action: 'build', result: 'failure' });
@@ -278,8 +286,11 @@ describe('an interrupted release', () => {
     if (reserved !== undefined) expect(finished[0]).toEqual(reserved);
     expect(world.images.get('2026.12.26.1')).toBe(finished[0]?.digest);
     expect(latest()).toBe(finished[0]?.digest);
+    expect(world.images.get('2026.12.26.1-source')).toBe(finished[0]?.source);
     const releases = world.releases.filter((entry) => entry.tag_name === '2026.12.26.1');
-    expect(releases).toMatchObject([{ draft: false, assets: ['sbom.json'] }]);
+    expect(releases).toMatchObject([
+      { draft: false, assets: ['sbom.json', ...SOURCE_FILES('2026.12.26.1')] },
+    ]);
     expect(await world.release()).toMatchObject({ action: 'none' });
   });
 
@@ -363,7 +374,7 @@ describe('versions cannot change', () => {
     expect(versionsOf()).toEqual({ '2026.12.26': commit, '2027.01.01.1': next });
   });
 
-  it('and a tag that somebody makes after the plan is noticed', () => {
+  it('and a tag that somebody makes after the plan is noticed', async () => {
     const commit = world.commit();
     world.git('tag', '2026.12.26.3');
     world.git('push', '--quiet', '--tags');
@@ -374,13 +385,15 @@ describe('versions cannot change', () => {
       plannedAt: world.now,
       now: world.now,
       archive: world.build('2026.12.26', commit),
+      source: await world.source(),
       run: 'run',
     };
     expect(failure(() => reserveImage({ ledger, registry }, request))).toBe('VERSION_TAKEN');
   });
 
-  it('when two runs release at the same time', () => {
+  it('when two runs release at the same time', async () => {
     const [first, second] = [world.commit(), world.commit()];
+    const source = await world.source();
     const others = world.clone();
     const { registry } = world;
     const request = (commit: string) => ({
@@ -389,6 +402,7 @@ describe('versions cannot change', () => {
       plannedAt: world.now,
       now: world.now,
       archive: world.build('2026.12.26', commit),
+      source,
       run: 'run',
     });
     // The other run has checked everything and is about to create its tag when this one does.
@@ -407,6 +421,7 @@ describe('versions cannot change', () => {
 
   it('and a plan that is out of date is refused', async () => {
     const [first, second] = [world.commit(), world.commit()];
+    const source = await world.source();
     const { ledger, registry } = world;
     const attempt = (commit: string, version: string, changes: object = {}) =>
       failure(() =>
@@ -418,6 +433,7 @@ describe('versions cannot change', () => {
             plannedAt: world.now,
             now: world.now,
             archive: world.build(version, commit),
+            source,
             run: 'run',
             ...changes,
           },
@@ -442,12 +458,13 @@ describe('versions cannot change', () => {
   it('and a commit that got two of them is only released as one', async () => {
     const commit = world.commit();
     const { ledger, registry } = world;
+    const source = await world.source();
     ledger.refresh();
     for (const version of ['2026.12.26', '2026.12.26.1']) {
       const archive = world.build(version, commit);
       const { digest } = registry.archive(archive);
       registry.push(archive, digest);
-      ledger.reserve({ version, commit, digest }, 'run');
+      ledger.reserve({ version, commit, digest, source }, 'run');
     }
     await drain();
     expect(world.releases.map((entry) => entry.tag_name)).toEqual(['2026.12.26']);
@@ -459,6 +476,118 @@ describe('versions cannot change', () => {
     await expect(
       completeRelease({ ledger, registry, releases }, { ...request, version: '2026.12.30' }),
     ).rejects.toThrow('not reserved');
+  });
+});
+
+describe('the source code', () => {
+  const sourceOf = (version: string) => world.images.get(`${version}-source`);
+
+  it('is there before anybody can get the image, at every step', async () => {
+    world.commit();
+    await drain();
+    expect(world.actions).toEqual([
+      'download',
+      'push source',
+      'push image',
+      'tag 2026.12.26-source',
+      'tag 2026.12.26',
+      'tag latest',
+    ]);
+    expect(world.ledger.read().reservations[0]?.source).toBe(sourceOf('2026.12.26'));
+  });
+
+  it('is only downloaded and uploaded again if it is different', async () => {
+    world.commit();
+    world.commit();
+    await drain();
+    world.commit();
+    await drain();
+    expect(sourceOf('2026.12.26.1')).toBe(sourceOf('2026.12.26'));
+    expect(world.actions.filter((action) => action === 'push source')).toHaveLength(1);
+
+    world.sourceCode = 'A security update';
+    world.commit();
+    await drain();
+    expect(world.actions.filter((action) => action === 'push source')).toHaveLength(2);
+    expect(sourceOf('2026.12.26.2')).not.toBe(sourceOf('2026.12.26'));
+  });
+
+  it('was uploaded by a run that ended after that: the next one does not repeat it', async () => {
+    world.commit();
+    world.failing.add('registry.push');
+    expect(await world.release()).toMatchObject({ result: 'failure' });
+    expect(await world.release()).toMatchObject({ action: 'build', result: 'success' });
+    expect(world.actions.filter((action) => action === 'push source')).toHaveLength(1);
+  });
+
+  it('that is not in the registry keeps the image from being uploaded', () => {
+    const commit = world.commit();
+    const { ledger, registry } = world;
+    const request = {
+      version: '2026.12.26',
+      commit,
+      plannedAt: world.now,
+      now: world.now,
+      archive: world.build('2026.12.26', commit),
+      source: `sha256:${'0'.repeat(64)}`,
+      run: 'run',
+    };
+    expect(() => reserveImage({ ledger, registry }, request)).toThrow('does not have the source');
+    expect(world.actions).toEqual([]);
+    expect(ledger.read().reservations).toEqual([]);
+  });
+
+  it('is never replaced under the name of a version', async () => {
+    world.commit();
+    world.failing.add('PATCH releases');
+    await world.release();
+    const other = `sha256:${'0'.repeat(64)}`;
+    world.images.set('2026.12.26-source', other);
+    world.images.delete('2026.12.26');
+    expect(await world.release()).toMatchObject({ action: 'resume', result: 'failure' });
+    expect(sourceOf('2026.12.26')).toBe(other);
+    // Nor does the image come out next to the wrong one.
+    expect(world.images.has('2026.12.26')).toBe(false);
+  });
+
+  it('of an old release gets its tag back, or is reported for as long as the image is there', async () => {
+    world.commit();
+    await drain();
+    world.sourceCode = 'A security update';
+    world.commit();
+    await drain();
+    const digest = sourceOf('2026.12.26') ?? '';
+    world.images.delete('2026.12.26-source');
+    expect(await world.release()).toMatchObject({ action: 'resume', result: 'success' });
+    expect(sourceOf('2026.12.26')).toBe(digest);
+    expect(latest()).toBe(world.images.get('2026.12.26.1'));
+
+    world.lose(digest);
+    for (let runs = 0; runs < 3; runs += 1) {
+      expect(await world.release()).toMatchObject({ version: '2026.12.26', result: 'failure' });
+    }
+    expect(await world.release()).toMatchObject({ action: 'none' });
+    expect(world.lines.join('\n')).toContain('given up: after 3 attempts');
+
+    // The way back from docs/supply-chain.md: the same packages have the same digest.
+    world.sourceCode = 'The first source';
+    expect(await world.source()).toBe(digest);
+    const [commit] = world.ledger
+      .read()
+      .reservations.filter(({ version }) => version === '2026.12.26')
+      .map((entry) => entry.commit);
+    expect(await world.release({ requested: commit ?? '' })).toMatchObject({ result: 'success' });
+    expect(sourceOf('2026.12.26')).toBe(digest);
+  });
+
+  it('may go when the image is gone', async () => {
+    world.commit();
+    await drain();
+    world.sourceCode = 'A security update';
+    world.commit();
+    await drain();
+    for (const tag of ['2026.12.26', '2026.12.26-source']) world.lose(world.images.get(tag) ?? '');
+    expect(await world.release()).toMatchObject({ action: 'none' });
   });
 });
 

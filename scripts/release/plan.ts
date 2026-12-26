@@ -4,6 +4,7 @@ import { compareCalVer, nextCalVer } from './calver.ts';
 import type { PackageTarget } from './gate.ts';
 import { groupBy } from './group.ts';
 import type { Commit, Reservation } from './ledger.ts';
+import { sourceTag } from './sources.ts';
 import type { Validation } from './validation.ts';
 
 /** After this many failed attempts only a person starts another one. */
@@ -48,6 +49,8 @@ export interface ImageInput extends Common {
   readonly taken: readonly string[];
   /** Versions with a published GitHub release. */
   readonly released: ReadonlySet<string>;
+  /** Tags in the registry. */
+  readonly tags: ReadonlySet<string>;
   /** Digest behind a tag in the registry. */
   readonly image: (tag: string) => string | undefined;
   readonly blockers: (commit: string) => readonly string[];
@@ -137,13 +140,17 @@ export async function planImage(input: ImageInput): Promise<ImagePlan> {
   for (const [index, { sha, date }] of range.entries()) {
     const reservation = reserved.get(sha);
     if (reservation !== undefined) {
-      // Also looks after the newest release: its tag, and `latest`, have to be what was published.
+      const { version, digest, source } = reservation;
+      // Also looks after the newest release: its tags, and `latest`, have to be what was published. And no
+      // image may be offered without its source code, however old it is.
       const isIntact =
-        released.has(reservation.version) &&
+        released.has(version) &&
+        (!input.tags.has(version) || input.tags.has(sourceTag(version))) &&
         (reservation !== newest ||
-          ['latest', reservation.version].every((tag) => input.image(tag) === reservation.digest));
+          (['latest', version].every((tag) => input.image(tag) === digest) &&
+            input.image(sourceTag(version)) === source));
       if (!isIntact) {
-        await consider(sha, index, reservation.version);
+        await consider(sha, index, version);
       }
       continue;
     }
