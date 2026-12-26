@@ -1,0 +1,202 @@
+[
+  {
+    "minute": 0,
+    "serverRssMib": 405,
+    "cacheMib": 0,
+    "evictions": 0,
+    "requests": 0,
+    "failed": 0
+  },
+  {
+    "minute": 1,
+    "serverRssMib": 356,
+    "cacheMib": 17.2,
+    "evictions": 0,
+    "requests": 1058,
+    "failed": 0
+  },
+  {
+    "minute": 2,
+    "serverRssMib": 403,
+    "cacheMib": 34.3,
+    "evictions": 0,
+    "requests": 2110,
+    "failed": 0
+  },
+  {
+    "minute": 3,
+    "serverRssMib": 418,
+    "cacheMib": 51.3,
+    "evictions": 0,
+    "requests": 3160,
+    "failed": 0
+  },
+  {
+    "minute": 4,
+    "serverRssMib": 414,
+    "cacheMib": 68.4,
+    "evictions": 0,
+    "requests": 4209,
+    "failed": 0
+  },
+  {
+    "minute": 5,
+    "serverRssMib": 406,
+    "cacheMib": 85.4,
+    "evictions": 0,
+    "requests": 5259,
+    "failed": 0
+  },
+  {
+    "minute": 6,
+    "serverRssMib": 416,
+    "cacheMib": 102.5,
+    "evictions": 0,
+    "requests": 6308,
+    "failed": 0
+  },
+  {
+    "minute": 7,
+    "serverRssMib": 423,
+    "cacheMib": 104,
+    "evictions": 1366,
+    "requests": 7359,
+    "failed": 0
+  },
+  {
+    "minute": 8,
+    "serverRssMib": 433,
+    "cacheMib": 104,
+    "evictions": 2867,
+    "requests": 8409,
+    "failed": 0
+  },
+  {
+    "minute": 9,
+    "serverRssMib": 428,
+    "cacheMib": 104,
+    "evictions": 4367,
+    "requests": 9458,
+    "failed": 0
+  },
+  {
+    "minute": 10,
+    "serverRssMib": 427,
+    "cacheMib": 104,
+    "evictions": 5867,
+    "requests": 10507,
+    "failed": 0
+  },
+  {
+    "minute": 11,
+    "serverRssMib": 436,
+    "cacheMib": 104,
+    "evictions": 7368,
+    "requests": 11557,
+    "failed": 0
+  },
+  {
+    "minute": 12,
+    "serverRssMib": 427,
+    "cacheMib": 104,
+    "evictions": 8868,
+    "requests": 12606,
+    "failed": 0
+  },
+  {
+    "minute": 13,
+    "serverRssMib": 428,
+    "cacheMib": 104,
+    "evictions": 10369,
+    "requests": 13657,
+    "failed": 0
+  },
+  {
+    "minute": 14,
+    "serverRssMib": 438,
+    "cacheMib": 104,
+    "evictions": 11870,
+    "requests": 14707,
+    "failed": 0
+  },
+  {
+    "minute": 15,
+    "serverRssMib": 435,
+    "cacheMib": 104,
+    "evictions": 13370,
+    "requests": 15756,
+    "failed": 0
+  },
+  {
+    "minute": 16,
+    "serverRssMib": 428,
+    "cacheMib": 104,
+    "evictions": 14870,
+    "requests": 16805,
+    "failed": 0
+  },
+  {
+    "minute": 17,
+    "serverRssMib": 435,
+    "cacheMib": 104,
+    "evictions": 16371,
+    "requests": 17855,
+    "failed": 0
+  },
+  {
+    "minute": 18,
+    "serverRssMib": 431,
+    "cacheMib": 104,
+    "evictions": 17872,
+    "requests": 18905,
+    "failed": 0
+  },
+  {
+    "minute": 19,
+    "serverRssMib": 435,
+    "cacheMib": 104,
+    "evictions": 19372,
+    "requests": 19954,
+    "failed": 0
+  },
+  {
+    "minute": 20,
+    "serverRssMib": 441,
+    "cacheMib": 104,
+    "evictions": 20873,
+    "requests": 21004,
+    "failed": 0
+  },
+  {
+    "minute": 21,
+    "serverRssMib": 434,
+    "cacheMib": 104,
+    "evictions": 22374,
+    "requests": 22054,
+    "failed": 0
+  },
+  {
+    "minute": 22,
+    "serverRssMib": 437,
+    "cacheMib": 104,
+    "evictions": 23874,
+    "requests": 23103,
+    "failed": 0
+  },
+  {
+    "minute": 23,
+    "serverRssMib": 430,
+    "cacheMib": 104,
+    "evictions": 25375,
+    "requests": 24155,
+    "failed": 0
+  },
+  {
+    "minute": 24,
+    "serverRssMib": 436,
+    "cacheMib": 104,
+    "evictions": 26875,
+    "requests": 25205,
+    "failed": 0
+  }
+]

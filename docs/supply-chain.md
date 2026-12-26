@@ -17,7 +17,7 @@ nothing has been published.
 | BuildKit, SBOM generator, Trivy | Digest                         | `scripts/`, `container.yml`        |
 | Seccomp profile                 | Digest of the upstream profile | `tests/integration/`               |
 
-The same commit gives the same image digest. CI checks that every week. Attestations contain build
+The same commit gives the same image digest, if it is built from a fresh clone and without a cache. CI checks that every week. Attestations contain build
 times, so the digest of the index around them differs; `scripts/container-digest.sh` prints the one
 that must not.
 

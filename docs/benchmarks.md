@@ -63,6 +63,10 @@ with Chromium without a pause get 6.54 searches in a second, with 700 ms at p50 
 | Idle, browser open               | 388 MiB | 471 MiB   |
 | Most during the five minutes     |         | 466 MiB   |
 
+**Memory does not keep growing.** The same load without the resolutions for 25 minutes ([minute by minute](evidence/soak.json)): 25,000 requests, none failed. The
+cache reached its limit after seven minutes. From then on the server had between 423 and 441 MiB, 432 MiB on average in minutes 8 to 15 and
+435 MiB in minutes 17 to 24. The other rows ran while the cache was still filling.
+
 The server is resident memory (RSS), with pages shared with others. The container is what counts for its limit.
 
 ## What follows
@@ -80,7 +84,7 @@ The server is resident memory (RSS), with pages shared with others. The containe
 
 - The source answers at once and is next door. Real searches mostly wait for the source and for its pace.
 - The page for Chromium is small. Real ones take more time and memory; [exhausted memory](final-acceptance.md#matrix) is part of the acceptance.
-- Five minutes show no slow leak.
+- 25 minutes are not a week. A leak of a few MiB in an hour would not have been noticed.
 - One run. Between runs, numbers differed by up to a fifth.
 
 ## On other hardware

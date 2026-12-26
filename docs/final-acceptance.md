@@ -34,13 +34,17 @@ CI does this in the job _Acceptance_ of `container.yml`, with the archive that a
 | What                                    | Value                                                                      |
 | --------------------------------------- | -------------------------------------------------------------------------- |
 | Commit                                  | `8209c8325f4be3372f3eec15d39669a9c72d04ea`                                 |
-| Image digest, `linux/amd64`             | `sha256:220d95c7386a6dde63870a2c7fc4b9a83c087c4d2e77852bb1d90e19714327e4`  |
+| Image digest, `linux/amd64`             | `sha256:0a566768a590f9fb7c08741aa257a1237c5c08d623b715491d74fdc35de7276e`  |
 | `trickstarr-sdk-0.2.0.tgz`              | SHA-256 `cc3f3607bee30082cbb3ea6d1fc38f9436076cfff5ff43be6e45a3cc0fa24c22` |
 | `trickstarr-provider-testing-0.2.0.tgz` | SHA-256 `e16e6cacb94ccababa365acd0f7d45ead65fece4b77b3011e9ab6e7f7d8f8731` |
 
-Built twice, the second time without a cache, with the same digest. Nothing was published. Later commits on the branch change
-documentation and checks only. The digest contains the commit, so the one of the merge commit differs, while the files in the image are the
-same. The container workflow shows the digest of each build as a notice.
+Built twice from fresh clones without a cache, with the same digest. CI gets the same digest as a build elsewhere, too: for the merge commit
+`f0e7f4f` of the pull request both had `sha256:ccd363a8383f9d5f0318140ffb647f416a1de6fcb5fdd92b2235dcd0e103c872`. **It takes a fresh clone and no cache:**
+files and layers that are older than the commit keep their time, and the digest is another one although the content is the same.
+
+Nothing was published. Later commits on the branch change documentation and checks only. The digest contains the commit, so
+that of the merge commit differs, while the files in the image are the same. The container workflow shows the digest of each
+build as a notice.
 
 | Check on 2026-12-26                                       | Result                                                                           |
 | --------------------------------------------------------- | -------------------------------------------------------------------------------- |
