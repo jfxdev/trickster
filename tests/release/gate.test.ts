@@ -67,12 +67,24 @@ describe('the release gate', () => {
     ],
     [
       'checks that are not all required',
-      'it lacks the check "Image (amd64)".',
+      'it lacks the check "Image (amd64)" from GitHub Actions.',
       [
         [
           'rules/branches/main',
           JSON.parse(
             JSON.stringify(RULESETS.main.rules).replace('Image (amd64)', 'Image'),
+          ) as unknown,
+        ],
+      ],
+    ],
+    [
+      'checks that any app may report',
+      'it lacks the check "Quality (Node 22)" from GitHub Actions',
+      [
+        [
+          'rules/branches/main',
+          JSON.parse(
+            JSON.stringify(RULESETS.main.rules).replaceAll(',"integration_id":15368', ''),
           ) as unknown,
         ],
       ],

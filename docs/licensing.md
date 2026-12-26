@@ -84,7 +84,7 @@ Sizes and times are from one run each, so small differences mean nothing. The ar
 own: `icudtl.dat` and other files came from the full Chromium of the same revision.
 
 **Recommended: Debian's build,** unless Google confirms the terms. It is the only one with clear licenses _and_ security
-updates, and its base image also removes [the problem with Ubuntu](#ubuntu-a-modified-version-may-not-be-passed-on). Trivy and the SBOM would see it as a package, too. It costs a different base image, about 90 MiB more memory, and
+updates, and its base image also removes [the problem with Ubuntu](#ubuntu-modified-versions-need-approval-or-a-rebuild). Trivy and the SBOM would see it as a package, too. It costs a different base image, about 90 MiB more memory, and
 a browser that `playwright-core` is not tested with, so our own browser tests must carry that on each upgrade.
 `check:browser` needs another rule: it compares milestones, and Debian is on an older one than Chrome's stable
 release. Packages can be pinned by a time at `snapshot.debian.org`, as Ubuntu's are now.
@@ -94,7 +94,7 @@ have operators install it. The latter breaks the promise of one complete image t
 
 This would be a different browser architecture, so **the maintainer decides**. Until then nothing about the browser changes.
 
-## Ubuntu: a modified version may not be passed on
+## Ubuntu: modified versions need approval or a rebuild
 
 [Canonical's policy](https://canonical.com/legal/intellectual-property-policy) of 15 July 2015, read on 2026-12-26:
 
@@ -110,7 +110,8 @@ lawyer. Many images are built like this, but that is no permission. The ways out
 
 1. **Debian as the base,** which the recommended browser needs anyway.
    [Debian's policy](https://www.debian.org/trademark) (version 2.0) has no such condition: it asks not to use the name for
-   the product and not to suggest an endorsement. It allows true statements such as "based on Debian".
+   the product and not to suggest an endorsement, and it allows truthful use of the name. We take that to cover
+   "based on Debian", which the policy does not mention itself.
 2. Written approval from Canonical, recorded here.
 
 ## Source code of the packages

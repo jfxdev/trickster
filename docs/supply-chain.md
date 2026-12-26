@@ -161,7 +161,7 @@ Import a ruleset_ and the same file.
 
 6. **Placeholders on npm:** step 1 [below](#the-first-version-on-npm).
 7. **Clear the blockers of the image:** settle [the browser](licensing.md#chrome-headless-shell-not-permitted-as-far-as-we-can-tell),
-   [the base image](licensing.md#ubuntu-a-modified-version-may-not-be-passed-on) and
+   [the base image](licensing.md#ubuntu-modified-versions-need-approval-or-a-rebuild) and
    [the source code](licensing.md#source-code-of-the-packages), and remove their entries from `release/blockers.json` in a
    pull request, each with its evidence. The packages do not wait for this.
 8. **Trusted publishers on npm:** steps 2 and 3 below. **Only when nothing else is left,** because they expire after two
@@ -227,17 +227,17 @@ npm 11.15 or later (`npm install --global npm@^11.15.0`, then `npm login`).
 
 Look at the summary of the latest run of _Release_: it lists every commit without a complete release and the reason.
 
-| What it says                                     | What to do                                                                                                                                                                                  |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `failed its checks`                              | Run the failed jobs of its _Candidate_ again if it was a coincidence. Otherwise fix it in a new commit                                                                                      |
-| `waiting for its checks`, `without checks`       | Nothing. Missing checks are started after an hour                                                                                                                                           |
-| `incomplete`                                     | Nothing. The next run finishes it, at the latest after an hour                                                                                                                              |
-| `given up` (also after a time limit was reached) | Fix the cause, then start _Release_ with the full SHA as `commit`                                                                                                                           |
-| `held by its own blockers`                       | Nothing. A later commit without the blocker is released                                                                                                                                     |
-| `The tag … was not made by a release`            | Find out who made it. Its number is skipped                                                                                                                                                 |
-| `… in the registry, not …`                       | Somebody changed a version in GHCR. Find out who, and delete the wrong tag. The next run puts the right image back, unless the commit is `given up`: then start _Release_ with its full SHA |
-| `ENEEDAUTH` from npm                             | The trusted publisher is missing, has expired or differs in a letter. See [above](#the-first-version-on-npm)                                                                                |
-| `npm has other content as …`                     | That version was published from elsewhere. Raise the version of the package                                                                                                                 |
+| What it says                                                                            | What to do                                                                                                                                                                                  |
+| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `failed its checks`                                                                     | Run the failed jobs of its _Candidate_ again if it was a coincidence. Otherwise fix it in a new commit                                                                                      |
+| `waiting for its checks`, `without checks`                                              | Nothing. Missing checks are started after an hour                                                                                                                                           |
+| `incomplete`                                                                            | Nothing. The next run finishes it, at the latest after an hour                                                                                                                              |
+| `given up` (three failed attempts; a time limit and a run cancelled by hand count, too) | Fix the cause, then start _Release_ with the full SHA as `commit`                                                                                                                           |
+| `held by its own blockers`                                                              | Nothing. A later commit without the blocker is released                                                                                                                                     |
+| `The tag … was not made by a release`                                                   | Find out who made it. Its number is skipped                                                                                                                                                 |
+| `… in the registry, not …`                                                              | Somebody changed a version in GHCR. Find out who, and delete the wrong tag. The next run puts the right image back, unless the commit is `given up`: then start _Release_ with its full SHA |
+| `ENEEDAUTH` from npm                                                                    | The trusted publisher is missing, has expired or differs in a letter. See [above](#the-first-version-on-npm)                                                                                |
+| `npm has other content as …`                                                            | That version was published from elsewhere. Raise the version of the package                                                                                                                 |
 
 - **Withdraw a release:** versions do not change, so revert the commit. The next release becomes `latest`. Until then,
   operators can pin the version before it. To stop all releases at once, disable the workflow _Release_ or add a blocker.

@@ -12,7 +12,10 @@ export type Blockers = Readonly<Record<Target, readonly string[]>>;
 interface Rule {
   readonly type?: string;
   readonly parameters?: {
-    readonly required_status_checks?: readonly { readonly context?: string }[];
+    readonly required_status_checks?: readonly {
+      readonly context?: string;
+      readonly integration_id?: number;
+    }[];
   };
 }
 interface Ruleset {
@@ -38,6 +41,9 @@ export const REQUIRED_CHECKS = [
   'Packages, licenses and advisories',
 ] as const;
 
+/** The app that GitHub Actions reports as. A check that any app may report proves nothing. */
+const GITHUB_ACTIONS = 15368;
+
 /** What the active rules leave open. Every push to main becomes a release, so a rule without checks is not enough. */
 function missingProtection(rules: readonly Rule[]): string[] {
   const types = new Set(rules.map(({ type }) => type));
@@ -45,11 +51,14 @@ function missingProtection(rules: readonly Rule[]): string[] {
     rules
       .filter(({ type }) => type === 'required_status_checks')
       .flatMap(({ parameters }) => parameters?.required_status_checks ?? [])
+      .filter(({ integration_id: app }) => app === GITHUB_ACTIONS)
       .map(({ context }) => context),
   );
   return [
     ...(types.has('pull_request') ? [] : ['pull requests']),
-    ...REQUIRED_CHECKS.filter((name) => !checks.has(name)).map((name) => `the check "${name}"`),
+    ...REQUIRED_CHECKS.filter((name) => !checks.has(name)).map(
+      (name) => `the check "${name}" from GitHub Actions`,
+    ),
     ...(types.has('non_fast_forward') ? [] : ['a block on force pushes']),
     ...(types.has('deletion') ? [] : ['a block on deletion']),
   ];
