@@ -19,6 +19,7 @@ const {
   error,
   isLoading,
   reload,
+  adopt,
 } = useLoad((signal) =>
   id.value === '' ? Promise.resolve(undefined) : inspectProvider(id.value, signal),
 );
@@ -37,6 +38,7 @@ watch(id, () => {
   message.value = '';
   problem.value = undefined;
   category.value = selected.value?.categories[0] ?? 'movie';
+  adopt(undefined);
   void reload();
 });
 onScopeDispose(cancel);
@@ -44,10 +46,10 @@ onScopeDispose(cancel);
 const resetMessages = {
   reset: 'Circuit reset.',
   unchanged: 'The circuit was already healthy.',
-  busy: 'The provider is busy. Wait for its calls to finish.',
-  cooldown: 'The circuit is still cooling down.',
-  protected: 'The source restriction must clear through normal recovery.',
-  unavailable: 'Circuit reset is unavailable for this provider.',
+  busy: 'Provider busy. Wait for its calls to finish.',
+  cooldown: 'Circuit cooling down.',
+  protected: 'Wait for normal source recovery.',
+  unavailable: 'Circuit reset is unavailable.',
 } as const;
 
 function outcome(result: Exclude<DiagnosticResultDto, { kind: 'failure' }>): string {
@@ -55,7 +57,7 @@ function outcome(result: Exclude<DiagnosticResultDto, { kind: 'failure' }>): str
     case 'health':
       return `Health probe: ${result.status}.`;
     case 'search':
-      return `Results on the test page: ${String(result.count)}.${result.hasMore ? ' The provider has another page.' : ''}`;
+      return `Results on the test page: ${String(result.count)}.${result.hasMore ? ' More results available.' : ''}`;
     case 'reset':
       return resetMessages[result.status];
   }

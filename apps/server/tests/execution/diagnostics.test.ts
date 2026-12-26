@@ -44,10 +44,12 @@ function setup(...fixtures: readonly FakeProvider[]) {
     },
     limits: { ...DEFAULT_SEARCH, concurrency: 1, providerConcurrency: 1, queueSize: 1 },
   });
-  const diagnostics = createProviderDiagnostics({ calls, counters, history, network: undefined });
+  const diagnosticsFor = (network?: Parameters<typeof createProviderDiagnostics>[0]['network']) =>
+    createProviderDiagnostics({ calls, counters, history, network });
+  const diagnostics = diagnosticsFor();
   const run = (action: DiagnosticAction, abort = signal(), id = provider.id) =>
     diagnostics.run(id, action, abort);
-  return { calls, executor, inspect: (id: string) => diagnostics.inspect(id), run };
+  return { calls, executor, inspect: (id: string) => diagnostics.inspect(id), run, diagnosticsFor };
 }
 
 describe('provider diagnostics through shared admission', () => {
@@ -75,6 +77,46 @@ describe('provider diagnostics through shared admission', () => {
         { operation: 'health', count: 2, succeeded: 1 },
       ],
     });
+  });
+
+  it('refuses circuit reset while the provider is queued behind another provider', async () => {
+    const { calls, diagnosticsFor } = setup(
+      {},
+      { manifest: { id: 'other' }, resolve: (_ref, call) => untilEnded(call) },
+    );
+    const resetCircuit = vi.fn(() => 'reset' as const);
+    const diagnostics = diagnosticsFor({
+      resetCircuit,
+      status: (providerId) => ({
+        providerId,
+        health: 'unavailable',
+        breaker: 'half-open',
+        retryAfterMs: null,
+        active: 0,
+        queued: 0,
+      }),
+    });
+    const blocking = new AbortController();
+    const pending = new AbortController();
+    const other = calls.resolve({ ...provider, id: 'other' }, reference, blocking.signal);
+    await vi.advanceTimersByTimeAsync(0);
+    const queued = calls.health(provider, pending.signal);
+    expect(diagnostics.inspect(provider.id)).toMatchObject({ active: 0, abandoned: 0 });
+    expect(await diagnostics.run(provider.id, reset, signal())).toEqual({
+      kind: 'reset',
+      status: 'busy',
+    });
+    expect(resetCircuit).not.toHaveBeenCalled();
+
+    pending.abort();
+    await queued;
+    expect(await diagnostics.run(provider.id, reset, signal())).toEqual({
+      kind: 'reset',
+      status: 'reset',
+    });
+    expect(resetCircuit).toHaveBeenCalledExactlyOnceWith(provider.id);
+    blocking.abort();
+    await other;
   });
 
   it('does not run diagnostics above the shared abandoned-operation limit', async () => {

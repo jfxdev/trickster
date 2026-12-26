@@ -44,7 +44,7 @@ export function createDiagnosticHistory(clock: Clock) {
 }
 
 interface DiagnosticsOptions {
-  readonly calls: Pick<ProviderCalls, 'providers' | 'health' | 'search'>;
+  readonly calls: Pick<ProviderCalls, 'providers' | 'health' | 'search' | 'hasPending'>;
   readonly counters: Pick<Counters, 'snapshot'>;
   readonly history: Pick<ReturnType<typeof createDiagnosticHistory>, 'errors'>;
   readonly network: Pick<Governor, 'status' | 'resetCircuit'> | undefined;
@@ -108,7 +108,7 @@ export function createProviderDiagnostics({
     async run(id: string, command: DiagnosticAction, signal: AbortSignal) {
       const entry = provider(id);
       if (entry === undefined) return undefined;
-      const { manifest, lifecycle, active, abandoned } = entry;
+      const { manifest, lifecycle } = entry;
       switch (command.action) {
         case 'health':
           return report(await calls.health(manifest, signal), ({ status, checkedAt }) => ({
@@ -143,7 +143,7 @@ export function createProviderDiagnostics({
           }
           return {
             kind: 'reset' as const,
-            status: active + abandoned > 0 ? ('busy' as const) : network.resetCircuit(id),
+            status: calls.hasPending(id) ? ('busy' as const) : network.resetCircuit(id),
           };
       }
     },

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { plugins, problem, provider, SIGNED_IN, status } from '../support/data.js';
-import { closeAll, openApp, refreshSession } from '../support/mount.js';
+import { closeAll, openApp, refreshSession, settle } from '../support/mount.js';
 import { fakeServer, json, pending } from '../support/server.js';
 
 let server: ReturnType<typeof fakeServer>;
@@ -161,6 +161,26 @@ describe('diagnostics', () => {
     expect(page.button('Reset circuit').disabled).toBe(true);
   });
 
+  it('clears the previous provider details while the new selection loads and if it fails', async () => {
+    server.routes['GET v1/providers'] = { providers: [provider('one'), provider('two')] };
+    server.routes['GET diagnostics/one'] = detail;
+    const loading = pending();
+    server.routes['GET diagnostics/two'] = () => loading.promise;
+    const page = await openApp('/diagnostics');
+    await page.fill('Provider', 'one');
+    expect(page.button('Probe health').disabled).toBe(false);
+    await page.fill('Provider', 'two');
+    expect(page.text()).toContain('Reading diagnostics…');
+    expect(page.text()).not.toContain('Valid and SDK compatible');
+    expect(page.text()).not.toContain('Probe health');
+
+    loading.resolve(broken());
+    await settle();
+    expect(page.text()).toContain('The server failed');
+    expect(page.text()).not.toContain('Calls since startup');
+    expect(page.text()).not.toContain('Reset circuit');
+  });
+
   it('handles reset explanations and failed requests', async () => {
     server.routes['GET v1/providers'] = { providers: [provider('one')] };
     server.routes['GET diagnostics/one'] = broken;
@@ -172,9 +192,9 @@ describe('diagnostics', () => {
 
     for (const [status, message] of [
       ['reset', 'Circuit reset.'],
-      ['busy', 'The provider is busy.'],
-      ['cooldown', 'The circuit is still cooling down.'],
-      ['protected', 'The source restriction must clear'],
+      ['busy', 'Provider busy.'],
+      ['cooldown', 'Circuit cooling down.'],
+      ['protected', 'Wait for normal source recovery.'],
       ['unavailable', 'Circuit reset is unavailable'],
     ]) {
       server.routes['POST diagnostics/one'] = { kind: 'reset', status };

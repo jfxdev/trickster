@@ -14,8 +14,8 @@ Inspect a staged plugin's manifest through the plugin installation preview.
   regular provider calls. **Recent errors** holds up to ten failures per provider, newest first,
   including admission failures. Entries have an operation, time and typed code. The history and
   counters live in memory and start over on restart.
-- **Reset circuit** clears ordinary failure state when the provider and source are idle and their
-  cooldown has elapsed. Rate limits, challenge and access restrictions, and their automatic recovery
+- **Reset circuit** clears ordinary failure state after cooldown, while both the provider and the
+  source are idle. Queued calls count as pending work. Rate limits, challenge and access restrictions, and their automatic recovery
   probes stay in force. Reset leaves rate buckets, cache invalidations, history and metrics intact.
   A disabled, draining or stopped provider remains unavailable. Reset itself sends no source request.
 
