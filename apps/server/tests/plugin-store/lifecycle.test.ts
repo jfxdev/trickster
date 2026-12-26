@@ -10,6 +10,7 @@ import {
   type PluginLifecycleState,
   type PluginManagementStatus,
   type PluginManager,
+  type PluginState,
 } from '@trickster/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { contentHasher } from '../../src/infrastructure/content-hasher.js';
@@ -426,6 +427,77 @@ describe('a change that fails', () => {
   it('takes effect if it was stored in spite of the error', async () => {
     const { manager } = await failing(false, 'STORE_UNAVAILABLE');
     expect(stateOf(await manager.status())).toBe('stopped');
+  });
+
+  /** The first change is stored, but reported as failed, and the first read after it is up to the test. */
+  const uncertain = async (
+    firstRead: (read: () => Promise<PluginState>) => Promise<PluginState>,
+  ) => {
+    const { store, calls, runtime, logger } = await serving();
+    let changes = 0;
+    let reads = 0;
+    const manager = createPluginManager({
+      store: {
+        ...store,
+        update: async (change) => {
+          changes += 1;
+          const first = changes === 1;
+          const state = await store.update(change);
+          if (first) throw new PluginManagementError('STORE_UNAVAILABLE', 'injected');
+          return state;
+        },
+        read: () => {
+          reads += 1;
+          return reads === 1 ? firstRead(() => store.read()) : store.read();
+        },
+      },
+      active: [running()],
+      runtime,
+      limits: DEFAULT_PLUGIN_STORE,
+      hasher: contentHasher,
+      clock: data.clock,
+      logger,
+    });
+    return { manager, runtime, serves: async () => (await calls.health(SAMPLE, never())).ok };
+  };
+  const unreadable = () =>
+    Promise.reject(new PluginManagementError('STORE_UNAVAILABLE', 'injected'));
+
+  it.each(['disable', 'remove'] as const)(
+    'takes effect with the next status if nothing could be read: %s',
+    async (command) => {
+      const { manager, serves } = await uncertain(unreadable);
+      await expect(reasonOf(manager[command]('sample'))).resolves.toBe('STORE_UNAVAILABLE');
+      // Nobody knows yet whether it was stored.
+      expect(await serves()).toBe(true);
+      expect(stateOf(await manager.status())).toMatch(/stopped$/);
+      expect(await serves()).toBe(false);
+    },
+  );
+
+  it('takes effect with the next change if nothing could be read', async () => {
+    const { manager, serves } = await uncertain(unreadable);
+    await expect(reasonOf(manager.disable('sample'))).resolves.toBe('STORE_UNAVAILABLE');
+    expect(stateOf(await manager.enable('sample'))).toBe('activation-pending');
+    expect(await serves()).toBe(false);
+  });
+
+  it('takes effect before a change that waits behind it, even if only that can be read', async () => {
+    let release = (): void => undefined;
+    const enabled = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const { manager, runtime, serves } = await uncertain(async (read) => {
+      await enabled;
+      return read();
+    });
+    const disabling = reasonOf(manager.disable('sample'));
+    const { plugins } = await manager.enable('sample');
+    expect(plugins).toMatchObject([{ enabled: true, state: 'activation-pending' }]);
+    expect(runtime.providers()).toMatchObject([{ lifecycle: 'stopped' }]);
+    release();
+    await expect(disabling).resolves.toBe('STORE_UNAVAILABLE');
+    expect(await serves()).toBe(false);
   });
 
   it('keeps its error if the state cannot be read either', async () => {

@@ -76,16 +76,17 @@ again repairs damaged files. If a command fails, the state is the one before it;
 
 The status names a `state` for each plugin:
 
-| State                | Meaning                                                                  | After a restart    |
-| -------------------- | ------------------------------------------------------------------------ | ------------------ |
-| `disabled`           | Installed, off                                                           | The same           |
-| `activation-pending` | On, but not serving                                                      | `active`           |
-| `active`             | On, serving with the desired version                                     | The same           |
-| `version-pending`    | Serving with the version from before, while another one is desired       | `active`           |
-| `draining`           | Takes no new calls and finishes `activeCalls`                            | `disabled` or gone |
-| `stopped`            | Takes no calls. **Its code is still in memory, and may go on by itself** | `disabled` or gone |
+| State                | Meaning                                                                  | After a restart                               |
+| -------------------- | ------------------------------------------------------------------------ | --------------------------------------------- |
+| `disabled`           | Installed, off                                                           | The same                                      |
+| `activation-pending` | On, but not serving                                                      | `active`                                      |
+| `active`             | On, serving with the desired version                                     | The same                                      |
+| `version-pending`    | Serving with the version from before, while another one is desired       | `active`                                      |
+| `draining`           | Takes no new calls and finishes `activeCalls`                            | `disabled` or gone; `active` if enabled again |
+| `stopped`            | Takes no calls. **Its code is still in memory, and may go on by itself** | `disabled` or gone                            |
 
-- **Disabling cannot be taken back without a restart.** If you enable the plugin again, it is `activation-pending`.
+- **Disabling cannot be taken back without a restart.** If you enable the plugin again, `enabled` is `true`, but
+  the state stays `draining` until its last call has ended, and is `activation-pending` from then on.
 - **Searches are `partial` until the restart** if a plugin was disabled or removed. They report `PROVIDER_STOPPED` for it.
 - If you distrust a plugin, disabling it is not enough. Restart the server as well, and see what the plugin had access to.
 

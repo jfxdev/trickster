@@ -102,7 +102,8 @@ its own (`PluginRuntime`), so that nothing else in the application can stop a pr
 - A search that includes the provider goes on with the others and is `partial`. Its cursor stays valid until the restart.
 
 It is stored first, so that a plugin whose change could not be stored goes on. If the store cannot say whether it was
-(`STORE_UNAVAILABLE`), the manager reads the state and acts on what it finds.
+(`STORE_UNAVAILABLE`), the manager reads the state and acts on what it finds. If that fails, too, the plugin goes on until
+the next status or change, which sees what was stored. Changes that wait see it in their order, so none of them hides it.
 
 There is no way back into service without a restart, not even for the same version: a stopped executor slot is final
 (ADR 013), and one rule is easier to rely on than an exception for code that happens to be loaded.

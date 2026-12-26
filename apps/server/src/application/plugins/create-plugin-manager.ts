@@ -75,7 +75,6 @@ function stateOf(
   { lifecycle }: Service,
 ): PluginLifecycleState {
   if (runs === undefined) return wants === undefined ? 'disabled' : 'activation-pending';
-  // One that is ready is about to be drained.
   if (wants === undefined) return lifecycle === 'stopped' ? 'stopped' : 'draining';
   if (lifecycle === 'draining') return 'draining';
   if (lifecycle !== 'ready') return 'activation-pending';
@@ -152,7 +151,11 @@ export function createPluginManager(options: PluginManagerOptions): PluginManage
     await store.verify(id, version);
   };
 
-  /** Takes out of service what runs but is not wanted any more, before anybody can call it again. */
+  /**
+   * Takes out of service what runs but is not wanted any more, before anybody can call it again. Every
+   * committed state that is seen goes through here, so that a change whose outcome was unknown takes effect
+   * as soon as it is known. Doing it twice is harmless.
+   */
   const retire = (state: PluginState): void => {
     const wanted = new Set(activationOf(state).map(({ id }) => id));
     for (const { id, version } of active) {
@@ -168,11 +171,17 @@ export function createPluginManager(options: PluginManagerOptions): PluginManage
     ...[edit]: Parameters<PluginStore['update']>
   ): ReturnType<PluginStore['update']> => {
     try {
-      const state = await store.update(edit);
+      const state = await store.update((current, generation) => {
+        // In the order of the changes: if the one before has failed but was stored, no later read may
+        // show it any more.
+        retire(current);
+        return edit(current, generation);
+      });
       retire(state);
       return state;
     } catch (error) {
-      // The only failure after which the change may have been made nevertheless.
+      // The only failure after which the change may have been made nevertheless. If this cannot be read
+      // either, the next status or change finds out.
       if (error instanceof PluginManagementError && error.reason === 'STORE_UNAVAILABLE') {
         await store.read().then(retire, () => undefined);
       }
@@ -196,7 +205,12 @@ export function createPluginManager(options: PluginManagerOptions): PluginManage
   };
 
   return Object.freeze<PluginManager>({
-    status: async () => describe(await store.read()),
+    async status() {
+      const state = await store.read();
+      retire(state);
+      return describe(state);
+    },
+
     inspect: (files) => inspectPackage(files, hasher, sdkVersion),
 
     async install(request) {

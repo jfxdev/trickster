@@ -135,9 +135,10 @@ export function createProviderCalls(options: ProviderCallsOptions): ProviderCall
         signal,
       });
       try {
-        // The executor counts a call before it first yields, so no other can slip in after this.
-        const { active = 0, abandoned = 0 } = statusOf(provider) ?? {};
-        if (active + abandoned >= MAX_UNRETURNED) return refuse();
+        const { lifecycle, active = 0, abandoned = 0 } = statusOf(provider) ?? {};
+        // The executor counts a call before it first yields, so no other can slip in after this. It has
+        // a better answer itself if the provider has left service meanwhile.
+        if (lifecycle === 'ready' && active + abandoned >= MAX_UNRETURNED) return refuse();
         return await run({ signal, timeoutMs: deadline - clock.now() });
       } finally {
         release();
