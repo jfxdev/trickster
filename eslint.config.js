@@ -109,7 +109,7 @@ export default defineConfig(
         })),
         {
           selector: "MemberExpression[object.name='localStorage']",
-          message: 'Use app/preferences.ts, which stores nothing about the use of Trickster.',
+          message: 'Use app/preferences.ts, which stores nothing about the use of Trickstarr.',
         },
         {
           selector: 'MemberExpression[property.name=/^(innerHTML|outerHTML|insertAdjacentHTML)$/]',

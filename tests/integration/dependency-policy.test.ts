@@ -7,7 +7,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 
 const repository = fileURLToPath(new URL('../..', import.meta.url));
 const script = join(repository, 'scripts/check-dependencies.mjs');
-const directory = mkdtempSync(join(tmpdir(), 'trickster-deps-'));
+const directory = mkdtempSync(join(tmpdir(), 'trickstarr-deps-'));
 afterAll(() => {
   rmSync(directory, { recursive: true, force: true });
 });

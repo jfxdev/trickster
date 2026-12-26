@@ -55,7 +55,7 @@ export function createAppRouter(
   });
   router.afterEach(async (to, from, failure) => {
     if (failure !== undefined) return;
-    document.title = `${to.meta.title} · trickster.`;
+    document.title = `${to.meta.title} · trickstarr.`;
     // The first page has the focus where the browser puts it. Later ones start from their top.
     if (from.matched.length === 0) return;
     await nextTick();

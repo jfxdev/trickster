@@ -76,7 +76,7 @@ onMounted(() => field.value?.focus());
       :error="error"
       v-bind="error.status === 401 ? { title: 'Wrong password' } : {}"
     />
-    <p class="muted">The password is the one in <span class="mono">TRICKSTER_PASSWORD</span>.</p>
+    <p class="muted">The password is the one in <span class="mono">TRICKSTARR_PASSWORD</span>.</p>
   </main>
 </template>
 

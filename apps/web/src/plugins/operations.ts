@@ -24,11 +24,11 @@ export interface Operation {
 }
 
 const TRUSTED =
-  'Its code then runs inside the Trickster process. It is not sandboxed, and can read secrets, files and network traffic that Trickster can.';
+  'Its code then runs inside the Trickstarr process. It is not sandboxed, and can read secrets, files and network traffic that Trickstarr can.';
 
 // The server refuses to start with an enabled plugin that does not load, and starts no other version instead.
 const START_FAILS =
-  'If it cannot be loaded then, Trickster does not start, and names the plugin in its log.';
+  'If it cannot be loaded then, Trickstarr does not start, and names the plugin in its log.';
 
 export const enable = ({ id, desiredVersion }: Plugin): Operation => ({
   title: `Enable ${id}?`,
@@ -42,7 +42,7 @@ export const disable = ({ id }: Plugin): Operation => ({
   title: `Disable ${id}?`,
   action: 'Disable',
   effects: [
-    'If it runs, it leaves service now: it takes no new calls and has a few seconds to finish those it has begun. Its code stays loaded until Trickster restarts.',
+    'If it runs, it leaves service now: it takes no new calls and has a few seconds to finish those it has begun. Its code stays loaded until Trickstarr restarts.',
     'Enabling it again does not bring it back before a restart. The installed versions are kept.',
   ],
   done: `${id} is disabled`,
@@ -79,7 +79,7 @@ export const remove = ({ id, versions }: Plugin): Operation => ({
   action: 'Remove',
   effects: [
     `This deletes ${versions.length === 1 ? 'its only version' : `all ${String(versions.length)} versions`} from the plugin store, so you cannot roll back.`,
-    'If it runs, it leaves service now, and its code stays loaded until Trickster restarts.',
+    'If it runs, it leaves service now, and its code stays loaded until Trickstarr restarts.',
   ],
   done: `${id} was removed`,
   run: () => removePlugin(id),

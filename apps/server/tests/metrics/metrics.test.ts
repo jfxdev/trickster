@@ -57,11 +57,11 @@ describe('metrics recorder', () => {
     });
     const text = writeExposition(recorder.families());
     for (const line of [
-      'trickster_searches_refused_total{reason="overloaded"} 1',
-      'trickster_provider_truncated_total{provider="a",reason="depth-limit"} 1',
-      'trickster_shared_cache_unavailable_total 1',
-      'trickster_resolutions_total{outcome="verified"} 1',
-      'trickster_resolutions_coalesced_total 1',
+      'trickstarr_searches_refused_total{reason="overloaded"} 1',
+      'trickstarr_provider_truncated_total{provider="a",reason="depth-limit"} 1',
+      'trickstarr_shared_cache_unavailable_total 1',
+      'trickstarr_resolutions_total{outcome="verified"} 1',
+      'trickstarr_resolutions_coalesced_total 1',
     ]) {
       expect(text.split('\n')).toContain(line);
     }

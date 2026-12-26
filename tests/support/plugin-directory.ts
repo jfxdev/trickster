@@ -2,14 +2,14 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { PluginPin } from '@trickster/server';
+import type { PluginPin } from '@trickstarr/server';
 
 export const sha256 = (content: string | Uint8Array): string =>
   createHash('sha256').update(content).digest('hex');
 
 /** A temporary plugin directory. Pins are computed from the content that was installed. */
 export function pluginDirectory() {
-  const base = realpathSync(mkdtempSync(join(tmpdir(), 'trickster-plugins-')));
+  const base = realpathSync(mkdtempSync(join(tmpdir(), 'trickstarr-plugins-')));
   const root = join(base, 'plugins');
   mkdirSync(root);
   return {

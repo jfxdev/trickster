@@ -92,7 +92,7 @@ function answer(host, path) {
 }
 
 export async function startMetadata({ port }) {
-  const directory = mkdtempSync(join(tmpdir(), 'trickster-interop-tls-'));
+  const directory = mkdtempSync(join(tmpdir(), 'trickstarr-interop-tls-'));
   const at = (name) => join(directory, name);
   execFileSync(
     'openssl',

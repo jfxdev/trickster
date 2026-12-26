@@ -109,7 +109,7 @@ describe('providers', () => {
 
   it('explains why there are none, or what went wrong', async () => {
     const page = await openApp('/providers');
-    expect(page.text()).toContain('Trickster comes without providers.');
+    expect(page.text()).toContain('Trickstarr comes without providers.');
     server.routes['GET v1/providers'] = broken;
     await page.click('Refresh');
     expect(page.text()).toContain('The server failed');

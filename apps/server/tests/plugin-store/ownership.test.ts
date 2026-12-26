@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readdirSync, realpathSync, renameSync, rmSync }
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createFakeLogger } from '@trickstarr/provider-testing';
-import { openFilesystemPluginStore, PluginManagementError } from '@trickster/server';
+import { openFilesystemPluginStore, PluginManagementError } from '@trickstarr/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   acquireOwnership,
@@ -18,7 +18,7 @@ let base: string;
 let directory: string;
 const held: Ownership[] = [];
 beforeEach(() => {
-  base = realpathSync(mkdtempSync(join(tmpdir(), 'trickster-ownership-')));
+  base = realpathSync(mkdtempSync(join(tmpdir(), 'trickstarr-ownership-')));
   directory = join(base, 'data');
   mkdirSync(directory);
 });

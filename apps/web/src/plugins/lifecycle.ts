@@ -13,24 +13,24 @@ const STATES: Readonly<Record<Plugin['state'], Label & { readonly meaning: strin
   stopped: {
     text: 'Stopped, still loaded',
     tone: 'warn',
-    meaning: 'It is unavailable. Its code stays loaded until Trickster restarts.',
+    meaning: 'It is unavailable. Its code stays loaded until Trickstarr restarts.',
   },
   'activation-pending': {
     text: 'Starts with a restart',
     tone: 'warn',
-    meaning: 'It is enabled, but unavailable until Trickster restarts.',
+    meaning: 'It is enabled, but unavailable until Trickstarr restarts.',
   },
   'version-pending': {
     text: 'Changes with a restart',
     tone: 'warn',
-    meaning: 'The running version stays in service until Trickster restarts.',
+    meaning: 'The running version stays in service until Trickstarr restarts.',
   },
 };
 
 export const stateOf = ({ state }: Pick<Plugin, 'state'>) => STATES[state];
 
 export const RESTART_TEXT =
-  'Trickster cannot restart itself. Restart its container or service when it suits you.';
+  'Trickstarr cannot restart itself. Restart its container or service when it suits you.';
 
 export function rolesOf(plugin: Plugin, { version }: Version): string {
   return [

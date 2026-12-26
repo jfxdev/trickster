@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createApplication, staticProviderLoader } from '@trickster/server';
+import { createApplication, staticProviderLoader } from '@trickstarr/server';
 import { expect, it } from 'vitest';
 import { captureLogs, ENV } from '../support/env.js';
 import { sampleProvider } from '../support/sample-provider.js';
@@ -27,12 +27,12 @@ function reachable(root: object): Set<unknown> {
 }
 
 it('the application holds no provider that anybody could call directly', async () => {
-  const directory = mkdtempSync(join(tmpdir(), 'trickster-reach-'));
-  const file = join(directory, 'trickster.yaml');
+  const directory = mkdtempSync(join(tmpdir(), 'trickstarr-reach-'));
+  const file = join(directory, 'trickstarr.yaml');
   writeFileSync(file, 'version: 1\nproviders: { sample: { enabled: true } }\n');
   const provider = sampleProvider();
   const application = await createApplication({
-    env: { ...ENV, TRICKSTER_CONFIG_FILE: file },
+    env: { ...ENV, TRICKSTARR_CONFIG_FILE: file },
     loader: staticProviderLoader([provider]),
     scrapers: { create: () => ({}) as never },
     logDestination: captureLogs().destination,

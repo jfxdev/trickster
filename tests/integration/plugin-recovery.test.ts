@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { createApplication, DEFAULT_PLUGIN_STORE } from '@trickster/server';
+import { createApplication, DEFAULT_PLUGIN_STORE } from '@trickstarr/server';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { basic, createApiHarness, KEY } from '../../apps/server/tests/support/api.js';
 import {
@@ -37,9 +37,9 @@ function start(safe = true, settings: Readonly<Record<string, unknown>> = {}) {
     settings,
     uiDirectory: ui.directory,
     env: {
-      TRICKSTER_DATA_DIR: data.root,
-      TRICKSTER_PLUGIN_MODE: 'managed',
-      TRICKSTER_SAFE_MODE: String(safe),
+      TRICKSTARR_DATA_DIR: data.root,
+      TRICKSTARR_PLUGIN_MODE: 'managed',
+      TRICKSTARR_SAFE_MODE: String(safe),
     },
   });
 }
@@ -101,9 +101,9 @@ describe('safe mode', () => {
     const app = await createApplication({
       env: {
         ...ENV,
-        TRICKSTER_SAFE_MODE: 'true',
-        TRICKSTER_CONFIG_FILE: config,
-        TRICKSTER_PLUGIN_DIR: join(data.root, 'missing'),
+        TRICKSTARR_SAFE_MODE: 'true',
+        TRICKSTARR_CONFIG_FILE: config,
+        TRICKSTARR_PLUGIN_DIR: join(data.root, 'missing'),
       },
       loader: { discover },
     });
@@ -190,7 +190,7 @@ describe('verified managed recovery', () => {
     const snapshot = await download();
     expect(snapshot.statusCode, snapshot.body).toBe(200);
     expect(snapshot.headers['content-disposition']).toBe(
-      'attachment; filename="trickster-plugins.backup"',
+      'attachment; filename="trickstarr-plugins.backup"',
     );
     expect(Number(snapshot.headers['content-length'])).toBe(snapshot.rawPayload.length);
     for (const value of [API_KEY, PASSWORD, secret, data.root])
@@ -270,7 +270,7 @@ describe('verified managed recovery', () => {
     const response = await normal.app.inject({
       method: 'POST',
       url: '/admin/v1/plugins/maintenance/restore?trusted=true',
-      headers: { ...basic(), ...raw, 'x-trickster-csrf': '1' },
+      headers: { ...basic(), ...raw, 'x-trickstarr-csrf': '1' },
       payload: rawPayload,
     });
     expect(response.json()).toMatchObject({ error: { code: 'PLUGIN_MAINTENANCE_UNAVAILABLE' } });

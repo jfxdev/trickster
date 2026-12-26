@@ -1,7 +1,7 @@
 <h1>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/trickster-dark.svg">
-    <img src="docs/assets/trickster-light.svg" alt="trickster." height="40">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/trickstarr-dark.svg">
+    <img src="docs/assets/trickstarr-light.svg" alt="trickstarr." height="40">
   </picture>
 </h1>
 
@@ -13,7 +13,7 @@ references; it never transfers payloads.
 > plugin loading from a local directory, search, resolution, the REST API, Torznab and a first version of the
 > web UI exist, and a container image can be built locally. There is no official release. See epic #1.
 
-Trickster ships no real source integrations. Providers are independently maintained plugins, and
+Trickstarr ships no real source integrations. Providers are independently maintained plugins, and
 you are responsible for being authorized to use the sources they access. **Plugins run inside the
 server process and are not sandboxed**: install only code you trust
 ([ADR 010](docs/adr/010-plugin-format.md)).
@@ -27,11 +27,11 @@ Node.js 26 (also tested: 22 and 24) and pnpm 10.
 ```sh
 pnpm install --frozen-lockfile
 pnpm build
-pnpm --filter @trickster/server exec playwright-core install chromium-headless-shell
+pnpm --filter @trickstarr/server exec playwright-core install chromium-headless-shell
 pnpm filters:fetch   # optional: full ad and tracker lists
-export TRICKSTER_PASSWORD="$(openssl rand -base64 24)"
-export TRICKSTER_API_KEY="$(openssl rand -hex 32)"
-export TRICKSTER_ALLOW_INSECURE_HTTP=true   # only while nobody but this machine connects
+export TRICKSTARR_PASSWORD="$(openssl rand -base64 24)"
+export TRICKSTARR_API_KEY="$(openssl rand -hex 32)"
+export TRICKSTARR_ALLOW_INSECURE_HTTP=true   # only while nobody but this machine connects
 pnpm start
 curl http://127.0.0.1:8080/healthz
 ```
@@ -44,9 +44,9 @@ Then open <http://127.0.0.1:8080/> for the [web UI](docs/web-ui.md), and sign in
 | `GET /metrics`                | The API key, also as a bearer token. See [Metrics and logs](docs/observability.md) |
 | `/api/v1/*`                   | `X-API-Key` header. See the [REST API](docs/api.md)                                |
 | `/torznab/api`                | The same key, or `apikey` in the query. See [Torznab](docs/torznab.md)             |
-| `/docs`, `/openapi.json`      | HTTP Basic: `admin` and `TRICKSTER_PASSWORD`                                       |
+| `/docs`, `/openapi.json`      | HTTP Basic: `admin` and `TRICKSTARR_PASSWORD`                                      |
 | `/admin/v1/*`                 | The same. See [Managing plugins](docs/plugin-management.md)                        |
-| `/ui/`                        | `TRICKSTER_PASSWORD`, for a session. See the [web UI](docs/web-ui.md)              |
+| `/ui/`                        | `TRICKSTARR_PASSWORD`, for a session. See the [web UI](docs/web-ui.md)             |
 
 Put TLS in front of the service: [Behind a reverse proxy](docs/reverse-proxy.md). Whatever takes the password refuses to
 work without, unless you allow it as above. Rotate a secret by changing it and
@@ -65,25 +65,25 @@ for third-party terms.
 
 ## Configuration
 
-| Variable                        | Default     | Notes                                                                                                |
-| ------------------------------- | ----------- | ---------------------------------------------------------------------------------------------------- |
-| `TRICKSTER_PASSWORD`            | required    | At least 12 characters; for the web UI, documentation and administration                             |
-| `TRICKSTER_API_KEY`             | required    | At least 32 characters, no spaces; different from the password                                       |
-| `TRICKSTER_HOST`                | `127.0.0.1` |                                                                                                      |
-| `TRICKSTER_PORT`                | `8080`      |                                                                                                      |
-| `TRICKSTER_PUBLIC_URL`          | see notes   | Where clients reach the service. Needed for Torznab links unless `TRICKSTER_HOST` is a fixed address |
-| `TRICKSTER_TRUSTED_PROXIES`     | none        | Reverse proxies that may state a client's address: [Behind a reverse proxy](docs/reverse-proxy.md)   |
-| `TRICKSTER_ALLOW_INSECURE_HTTP` | `false`     | `true` lets the operator in without TLS: [what that means](docs/reverse-proxy.md#operators-need-tls) |
-| `TRICKSTER_LOG_LEVEL`           | `info`      | `fatal`, `error`, `warn`, `info`, `debug`, `silent`                                                  |
-| `TRICKSTER_CONFIG_FILE`         | none        | Optional YAML file                                                                                   |
-| `TRICKSTER_PLUGIN_DIR`          | none        | Absolute path of the plugin directory; may be read-only                                              |
-| `TRICKSTER_PLUGIN_MODE`         | `manual`    | `managed` and `declarative` use the [persistent plugin store](docs/plugin-management.md)             |
-| `TRICKSTER_DATA_DIR`            | `/data`     | Absolute path of the persistent directory, on a local disk; used in managed and declarative modes    |
-| `TRICKSTER_SAFE_MODE`           | `false`     | [Start without external plugins](docs/plugin-management.md#safe-mode)                                |
-| `TRICKSTER_REDIS_URL`           | none        | Optional cache for what exceeds memory: [Searching](docs/search.md)                                  |
+| Variable                         | Default     | Notes                                                                                                 |
+| -------------------------------- | ----------- | ----------------------------------------------------------------------------------------------------- |
+| `TRICKSTARR_PASSWORD`            | required    | At least 12 characters; for the web UI, documentation and administration                              |
+| `TRICKSTARR_API_KEY`             | required    | At least 32 characters, no spaces; different from the password                                        |
+| `TRICKSTARR_HOST`                | `127.0.0.1` |                                                                                                       |
+| `TRICKSTARR_PORT`                | `8080`      |                                                                                                       |
+| `TRICKSTARR_PUBLIC_URL`          | see notes   | Where clients reach the service. Needed for Torznab links unless `TRICKSTARR_HOST` is a fixed address |
+| `TRICKSTARR_TRUSTED_PROXIES`     | none        | Reverse proxies that may state a client's address: [Behind a reverse proxy](docs/reverse-proxy.md)    |
+| `TRICKSTARR_ALLOW_INSECURE_HTTP` | `false`     | `true` lets the operator in without TLS: [what that means](docs/reverse-proxy.md#operators-need-tls)  |
+| `TRICKSTARR_LOG_LEVEL`           | `info`      | `fatal`, `error`, `warn`, `info`, `debug`, `silent`                                                   |
+| `TRICKSTARR_CONFIG_FILE`         | none        | Optional YAML file                                                                                    |
+| `TRICKSTARR_PLUGIN_DIR`          | none        | Absolute path of the plugin directory; may be read-only                                               |
+| `TRICKSTARR_PLUGIN_MODE`         | `manual`    | `managed` and `declarative` use the [persistent plugin store](docs/plugin-management.md)              |
+| `TRICKSTARR_DATA_DIR`            | `/data`     | Absolute path of the persistent directory, on a local disk; used in managed and declarative modes     |
+| `TRICKSTARR_SAFE_MODE`           | `false`     | [Start without external plugins](docs/plugin-management.md#safe-mode)                                 |
+| `TRICKSTARR_REDIS_URL`           | none        | Optional cache for what exceeds memory: [Searching](docs/search.md)                                   |
 
-The password, the API key and the Redis URL can be read from files instead: set `TRICKSTER_PASSWORD_FILE`,
-`TRICKSTER_API_KEY_FILE` or `TRICKSTER_REDIS_URL_FILE` to a path, and leave the variable itself out. See
+The password, the API key and the Redis URL can be read from files instead: set `TRICKSTARR_PASSWORD_FILE`,
+`TRICKSTARR_API_KEY_FILE` or `TRICKSTARR_REDIS_URL_FILE` to a path, and leave the variable itself out. See
 [Secrets in files](docs/container.md#secrets-in-files).
 
 Environment variables override the file. Unknown keys are rejected. [ADR 007](docs/adr/007-configuration-and-persistence.md)
@@ -97,7 +97,7 @@ api: { requestsPerMinute: 300, maxConcurrentRequests: 32 }
 torznab:
   feed: { movie: [Some Title], series: [Some Title] } # Prowlarr, Sonarr and Radarr need it
 plugins:
-  directory: /plugins # or TRICKSTER_PLUGIN_DIR
+  directory: /plugins # or TRICKSTARR_PLUGIN_DIR
   allow: # only plugins listed here are read
     - id: example-id
       manifestSha256: <sha256 of manifest.json>
@@ -123,7 +123,7 @@ and run a single replica.
 ## Resolution
 
 The ID of a release leads to a magnet link or to torrent metadata, through the provider that found it and no
-other. Trickster checks both and never downloads content. See [Resolving releases](docs/resolution.md).
+other. Trickstarr checks both and never downloads content. See [Resolving releases](docs/resolution.md).
 
 ## Scraper
 

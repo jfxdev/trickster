@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { ReleaseDto } from '@trickster/server/contract';
+import type { ReleaseDto } from '@trickstarr/server/contract';
 import { computed } from 'vue';
 import { formatBytes, formatCount } from '../app/format.js';
 import { identityLabel, summaryOf } from '../discovery/release.js';

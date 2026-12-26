@@ -2,7 +2,7 @@ import type { Logger } from '@trickstarr/sdk';
 import { createClient } from '@redis/client';
 import type { SharedStore } from '../../application/cache/cache-store.js';
 
-const KEY_PREFIX = 'trickster:';
+const KEY_PREFIX = 'trickstarr:';
 const MAX_VALUE_LENGTH = 8 * 1024 * 1024;
 const MAX_PENDING_COMMANDS = 1000;
 const MAX_RECONNECT_DELAY_MS = 30_000;

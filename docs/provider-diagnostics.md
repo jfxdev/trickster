@@ -35,7 +35,7 @@ unless the operator configured insecure local HTTP. The API key does not grant d
 | Method and path                   | Use                                                                     |
 | --------------------------------- | ----------------------------------------------------------------------- |
 | `GET /admin/v1/diagnostics/{id}`  | Manifest validation, circuit status, counters and typed recent failures |
-| `POST /admin/v1/diagnostics/{id}` | One diagnostic action. Include `X-Trickster-CSRF: 1`                    |
+| `POST /admin/v1/diagnostics/{id}` | One diagnostic action. Include `X-Trickstarr-CSRF: 1`                   |
 
 POST accepts `{"action":"health"}`, `{"action":"search","title":"The Paper Lighthouse","category":"movie"}`
 or `{"action":"reset"}`. Its `200` body describes the operation outcome. Provider failures use

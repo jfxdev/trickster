@@ -53,10 +53,10 @@ export function createServiceMetrics(options: ServiceMetricsOptions): ServiceMet
     const cached = Object.entries(caches()).map(([cache, usage]) => ({ labels: { cache }, usage }));
     const listed = sources();
     return [
-      gauge('trickster_build_info', 'Version of the server', [{ labels: { version }, value: 1 }]),
-      gauge('trickster_ready', 'Whether the service accepts work', one(isReady() ? 1 : 0)),
+      gauge('trickstarr_build_info', 'Version of the server', [{ labels: { version }, value: 1 }]),
+      gauge('trickstarr_ready', 'Whether the service accepts work', one(isReady() ? 1 : 0)),
       gauge(
-        'trickster_provider_calls_running',
+        'trickstarr_provider_calls_running',
         'Calls whose outcome is awaited, and calls given up whose code has not returned',
         providers().flatMap(({ manifest: { id: provider }, active, abandoned }) => [
           { labels: { provider, state: 'active' }, value: active },
@@ -64,21 +64,21 @@ export function createServiceMetrics(options: ServiceMetricsOptions): ServiceMet
         ]),
       ),
       gauge(
-        'trickster_source_health',
+        'trickstarr_source_health',
         'Operational state of a source. The present one is 1',
         listed.flatMap(({ providerId, health }) =>
           states(providerId, 'health', SOURCE_HEALTH, health),
         ),
       ),
       gauge(
-        'trickster_source_breaker',
+        'trickstarr_source_breaker',
         'State of the circuit breaker of a source. The present one is 1',
         listed.flatMap(({ providerId, breaker }) =>
           states(providerId, 'state', BREAKER_STATES, breaker),
         ),
       ),
       gauge(
-        'trickster_source_cooldown_seconds',
+        'trickstarr_source_cooldown_seconds',
         'Time until a suspended source is tried again',
         listed.map(({ providerId: provider, retryAfterMs }) => ({
           labels: { provider },
@@ -86,42 +86,42 @@ export function createServiceMetrics(options: ServiceMetricsOptions): ServiceMet
         })),
       ),
       gauge(
-        'trickster_queue_length',
+        'trickstarr_queue_length',
         'Work waiting for a slot',
         queued.map(([queue, load]) => ({ labels: { queue }, value: load.queued })),
       ),
       gauge(
-        'trickster_queue_limit',
+        'trickstarr_queue_limit',
         'Work that may wait for a slot',
         queued.map(([queue, load]) => ({ labels: { queue }, value: load.queueSize })),
       ),
       total(
-        'trickster_queue_refused_total',
+        'trickstarr_queue_refused_total',
         'Work refused because the queue was full',
         queued.map(([queue, load]) => ({ labels: { queue }, value: load.refused })),
       ),
       gauge(
-        'trickster_slots_used',
+        'trickstarr_slots_used',
         'Slots in use',
         slots.map(({ labels, used }) => ({ labels, value: used })),
       ),
       gauge(
-        'trickster_slots_limit',
+        'trickstarr_slots_limit',
         'Slots there are',
         slots.map(({ labels, size }) => ({ labels, value: size })),
       ),
       gauge(
-        'trickster_cache_entries',
+        'trickstarr_cache_entries',
         'Values in a memory cache',
         cached.map(({ labels, usage }) => ({ labels, value: usage.entries })),
       ),
       gauge(
-        'trickster_cache_bytes',
+        'trickstarr_cache_bytes',
         'Estimated size of a memory cache',
         cached.map(({ labels, usage }) => ({ labels, value: usage.bytes })),
       ),
       total(
-        'trickster_cache_evictions_total',
+        'trickstarr_cache_evictions_total',
         'Values dropped from a memory cache to make room',
         cached.map(({ labels, usage }) => ({ labels, value: usage.evictions })),
       ),

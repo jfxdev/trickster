@@ -6,8 +6,8 @@
     "paths": {
       "@trickstarr/sdk": ["./packages/sdk/src/index.ts"],
       "@trickstarr/provider-testing": ["./packages/provider-testing/src/index.ts"],
-      "@trickster/provider-mock": ["./providers/mock/src/index.ts"],
-      "@trickster/server": ["./apps/server/src/index.ts"]
+      "@trickstarr/provider-mock": ["./providers/mock/src/index.ts"],
+      "@trickstarr/server": ["./apps/server/src/index.ts"]
     }
   },
   "include": [

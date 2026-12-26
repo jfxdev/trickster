@@ -109,7 +109,7 @@ Change one weight at a time and look at `relevance.signals` of the results that 
 - If matches with little metadata end up too low, lower the weight of what they lack. Unknown counts as one half.
 - Changing a weight or a provider's priority ends all cursors with `CURSOR_MISMATCH`.
 
-`TRICKSTER_REDIS_URL` (`redis://` or `rediss://`, with user and password if needed) adds a Redis server as a second
+`TRICKSTARR_REDIS_URL` (`redis://` or `rediss://`, with user and password if needed) adds a Redis server as a second
 cache level for what does not fit into `cache.maxBytes`. If it fails, the local cache goes on. Use a private network
 and set `maxmemory` with an eviction policy such as `allkeys-lru`. In Compose the
 [profile `redis`](container.md#redis) does all of this. **It does not allow more than one replica.**
@@ -122,5 +122,5 @@ there, encrypted with a key that exists only in the running process. See
 After `ACCESS_DENIED` or `CHALLENGE_REQUIRED` the page in question is deleted, and no older page of that provider
 stands in for a failure any more.
 
-A test against a real Redis is skipped unless `TRICKSTER_TEST_REDIS_URL` names a server it may use. It cuts all
+A test against a real Redis is skipped unless `TRICKSTARR_TEST_REDIS_URL` names a server it may use. It cuts all
 connections to it.

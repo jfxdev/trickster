@@ -102,7 +102,7 @@ describe('redis store', () => {
     const { server, redis, onUnavailable } = await connect();
     await expect(roundTrip(redis)).resolves.toBe('über "1"');
     await expect(redis.get('missing')).resolves.toBeUndefined();
-    expect(server.commands).toContainEqual(['SET', 'trickster:a', 'über "1"', 'PX', '1500']);
+    expect(server.commands).toContainEqual(['SET', 'trickstarr:a', 'über "1"', 'PX', '1500']);
     expect(onUnavailable).not.toHaveBeenCalled();
   });
 
@@ -123,11 +123,11 @@ describe('redis store', () => {
   it('ignores values that are too large, and writes none', async () => {
     const { server, redis } = await connect({ timeoutMs: 5000 });
     const large = 'x'.repeat(8 * 1024 * 1024 + 1);
-    server.values.set('trickster:big', large);
+    server.values.set('trickstarr:big', large);
     await expect(redis.get('big')).resolves.toBeUndefined();
     await redis.set('b', large, 1000);
     await redis.set('c', 'x', 0.5);
-    expect([...server.values.keys()]).toEqual(['trickster:big']);
+    expect([...server.values.keys()]).toEqual(['trickstarr:big']);
   });
 
   it('does not wait for a server that has stopped answering', async () => {

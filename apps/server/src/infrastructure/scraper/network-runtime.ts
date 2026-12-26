@@ -51,7 +51,7 @@ export interface NetworkRuntime {
   close(graceMs: number): Promise<void>;
 }
 
-export const USER_AGENT = 'Trickster/0.2';
+export const USER_AGENT = 'Trickstarr/0.2';
 
 function accept<S extends z.ZodType>(
   schema: S,

@@ -7,7 +7,7 @@ import {
   WEIGHT_BOUNDS,
   type RankingWeights,
   type Signal,
-} from '@trickster/server';
+} from '@trickstarr/server';
 import { describe, expect, it } from 'vitest';
 import { rank, ranking, relevanceOf, released } from '../support/ranking.js';
 

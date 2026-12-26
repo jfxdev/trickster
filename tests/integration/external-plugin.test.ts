@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createFixtureScraper } from '@trickstarr/provider-testing';
 import { releaseRef, searchQuerySchema, type SearchQueryInput } from '@trickstarr/sdk';
-import { createApplication, type PluginPin } from '@trickster/server';
+import { createApplication, type PluginPin } from '@trickstarr/server';
 import { build } from 'esbuild';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { hashOf, INFO, torrentOf } from '../../apps/server/tests/support/torrent.js';
@@ -39,14 +39,14 @@ afterAll(() => {
 function start({ allow = [pin], enabled = true } = {}) {
   const config = join(plugins.base, 'config');
   mkdirSync(config, { recursive: true });
-  const file = join(config, 'trickster.yaml');
+  const file = join(config, 'trickstarr.yaml');
   // JSON is valid YAML.
   writeFileSync(
     file,
     JSON.stringify({ version: 1, plugins: { allow }, providers: { external: { enabled } } }),
   );
   return createApplication({
-    env: { ...ENV, TRICKSTER_CONFIG_FILE: file, TRICKSTER_PLUGIN_DIR: plugins.root },
+    env: { ...ENV, TRICKSTARR_CONFIG_FILE: file, TRICKSTARR_PLUGIN_DIR: plugins.root },
     scrapers: {
       create: (manifest, { signal }) =>
         createFixtureScraper({

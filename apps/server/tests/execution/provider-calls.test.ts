@@ -1,5 +1,5 @@
 import { ProviderError, releaseRef, searchQuerySchema } from '@trickstarr/sdk';
-import { DEFAULT_SEARCH, type ExecutionOutcome } from '@trickster/server';
+import { DEFAULT_SEARCH, type ExecutionOutcome } from '@trickstarr/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createCounters } from '../../src/application/instrumentation.js';
 import { createProviderCalls, MAX_UNRETURNED } from '../../src/application/provider-calls.js';

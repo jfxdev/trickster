@@ -28,9 +28,9 @@ There is one operator, one process and no database.
 
 `HttpOnly; SameSite=Strict`, and:
 
-- **`Secure` if the browser came over TLS,** which is always so unless `TRICKSTER_ALLOW_INSECURE_HTTP` is set (ADR 023).
+- **`Secure` if the browser came over TLS,** which is always so unless `TRICKSTARR_ALLOW_INSECURE_HTTP` is set (ADR 023).
   A trusted proxy says so in `X-Forwarded-Proto`. Else the server looks at the `Origin` of the sign-in, and then at
-  `TRICKSTER_PUBLIC_URL`. The browser writes `Origin`, so a wrong one only affects whoever sends it. A cookie that is
+  `TRICKSTARR_PUBLIC_URL`. The browser writes `Origin`, so a wrong one only affects whoever sends it. A cookie that is
   always `Secure` would make signing in over plain HTTP fail without any explanation, where the operator has allowed it.
   The UI warns there, before the password is typed.
 - **No `Path`.** The browser then takes the directory of the endpoint, `…/ui/api`, including whatever a proxy has put

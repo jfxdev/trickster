@@ -18,7 +18,7 @@ const NEW: Credentials = {
 };
 const ALL = [OLD.password, OLD.apiKey, NEW.password, NEW.apiKey];
 
-const directory = mkdtempSync(join(tmpdir(), 'trickster-rotation-'));
+const directory = mkdtempSync(join(tmpdir(), 'trickstarr-rotation-'));
 const ui = uiDirectory();
 const harness = createApiHarness();
 afterEach(harness.stop);
@@ -29,8 +29,8 @@ afterAll(() => {
 });
 
 const inVariables = ({ password, apiKey }: Credentials): NodeJS.ProcessEnv => ({
-  TRICKSTER_PASSWORD: password,
-  TRICKSTER_API_KEY: apiKey,
+  TRICKSTARR_PASSWORD: password,
+  TRICKSTARR_API_KEY: apiKey,
 });
 
 /** The same paths every time, as with Docker secrets: only the content changes. */
@@ -39,10 +39,10 @@ function inFiles({ password, apiKey }: Credentials): NodeJS.ProcessEnv {
   writeFileSync(files.password, `${password}\n`);
   writeFileSync(files.apiKey, `${apiKey}\n`);
   return {
-    TRICKSTER_PASSWORD: '',
-    TRICKSTER_API_KEY: '',
-    TRICKSTER_PASSWORD_FILE: files.password,
-    TRICKSTER_API_KEY_FILE: files.apiKey,
+    TRICKSTARR_PASSWORD: '',
+    TRICKSTARR_API_KEY: '',
+    TRICKSTARR_PASSWORD_FILE: files.password,
+    TRICKSTARR_API_KEY_FILE: files.apiKey,
   };
 }
 

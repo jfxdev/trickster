@@ -4,7 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import { OPERATOR } from './access.js';
 
 const DESCRIPTION = `Finds releases through providers that the operator has installed, and resolves them into magnet \
-links or torrent metadata. Trickster never downloads the content itself.
+links or torrent metadata. Trickstarr never downloads the content itself.
 
 ## Credentials
 
@@ -32,7 +32,7 @@ the file that its source has published. **Publisher**: who has made it, which is
 decision to trust it. A digest that matches proves the first only.
 
 Changes describe what is desired. \`restartRequired\` says when a restart is needed for them to take effect; the \
-service never restarts itself. Every change needs the header \`X-Trickster-CSRF: 1\`. Errors have the body \
+service never restarts itself. Every change needs the header \`X-Trickstarr-CSRF: 1\`. Errors have the body \
 \`AdminErrorResponse\`, with codes of their own.
 
 ## Metadata
@@ -65,7 +65,7 @@ export async function describeRoutes(
   await app.register(swagger, {
     openapi: {
       openapi: '3.1.0',
-      info: { title: 'Trickster', version: '1', description: DESCRIPTION },
+      info: { title: 'Trickstarr', version: '1', description: DESCRIPTION },
       // Only the path, so that the page works at every address and shows none.
       servers: [{ url: publicUrl === undefined ? '/' : new URL(publicUrl).pathname }],
       tags: [

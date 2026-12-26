@@ -18,12 +18,12 @@ import {
   staticProviderLoader,
   type Application,
   type ApplicationOptions,
-} from '@trickster/server';
+} from '@trickstarr/server';
 import { API_KEY, captureLogs, ENV, PASSWORD } from '../../../../tests/support/env.js';
 import { sampleManifest, sampleProvider } from '../../../../tests/support/sample-provider.js';
 import { fakeMagnet } from './resolution.js';
 
-export const PUBLIC_URL = 'https://trickster.example/base';
+export const PUBLIC_URL = 'https://trickstarr.example/base';
 export const KEY = { 'x-api-key': API_KEY };
 export const basic = (password = PASSWORD, name = 'admin') => ({
   authorization: `Basic ${Buffer.from(`${name}:${password}`).toString('base64')}`,
@@ -74,7 +74,7 @@ export interface ApiOptions extends Pick<
 
 /** Starts the whole application around fake providers. Call `stop` after each test. */
 export function createApiHarness() {
-  const directory = mkdtempSync(join(tmpdir(), 'trickster-api-'));
+  const directory = mkdtempSync(join(tmpdir(), 'trickstarr-api-'));
   const open: Application[] = [];
   let files = 0;
 
@@ -90,14 +90,14 @@ export function createApiHarness() {
       const application = await createApplication({
         env: {
           ...ENV,
-          TRICKSTER_LOG_LEVEL: 'debug',
-          TRICKSTER_PUBLIC_URL: PUBLIC_URL,
-          TRICKSTER_CONFIG_FILE: file,
+          TRICKSTARR_LOG_LEVEL: 'debug',
+          TRICKSTARR_PUBLIC_URL: PUBLIC_URL,
+          TRICKSTARR_CONFIG_FILE: file,
           ...env,
         },
         // The plugin store brings its own loader.
-        ...(env['TRICKSTER_PLUGIN_MODE'] === 'managed' ||
-        env['TRICKSTER_PLUGIN_MODE'] === 'declarative'
+        ...(env['TRICKSTARR_PLUGIN_MODE'] === 'managed' ||
+        env['TRICKSTARR_PLUGIN_MODE'] === 'declarative'
           ? {}
           : { loader: staticProviderLoader(sources.map(providerOf)) }),
         ...(routes.network === undefined

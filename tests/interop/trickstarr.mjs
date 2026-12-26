@@ -1,5 +1,5 @@
 /**
- * Trickster with two synthetic providers, behind a reverse proxy that writes down every request. For checks with
+ * Trickstarr with two synthetic providers, behind a reverse proxy that writes down every request. For checks with
  * real Torznab applications. All works, files and hosts are invented, and no request leaves the machine.
  */
 import { createHash } from 'node:crypto';
@@ -142,7 +142,7 @@ function provider(id, category, version, queries) {
   });
 }
 
-export async function startTrickster({
+export async function startTrickstarr({
   host,
   port,
   apiKey,
@@ -150,27 +150,27 @@ export async function startTrickster({
   version = '1.0.0',
   feed = {},
 }) {
-  const directory = mkdtempSync(join(tmpdir(), 'trickster-interop-'));
+  const directory = mkdtempSync(join(tmpdir(), 'trickstarr-interop-'));
   /** The caller may empty the list of requests, but not that of the answers. */
   const requests = [];
   const answers = [];
   const queries = [];
   const log = [];
   const ids = { 'synthetic-films': 'movie', 'synthetic-series': 'series' };
-  const file = join(directory, 'trickster.yaml');
+  const file = join(directory, 'trickstarr.yaml');
   const providers = Object.fromEntries(Object.keys(ids).map((id) => [id, { enabled: true }]));
   writeFileSync(file, JSON.stringify({ version: 1, providers, torznab: { feed } }));
 
   const application = await createApplication({
     env: {
-      TRICKSTER_PASSWORD: password,
-      TRICKSTER_API_KEY: apiKey,
-      TRICKSTER_HOST: '127.0.0.1',
-      TRICKSTER_PORT: '0',
-      TRICKSTER_LOG_LEVEL: 'debug',
-      TRICKSTER_CONFIG_FILE: file,
-      TRICKSTER_PUBLIC_URL: `http://${host}:${port}/indexer`,
-      TRICKSTER_TRUSTED_PROXIES: '127.0.0.1',
+      TRICKSTARR_PASSWORD: password,
+      TRICKSTARR_API_KEY: apiKey,
+      TRICKSTARR_HOST: '127.0.0.1',
+      TRICKSTARR_PORT: '0',
+      TRICKSTARR_LOG_LEVEL: 'debug',
+      TRICKSTARR_CONFIG_FILE: file,
+      TRICKSTARR_PUBLIC_URL: `http://${host}:${port}/indexer`,
+      TRICKSTARR_TRUSTED_PROXIES: '127.0.0.1',
     },
     loader: staticProviderLoader(
       Object.entries(ids).map(([id, category]) => provider(id, category, version, queries)),

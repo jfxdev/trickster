@@ -4,7 +4,7 @@ Status: proposed for issue #19.
 
 ## Decision
 
-Set `TRICKSTER_SAFE_MODE=true` to start the core and operator UI without plugin discovery, acquisition,
+Set `TRICKSTARR_SAFE_MODE=true` to start the core and operator UI without plugin discovery, acquisition,
 reconciliation or import. Search reports `UNAVAILABLE`. Persistent modes still take exclusive ownership
 of the store. Managed plugin operations remain available. In declarative mode, ordinary plugin mutations
 remain refused and the mounted declaration remains authoritative.

@@ -17,7 +17,7 @@ afterAll(() => {
 
 const UI = '/ui/api/diagnostics/sample';
 const API = '/admin/v1/diagnostics/sample';
-const CSRF = { 'x-trickster-csrf': '1' };
+const CSRF = { 'x-trickstarr-csrf': '1' };
 const HEALTH = { action: 'health' };
 const SEARCH = { action: 'search', title: 'Synthetic Paper', category: 'movie' };
 const RESET = { action: 'reset' };

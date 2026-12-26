@@ -56,7 +56,7 @@ describe('HTTP transport', () => {
     expect(network.received[0]).toMatchObject({ method: 'GET', url: '/search?q=a+b%26c' });
     expect(network.received[0]?.headers).toMatchObject({
       host: SITE,
-      'user-agent': 'Trickster/0.2',
+      'user-agent': 'Trickstarr/0.2',
       'accept-encoding': 'gzip, deflate, br',
     });
     expect(network.received[0]?.headers).not.toHaveProperty('cookie');

@@ -96,12 +96,12 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
     devDependencies:
+      '@trickstarr/provider-mock':
+        specifier: workspace:*
+        version: link:../../providers/mock
       '@trickstarr/provider-testing':
         specifier: workspace:*
         version: link:../../packages/provider-testing
-      '@trickster/provider-mock':
-        specifier: workspace:*
-        version: link:../../providers/mock
 
   apps/web:
     dependencies:
@@ -124,7 +124,7 @@ importers:
       '@trickstarr/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
-      '@trickster/server':
+      '@trickstarr/server':
         specifier: workspace:*
         version: link:../server
       '@vitejs/plugin-vue':

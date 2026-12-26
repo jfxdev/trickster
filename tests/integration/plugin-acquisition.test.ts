@@ -1,6 +1,6 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { createApplication, type Application } from '@trickster/server';
+import { createApplication, type Application } from '@trickstarr/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   NPM_TARBALL_ROUTE,
@@ -39,14 +39,14 @@ afterEach(async () => {
 
 async function start(mode: 'managed' | 'manual' = 'managed'): Promise<Application> {
   await started.pop()?.stop();
-  const file = join(data.base, 'trickster.yaml');
+  const file = join(data.base, 'trickstarr.yaml');
   writeFileSync(file, 'version: 1\n');
   const application = await createApplication({
     env: {
       ...ENV,
-      TRICKSTER_CONFIG_FILE: file,
-      TRICKSTER_PLUGIN_MODE: mode,
-      TRICKSTER_DATA_DIR: data.root,
+      TRICKSTARR_CONFIG_FILE: file,
+      TRICKSTARR_PLUGIN_MODE: mode,
+      TRICKSTARR_DATA_DIR: data.root,
     },
     network: network.overrides,
     logDestination: captureLogs().destination,

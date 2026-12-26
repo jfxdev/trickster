@@ -13,7 +13,7 @@ import {
   type PluginManagementStatus,
   type PluginManager,
   type PluginState,
-} from '@trickster/server';
+} from '@trickstarr/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { dataDirectory, installRequest } from '../support/plugin-store.js';
 

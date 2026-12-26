@@ -1,5 +1,5 @@
 import type { ArtifactMetadata, Provenance } from '@trickstarr/sdk';
-import type { MetadataLookup, MetadataProvider, MetadataSubject } from '@trickster/server';
+import type { MetadataLookup, MetadataProvider, MetadataSubject } from '@trickstarr/server';
 
 export interface FakeWork {
   readonly metadata?: Partial<ArtifactMetadata>;

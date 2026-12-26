@@ -28,7 +28,7 @@ const pagesOf = ({ pagination }: Provider) =>
   <ErrorNotice v-if="error" :error="error" />
   <template v-else-if="data">
     <EmptyState v-if="data.length === 0" title="An empty stage.">
-      Trickster comes without providers. They are plugins that you choose, for sources that you may
+      Trickstarr comes without providers. They are plugins that you choose, for sources that you may
       use, on the <RouterLink to="/plugins">Plugins</RouterLink> page or through the configuration
       file.
     </EmptyState>

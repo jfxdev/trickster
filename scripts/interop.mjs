@@ -1,5 +1,5 @@
 /**
- * Checks Trickster with the real Prowlarr, Sonarr and Radarr: registration, searches, downloads and what a restart
+ * Checks Trickstarr with the real Prowlarr, Sonarr and Radarr: registration, searches, downloads and what a restart
  * leaves. Usage, after `pnpm build` and with a Docker daemon on this machine:
  *
  *   node scripts/interop.mjs [evidence.json]
@@ -13,10 +13,10 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { MOVIE, SERIES, startMetadata } from '../tests/interop/metadata.mjs';
 import {
   LONG_SEASON,
-  startTrickster,
+  startTrickstarr,
   torrentOf,
   TRACKER_SECRET,
-} from '../tests/interop/trickster.mjs';
+} from '../tests/interop/trickstarr.mjs';
 
 /** Pinned, because an answer that suits one version says nothing about another. */
 const IMAGES = {
@@ -27,9 +27,9 @@ const IMAGES = {
   radarr:
     'linuxserver/radarr@sha256:70ac2568d013c5dbdd19c4d44096aa21bf6bd4f72df1c0acbb5a032074b3ca3d',
 };
-const NETWORK = 'trickster-interop';
+const NETWORK = 'trickstarr-interop';
 const HOST = '172.30.77.1';
-const PORTS = { trickster: 8099, metadata: 8098 };
+const PORTS = { trickstarr: 8099, metadata: 8098 };
 const APP_KEY = '0123456789abcdef0123456789abcdef';
 const API_KEY = 'interop-key-0f9d2b7c4e1a8c6f5b3d9a2e7c4f1b8d';
 const PASSWORD = 'interop-password-correct-horse-battery';
@@ -127,11 +127,11 @@ async function indexerFor(application, apiKey = API_KEY) {
     'indexer',
     ({ name, implementation }) =>
       isProwlarr ? name === 'Generic Torznab' : implementation === 'Torznab',
-    { baseUrl: `http://${HOST}:${PORTS.trickster}/indexer/torznab`, apiPath: '/api', apiKey },
+    { baseUrl: `http://${HOST}:${PORTS.trickstarr}/indexer/torznab`, apiPath: '/api', apiKey },
   );
   return {
     ...template,
-    name: 'Trickster',
+    name: 'Trickstarr',
     ...(isProwlarr
       ? { appProfileId: 1 }
       : { enableRss: true, enableAutomaticSearch: true, enableInteractiveSearch: true }),
@@ -169,8 +169,8 @@ async function prepare(application) {
 
 const LIBRARY = { qualityProfileId: 1, rootFolderPath: '/config/library', monitored: true };
 /** What the applications have asked for since the last call. */
-const asked = (trickster) =>
-  trickster.requests.splice(0).map(({ status, url }) => ({
+const asked = (trickstarr) =>
+  trickstarr.requests.splice(0).map(({ status, url }) => ({
     status,
     query: Object.fromEntries(new URL(url, 'http://x').searchParams),
   }));
@@ -208,13 +208,13 @@ async function checkGrabs(application, releases, films) {
 async function main() {
   const options = {
     host: HOST,
-    port: PORTS.trickster,
+    port: PORTS.trickstarr,
     apiKey: API_KEY,
     password: PASSWORD,
   };
   docker('network', 'create', '--internal', '--subnet', '172.30.77.0/24', NETWORK);
   const metadata = await startMetadata({ port: PORTS.metadata });
-  let trickster;
+  let trickstarr;
   const closing = [];
   try {
     const prowlarr = new Application('prowlarr', '172.30.77.10', 9696, 'v1');
@@ -225,7 +225,7 @@ async function main() {
     console.log(evidence.versions);
 
     console.log('\nRegistration');
-    trickster = await startTrickster(options);
+    trickstarr = await startTrickstarr(options);
     for (const application of all) {
       const { status, text } = await application.send(
         '/indexer/test',
@@ -238,17 +238,17 @@ async function main() {
         text,
       );
     }
-    closing.push(trickster);
-    await trickster.stop();
-    trickster = await startTrickster({ ...options, feed: FEED });
+    closing.push(trickstarr);
+    await trickstarr.stop();
+    trickstarr = await startTrickstarr({ ...options, feed: FEED });
     for (const application of all) {
-      asked(trickster);
+      asked(trickstarr);
       const { status, text } = await application.send(
         '/indexer/test',
         'POST',
         await indexerFor(application, PASSWORD),
       );
-      const statuses = asked(trickster).map((request) => request.status);
+      const statuses = asked(trickstarr).map((request) => request.status);
       check(
         `${application.name}: is refused with the operator password as API key`,
         status === 400 && statuses.length > 0 && statuses.every((one) => one === 401),
@@ -298,9 +298,9 @@ async function main() {
 
     const searches = async () => {
       const [first] = episodes.filter(({ seasonNumber }) => seasonNumber === 1);
-      asked(trickster);
+      asked(trickstarr);
       const episode = await sonarr.call(`/release?episodeId=${first.id}`);
-      const [query] = asked(trickster).map((request) => request.query);
+      const [query] = asked(trickstarr).map((request) => request.query);
       check(
         'sonarr: searches an episode',
         query.t === 'tvsearch' && query.season === '1' && query.ep === '1',
@@ -317,9 +317,9 @@ async function main() {
         season.length === 3 && season.every(({ approved }) => approved),
         season,
       );
-      asked(trickster);
+      asked(trickstarr);
       const films = await radarr.call(`/release?movieId=${movie.id}`);
-      const texts = asked(trickster).map((request) => request.query.q);
+      const texts = asked(trickstarr).map((request) => request.query.q);
       check(
         'radarr: searches the movie with the year in the text',
         same(texts, ['Paper Lighthouse 2021']),
@@ -359,9 +359,9 @@ async function main() {
       before.guids[1].every((guid) => before.guids[2].includes(guid)),
       before.guids,
     );
-    asked(trickster);
+    asked(trickstarr);
     const long = await sonarr.call(`/release?seriesId=${series.id}&seasonNumber=2`);
-    const offsets = asked(trickster).map(({ query }) => query.offset);
+    const offsets = asked(trickstarr).map(({ query }) => query.offset);
     check(
       `sonarr: reads ${LONG_SEASON} releases in several pages`,
       new Set(long.map(({ guid }) => guid)).size === LONG_SEASON &&
@@ -421,7 +421,7 @@ async function main() {
       const names = (await application.call('/indexer')).map(({ name }) => name);
       check(
         `${application.name}: is given the indexer`,
-        same(names, ['Trickster (Prowlarr)']),
+        same(names, ['Trickstarr (Prowlarr)']),
         names,
       );
       const releases = await application.call(path);
@@ -435,13 +435,13 @@ async function main() {
     }
 
     console.log('\nRestart with a new version of the providers');
-    const links = trickster.requests
+    const links = trickstarr.requests
       .splice(0)
       .flatMap(({ body = '' }) => body.match(/http[^"<]+torznab\/download[^"<]+/g) ?? [])
       .map((link) => link.replaceAll('&amp;', '&'));
-    closing.push(trickster);
-    await trickster.stop();
-    trickster = await startTrickster({ ...options, feed: FEED, version: '1.1.0' });
+    closing.push(trickstarr);
+    await trickstarr.stop();
+    trickstarr = await startTrickstarr({ ...options, feed: FEED, version: '1.1.0' });
     const old = await fetch(links[0], { redirect: 'manual' });
     check('an old link is refused with 410', old.status === 410, old.status);
     const again = await prowlarr.call('/search?query=paper%20lighthouse&type=search');
@@ -450,7 +450,7 @@ async function main() {
       same(again.map(({ title, guid }) => `${title} ${guid}`).sort(), before.guids[2]),
       again,
     );
-    closing.push(trickster);
+    closing.push(trickstarr);
 
     console.log('\nLeaks');
     const log = closing.map((server) => server.log()).join('');
@@ -475,7 +475,7 @@ async function main() {
     );
     check('no answer uses the forged Host header', forged.length === 0, forged[0]);
   } finally {
-    await trickster?.stop();
+    await trickstarr?.stop();
     await metadata.stop();
   }
 }

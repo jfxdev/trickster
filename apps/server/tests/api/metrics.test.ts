@@ -29,7 +29,7 @@ describe('GET /metrics', () => {
     for (const headers of [{}, basic(), bearer(PASSWORD), { 'x-api-key': PASSWORD }]) {
       const refused = await get('/metrics', headers);
       expect(refused.statusCode).toBe(401);
-      expect(refused.body).not.toContain('trickster_');
+      expect(refused.body).not.toContain('trickstarr_');
     }
     expect((await get(`/metrics?apikey=${API_KEY}`, {})).statusCode).toBe(401);
     // A bearer token opens nothing else.
@@ -67,28 +67,28 @@ describe('GET /metrics', () => {
 
     const lines = await scrape(server);
     for (const line of [
-      'trickster_ready 1',
-      'trickster_searches_total{page="first",outcome="partial"} 2',
-      'trickster_search_results_total 2',
-      'trickster_provider_calls_total{provider="good",operation="search",outcome="ok"} 1',
-      'trickster_provider_calls_total{provider="good",operation="resolve",outcome="ok"} 1',
-      'trickster_cache_requests_total{provider="good",operation="search",outcome="miss"} 1',
-      'trickster_cache_requests_total{provider="good",operation="search",outcome="hit"} 1',
-      'trickster_resolutions_total{outcome="INVALID_REFERENCE"} 1',
-      'trickster_http_requests_total{method="POST",route="/api/v1/search",status="200"} 2',
-      'trickster_http_requests_total{method="any",route="unmatched",status="404"} 1',
-      'trickster_source_health{provider="good",health="healthy"} 1',
-      'trickster_source_health{provider="off",health="disabled"} 1',
-      'trickster_provider_calls_running{provider="good",state="active"} 0',
-      'trickster_slots_used{queue="providers",slot="call"} 0',
-      'trickster_queue_length{queue="providers"} 0',
-      'trickster_cache_evictions_total{cache="search"} 0',
+      'trickstarr_ready 1',
+      'trickstarr_searches_total{page="first",outcome="partial"} 2',
+      'trickstarr_search_results_total 2',
+      'trickstarr_provider_calls_total{provider="good",operation="search",outcome="ok"} 1',
+      'trickstarr_provider_calls_total{provider="good",operation="resolve",outcome="ok"} 1',
+      'trickstarr_cache_requests_total{provider="good",operation="search",outcome="miss"} 1',
+      'trickstarr_cache_requests_total{provider="good",operation="search",outcome="hit"} 1',
+      'trickstarr_resolutions_total{outcome="INVALID_REFERENCE"} 1',
+      'trickstarr_http_requests_total{method="POST",route="/api/v1/search",status="200"} 2',
+      'trickstarr_http_requests_total{method="any",route="unmatched",status="404"} 1',
+      'trickstarr_source_health{provider="good",health="healthy"} 1',
+      'trickstarr_source_health{provider="off",health="disabled"} 1',
+      'trickstarr_provider_calls_running{provider="good",state="active"} 0',
+      'trickstarr_slots_used{queue="providers",slot="call"} 0',
+      'trickstarr_queue_length{queue="providers"} 0',
+      'trickstarr_cache_evictions_total{cache="search"} 0',
     ]) {
       expect(lines).toContain(line);
     }
     expect(lines.some((line) => /^process_resident_memory_bytes [1-9]/.test(line))).toBe(true);
     expect(
-      lines.some((line) => /^trickster_cache_entries\{cache="search"\} [1-9]/.test(line)),
+      lines.some((line) => /^trickstarr_cache_entries\{cache="search"\} [1-9]/.test(line)),
     ).toBe(true);
 
     const secrets = ['private', TITLE, id, API_KEY, PASSWORD];
@@ -125,9 +125,9 @@ describe('GET /metrics', () => {
     await server.get('/api/v1/providers', { 'x-api-key': 'wrong' });
     await server.get('/docs', basic('wrong'));
     const lines = await scrape(server);
-    expect(lines).toContain('trickster_http_requests_refused_total{reason="rate"} 2');
-    expect(lines).toContain('trickster_wrong_credentials_total{credential="api-key"} 1');
-    expect(lines).toContain('trickster_wrong_credentials_total{credential="password"} 1');
+    expect(lines).toContain('trickstarr_http_requests_refused_total{reason="rate"} 2');
+    expect(lines).toContain('trickstarr_wrong_credentials_total{credential="api-key"} 1');
+    expect(lines).toContain('trickstarr_wrong_credentials_total{credential="password"} 1');
   });
 
   it('shows a source that refuses, its cooldown and the calls held back', async () => {
@@ -156,22 +156,22 @@ describe('GET /metrics', () => {
       await server.post('/api/v1/search', search('Two'));
       const lines = await scrape(server);
       for (const line of [
-        'trickster_source_retries_total{provider="sample"} 1',
-        'trickster_source_calls_total{provider="sample",outcome="rate-limited"} 1',
-        'trickster_source_calls_refused_total{provider="sample",reason="suspended"} 1',
-        'trickster_source_health{provider="sample",health="rate-limited"} 1',
-        'trickster_source_health{provider="sample",health="healthy"} 0',
-        'trickster_source_breaker{provider="sample",state="open"} 1',
-        'trickster_wait_seconds_count{for="source-slot"} 1',
-        'trickster_wait_seconds_count{for="rate-limit"} 2',
-        'trickster_slots_limit{queue="sources",slot="browser"} 2',
+        'trickstarr_source_retries_total{provider="sample"} 1',
+        'trickstarr_source_calls_total{provider="sample",outcome="rate-limited"} 1',
+        'trickstarr_source_calls_refused_total{provider="sample",reason="suspended"} 1',
+        'trickstarr_source_health{provider="sample",health="rate-limited"} 1',
+        'trickstarr_source_health{provider="sample",health="healthy"} 0',
+        'trickstarr_source_breaker{provider="sample",state="open"} 1',
+        'trickstarr_wait_seconds_count{for="source-slot"} 1',
+        'trickstarr_wait_seconds_count{for="rate-limit"} 2',
+        'trickstarr_slots_limit{queue="sources",slot="browser"} 2',
       ]) {
         expect(lines).toContain(line);
       }
-      const cooldown = lines.find((line) => line.startsWith('trickster_source_cooldown_seconds{'));
+      const cooldown = lines.find((line) => line.startsWith('trickstarr_source_cooldown_seconds{'));
       expect(Number(cooldown?.split(' ')[1])).toBeGreaterThan(50);
       // The service is as ready as before.
-      expect(lines).toContain('trickster_ready 1');
+      expect(lines).toContain('trickstarr_ready 1');
       expect((await server.get('/readyz')).statusCode).toBe(200);
     } finally {
       await stop();

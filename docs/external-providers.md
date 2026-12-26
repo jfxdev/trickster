@@ -1,6 +1,6 @@
 # External providers
 
-A provider connects Trickster to exactly one source. Real providers are separate projects with their
+A provider connects Trickstarr to exactly one source. Real providers are separate projects with their
 own license and maintainers; this repository contains only synthetic examples.
 
 **A plugin runs inside the server process and is not sandboxed.** It can read the server's memory,
@@ -130,7 +130,7 @@ This is the manual way. [Managing plugins](plugin-management.md) describes the p
    ```yaml
    version: 1
    plugins:
-     directory: /plugins # or TRICKSTER_PLUGIN_DIR; absolute
+     directory: /plugins # or TRICKSTARR_PLUGIN_DIR; absolute
      allow:
        - id: external
          path: external # relative to the directory; defaults to the ID

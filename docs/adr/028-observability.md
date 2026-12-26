@@ -4,7 +4,7 @@ Status: accepted (issue #9)
 
 ## Context
 
-Whoever runs Trickster has to see whether a source refuses, a queue is full or a limit is too tight, without reading
+Whoever runs Trickstarr has to see whether a source refuses, a queue is full or a limit is too tight, without reading
 what was searched for. The services already report events with bounded dimensions (`instrumentation.ts`), and logs are
 JSON. What was missing was a way to read the counts from outside, the way of a request through the network governor,
 and a link between a log line of a provider and the request that caused it.

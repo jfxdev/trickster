@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { SearchResponseDto } from '@trickster/server/contract';
+import type { SearchResponseDto } from '@trickstarr/server/contract';
 import { computed } from 'vue';
 import type { ProviderReport } from '../api/endpoints.js';
 import { formatDuration } from '../app/format.js';

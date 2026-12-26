@@ -29,7 +29,7 @@ const ERRORS: Readonly<Record<string, string>> = {
   STORE_UNSUPPORTED: 'The plugin store is not available',
   LOCK_LOST: 'The plugin store is not available',
   LOCKFILE_INVALID: 'The plugin store is damaged',
-  LOCKFILE_UNSUPPORTED: 'The plugin store is from another version of Trickster',
+  LOCKFILE_UNSUPPORTED: 'The plugin store is from another version of Trickstarr',
   LOCKFILE_MISSING: 'The plugin store is damaged',
   DISK_FULL: 'There is no space left',
   QUOTA_EXCEEDED: 'The plugin store is full',

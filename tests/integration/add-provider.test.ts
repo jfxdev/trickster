@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { mockProvider } from '@trickster/provider-mock';
+import { mockProvider } from '@trickstarr/provider-mock';
 import { createFixtureScraper, validateConfig } from '@trickstarr/provider-testing';
 import { searchQuerySchema } from '@trickstarr/sdk';
 import {
@@ -9,21 +9,21 @@ import {
   createApplication,
   staticProviderLoader,
   type ScraperFactory,
-} from '@trickster/server';
+} from '@trickstarr/server';
 import { afterAll, describe, expect, it } from 'vitest';
 import { scenarios } from '../../providers/mock/tests/scenarios.js';
 import { captureLogs, ENV } from '../support/env.js';
 import { sampleProvider, sampleScenarios } from '../support/sample-provider.js';
 
-const directory = mkdtempSync(join(tmpdir(), 'trickster-integration-'));
+const directory = mkdtempSync(join(tmpdir(), 'trickstarr-integration-'));
 afterAll(() => {
   rmSync(directory, { recursive: true, force: true });
 });
 
 function configured(yaml: string): NodeJS.ProcessEnv {
-  const path = join(directory, 'trickster.yaml');
+  const path = join(directory, 'trickstarr.yaml');
   writeFileSync(path, yaml);
-  return { ...ENV, TRICKSTER_CONFIG_FILE: path };
+  return { ...ENV, TRICKSTARR_CONFIG_FILE: path };
 }
 
 const scrapers: ScraperFactory = {

@@ -4,7 +4,11 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 
-const { TRICKSTER_PASSWORD: password, TRICKSTER_API_KEY: apiKey, PROBE_PHASE: phase } = process.env;
+const {
+  TRICKSTARR_PASSWORD: password,
+  TRICKSTARR_API_KEY: apiKey,
+  PROBE_PHASE: phase,
+} = process.env;
 const archive = Buffer.from(process.env.PROBE_ARCHIVE, 'base64');
 const digest = createHash('sha256').update(archive).digest('hex');
 
@@ -12,7 +16,7 @@ const basic = (secret) => ({
   authorization: `Basic ${Buffer.from(`admin:${secret}`).toString('base64')}`,
 });
 const https = { 'x-forwarded-proto': 'https' };
-const csrf = { 'x-trickster-csrf': '1' };
+const csrf = { 'x-trickstarr-csrf': '1' };
 const operator = { ...basic(password), ...csrf, ...https };
 
 async function call(method, path, { headers = operator, json, body } = {}) {

@@ -1,5 +1,5 @@
 import type { JsonObject } from '@trickstarr/sdk';
-import { enrich, type MetadataProvider } from '@trickster/server';
+import { enrich, type MetadataProvider } from '@trickstarr/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createFakeMetadataProvider,

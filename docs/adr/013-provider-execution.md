@@ -127,8 +127,8 @@ It cannot contain:
   Only requests made through the context are protected from this.
 - **Node built-ins and native code.** A plugin can import both, open sockets, read files, start processes
   or crash this one. It then bypasses the scraper, its network policy and its limits.
-- **Hostile code.** A plugin shares memory with the server and can read `TRICKSTER_PASSWORD` and
-  `TRICKSTER_API_KEY`, alter globals and prototypes, or tamper with the checks described here.
+- **Hostile code.** A plugin shares memory with the server and can read `TRICKSTARR_PASSWORD` and
+  `TRICKSTARR_API_KEY`, alter globals and prototypes, or tamper with the checks described here.
 
 Install only plugins you trust ([ADR 010](010-plugin-format.md)).
 

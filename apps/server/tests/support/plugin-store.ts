@@ -18,7 +18,7 @@ import {
   type PluginRuntime,
   type PluginStore,
   type PluginStoreLimits,
-} from '@trickster/server';
+} from '@trickstarr/server';
 import { contentHasher } from '../../src/infrastructure/content-hasher.js';
 import { createFakeExecutor, type FakeProvider } from '../../../../tests/support/fake-executor.js';
 import { sha256 } from '../../../../tests/support/plugin-directory.js';
@@ -59,7 +59,7 @@ export function installRequest(
 
 /** A temporary data directory. Every `open` stands for a process of its own, which starts after the last has ended. */
 export function dataDirectory() {
-  const base = realpathSync(mkdtempSync(join(tmpdir(), 'trickster-data-')));
+  const base = realpathSync(mkdtempSync(join(tmpdir(), 'trickstarr-data-')));
   const root = join(base, 'data');
   mkdirSync(root);
   const clock = createFakeClock();

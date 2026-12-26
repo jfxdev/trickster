@@ -716,12 +716,12 @@
       "names": ["clone", "unshare"],
       "action": "SCMP_ACT_ALLOW",
       "args": [{ "index": 0, "value": 235012096, "op": "SCMP_CMP_MASKED_EQ" }],
-      "comment": "Trickster: the Chromium sandbox creates user, PID and network namespaces. No other kind is allowed."
+      "comment": "Trickstarr: the Chromium sandbox creates user, PID and network namespaces. No other kind is allowed."
     },
     {
       "names": ["chroot"],
       "action": "SCMP_ACT_ALLOW",
-      "comment": "Trickster: the Chromium sandbox drops file system access. The kernel still requires CAP_SYS_CHROOT, which the process has only inside its own user namespace."
+      "comment": "Trickstarr: the Chromium sandbox drops file system access. The kernel still requires CAP_SYS_CHROOT, which the process has only inside its own user namespace."
     }
   ]
 }

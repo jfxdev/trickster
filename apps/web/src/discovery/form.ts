@@ -1,4 +1,4 @@
-import type { SearchRequestDto } from '@trickster/server/contract';
+import type { SearchRequestDto } from '@trickstarr/server/contract';
 import type { Category } from '../api/endpoints.js';
 
 type Query = SearchRequestDto['query'];

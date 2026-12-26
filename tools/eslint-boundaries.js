@@ -38,7 +38,7 @@ function policyFor(file) {
       layer: 'web UI',
       bare: [/^vue(-router)?$/, /^@lucide\/vue$/, /^primevue\/[a-z]+$/],
       // The DTOs of the server. Its code never gets into the browser.
-      types: [/^@trickster\/server\/contract$/],
+      types: [/^@trickstarr\/server\/contract$/],
       within: ['apps/web/src'],
       // Pages that are loaded when they are opened. They are files of the same build.
       lazy: file === 'apps/web/src/router.ts',
@@ -104,7 +104,7 @@ function policyFor(file) {
           bare: [
             /^@trickstarr\/sdk$/,
             /^(fastify|pino)$/,
-            ...(registers ? [/^@trickster\/provider-[a-z0-9-]+$/] : []),
+            ...(registers ? [/^@trickstarr\/provider-(?!testing$)[a-z0-9-]+$/] : []),
           ],
           within: [src],
         };

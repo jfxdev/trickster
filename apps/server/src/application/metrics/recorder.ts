@@ -13,98 +13,98 @@ export interface MetricsRecorder {
 /** Turns events into totals since startup. Never sees a query, a reference, an address or a secret. */
 export function createMetricsRecorder(): MetricsRecorder {
   const httpRequests = createCounter(
-    'trickster_http_requests_total',
+    'trickstarr_http_requests_total',
     'Answered HTTP requests by route pattern',
   );
   const httpDurations = createDurations(
-    'trickster_http_request_duration_seconds',
+    'trickstarr_http_request_duration_seconds',
     'Time until an HTTP request was answered',
     CALL_BOUNDS,
   );
   const refusedRequests = createCounter(
-    'trickster_http_requests_refused_total',
+    'trickstarr_http_requests_refused_total',
     'Authenticated requests refused by the limits of the API',
   );
   const wrongCredentials = createCounter(
-    'trickster_wrong_credentials_total',
+    'trickstarr_wrong_credentials_total',
     'Attempts with a wrong credential',
   );
   const searches = createCounter(
-    'trickster_searches_total',
+    'trickstarr_searches_total',
     'Pages of searches by how complete they were',
   );
   const searchDurations = createDurations(
-    'trickster_search_duration_seconds',
+    'trickstarr_search_duration_seconds',
     'Time for one page of a search, over all providers',
     CALL_BOUNDS,
   );
   const results = createCounter(
-    'trickster_search_results_total',
+    'trickstarr_search_results_total',
     'Releases returned by searches',
     true,
   );
   const duplicates = createCounter(
-    'trickster_search_duplicates_total',
+    'trickstarr_search_duplicates_total',
     'Releases merged into another one',
     true,
   );
   const refusedSearches = createCounter(
-    'trickster_searches_refused_total',
+    'trickstarr_searches_refused_total',
     'Searches that were not started',
   );
   const rankings = createDurations(
-    'trickster_ranking_duration_seconds',
+    'trickstarr_ranking_duration_seconds',
     'Time for ordering one page',
     RANKING_BOUNDS,
   );
   const calls = createCounter(
-    'trickster_provider_calls_total',
+    'trickstarr_provider_calls_total',
     'Calls of providers. Each search call asks for one page',
   );
   const callDurations = createDurations(
-    'trickster_provider_call_duration_seconds',
+    'trickstarr_provider_call_duration_seconds',
     'Time for a call of a provider, including its wait for a slot',
     CALL_BOUNDS,
   );
   const truncated = createCounter(
-    'trickster_provider_truncated_total',
+    'trickstarr_provider_truncated_total',
     'Searches that stopped following a provider that had more to offer',
   );
-  const cache = createCounter('trickster_cache_requests_total', 'Lookups in the response cache');
+  const cache = createCounter('trickstarr_cache_requests_total', 'Lookups in the response cache');
   const sharedCache = createCounter(
-    'trickster_shared_cache_unavailable_total',
+    'trickstarr_shared_cache_unavailable_total',
     'Commands to Redis that failed or were not tried',
     true,
   );
   const resolutions = createCounter(
-    'trickster_resolutions_total',
+    'trickstarr_resolutions_total',
     'Resolutions by what is known about the artifact, or why there is none',
   );
   const coalesced = createCounter(
-    'trickster_resolutions_coalesced_total',
+    'trickstarr_resolutions_coalesced_total',
     'Resolutions that shared the call of an identical one',
     true,
   );
   const resolutionDurations = createDurations(
-    'trickster_resolution_duration_seconds',
+    'trickstarr_resolution_duration_seconds',
     'Time for a resolution',
     CALL_BOUNDS,
   );
   const waits = createDurations(
-    'trickster_wait_seconds',
+    'trickstarr_wait_seconds',
     'Time spent waiting for a slot or for a rate limit of this service',
     CALL_BOUNDS,
   );
   const sourceCalls = createCounter(
-    'trickster_source_calls_total',
+    'trickstarr_source_calls_total',
     'Calls to sources over the network by what they say about the source',
   );
   const sourceRetries = createCounter(
-    'trickster_source_retries_total',
+    'trickstarr_source_retries_total',
     'Requests to sources that were tried again',
   );
   const refusedCalls = createCounter(
-    'trickster_source_calls_refused_total',
+    'trickstarr_source_calls_refused_total',
     'Calls to sources that this service held back',
   );
   const published = [

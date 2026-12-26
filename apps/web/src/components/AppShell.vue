@@ -68,7 +68,7 @@ async function leave(): Promise<void> {
   <button type="button" class="skip button" @click="main?.focus()">Skip to content</button>
   <header class="bar">
     <div class="inner">
-      <RouterLink to="/" class="home" aria-label="trickster. Discover"><BrandMark /></RouterLink>
+      <RouterLink to="/" class="home" aria-label="trickstarr. Discover"><BrandMark /></RouterLink>
       <nav aria-label="Pages">
         <RouterLink v-for="{ to, text, icon } in PAGES" :key="to" :to="to">
           <component :is="icon" :size="18" class="glyph" aria-hidden="true" />

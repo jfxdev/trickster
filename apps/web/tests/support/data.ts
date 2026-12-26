@@ -5,7 +5,7 @@ import type {
   SearchResponseDto,
   ServiceStatusDto,
   SessionStateDto,
-} from '@trickster/server/contract';
+} from '@trickstarr/server/contract';
 import type { Provider, ProviderReport } from '../../src/api/endpoints.js';
 import type { Plugin, Plugins, Preview } from '../../src/api/plugins.js';
 

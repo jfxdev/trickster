@@ -36,7 +36,7 @@ export function createTlsIdentity(): TlsIdentity {
   const spki = publicKey.export({ type: 'spki', format: 'der' });
   const name = der(
     SEQUENCE,
-    der(SET, der(SEQUENCE, COMMON_NAME, der(UTF8_STRING, Buffer.from('Trickster egress')))),
+    der(SET, der(SEQUENCE, COMMON_NAME, der(UTF8_STRING, Buffer.from('Trickstarr egress')))),
   );
   const time = (text: string) => der(GENERALIZED_TIME, Buffer.from(text));
   const body = der(

@@ -4,7 +4,7 @@ import {
   type ProviderErrorCode,
   type SearchQuery,
 } from '@trickstarr/sdk';
-import type { SearchRequest } from '@trickster/server';
+import type { SearchRequest } from '@trickstarr/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   after,

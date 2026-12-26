@@ -10,7 +10,7 @@ import type {
   PluginUpdateRequestDto,
   UploadInstallationQueryDto,
   UploadPreviewQueryDto,
-} from '@trickster/server/contract';
+} from '@trickstarr/server/contract';
 import { request } from './client.js';
 
 export { fetchPlugins } from './endpoints.js';

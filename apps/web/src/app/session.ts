@@ -1,4 +1,4 @@
-import type { LoginRequestDto, SessionStateDto } from '@trickster/server/contract';
+import type { LoginRequestDto, SessionStateDto } from '@trickstarr/server/contract';
 import { readonly, ref } from 'vue';
 import { adoptSession, ApiError, request, whenSessionEnds } from '../api/client.js';
 

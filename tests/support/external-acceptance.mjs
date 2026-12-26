@@ -15,9 +15,9 @@ const fixture = (name) => readFileSync(new URL(name, FIXTURES));
 const sha256 = (content) => createHash('sha256').update(content).digest('hex');
 
 const ENV = {
-  TRICKSTER_PASSWORD: 'correct horse battery staple',
-  TRICKSTER_API_KEY: '0f9d2b7c4e1a8c6f5b3d9a2e7c4f1b8d',
-  TRICKSTER_LOG_LEVEL: 'debug',
+  TRICKSTARR_PASSWORD: 'correct horse battery staple',
+  TRICKSTARR_API_KEY: '0f9d2b7c4e1a8c6f5b3d9a2e7c4f1b8d',
+  TRICKSTARR_LOG_LEVEL: 'debug',
 };
 const TORRENT = fixture('reel.torrent');
 /** What libtorrent says about it. A hybrid, so both are right. */
@@ -74,7 +74,7 @@ export function createWorld({ server, createFixtureScraper, build, directory }) 
 
   async function start(allow, disabled = []) {
     runs += 1;
-    const config = join(directory, `trickster-${String(runs)}.yaml`);
+    const config = join(directory, `trickstarr-${String(runs)}.yaml`);
     const providers = Object.fromEntries(
       allow.map(({ id }) => [id, { enabled: !disabled.includes(id) }]),
     );
@@ -82,7 +82,7 @@ export function createWorld({ server, createFixtureScraper, build, directory }) 
     writeFileSync(config, JSON.stringify({ version: 1, plugins: { allow }, providers }));
     let log = '';
     const application = await server.createApplication({
-      env: { ...ENV, TRICKSTER_CONFIG_FILE: config, TRICKSTER_PLUGIN_DIR: plugins },
+      env: { ...ENV, TRICKSTARR_CONFIG_FILE: config, TRICKSTARR_PLUGIN_DIR: plugins },
       scrapers: {
         create: (manifest, { signal }) =>
           createFixtureScraper({ manifest, signal, routes: ROUTES[manifest.id] }),
@@ -256,7 +256,7 @@ export const STEPS = [
       }
       const written = run.log() + JSON.stringify(counts);
       for (const secret of [
-        ...[LIGHTHOUSE, MIRROR, V1, V2, ENV.TRICKSTER_API_KEY, ENV.TRICKSTER_PASSWORD],
+        ...[LIGHTHOUSE, MIRROR, V1, V2, ENV.TRICKSTARR_API_KEY, ENV.TRICKSTARR_PASSWORD],
         ...memory.found.map(({ release }) => release.id),
       ]) {
         assert.equal(written.includes(secret), false);

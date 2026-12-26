@@ -6,7 +6,7 @@ import {
   staticProviderLoader,
   type ProviderCandidate,
   type ProviderSettings,
-} from '@trickster/server';
+} from '@trickstarr/server';
 import { describe, expect, it, vi } from 'vitest';
 import {
   sampleManifest,

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { ReleaseDto } from '@trickster/server/contract';
+import type { ReleaseDto } from '@trickstarr/server/contract';
 import { ChevronLeft, ChevronRight } from '@lucide/vue';
 import { computed, nextTick, onMounted, ref, shallowRef, useTemplateRef } from 'vue';
 import { useShortcuts } from '../app/shortcuts.js';

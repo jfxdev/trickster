@@ -95,7 +95,7 @@ export const DECLARATIVE: Problem = Object.freeze({
 export const NOT_MANAGED: Problem = Object.freeze({
   status: 409,
   code: 'PLUGINS_NOT_MANAGED',
-  message: 'Plugins are listed in the configuration file. Set TRICKSTER_PLUGIN_MODE to managed',
+  message: 'Plugins are listed in the configuration file. Set TRICKSTARR_PLUGIN_MODE to managed',
 });
 
 /** Whether plugin management refused the request. The texts of its errors are written to be shown. */

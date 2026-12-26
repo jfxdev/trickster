@@ -90,7 +90,7 @@ describe('the list', () => {
     expect(textOf('four')).toContain('Disabled');
     expect(textOf('five')).toContain('Starts with a restart');
     expect(page.text()).toContain('gone 3.0.0 Stopped, still loaded');
-    expect(page.text()).toContain('Trickster cannot restart itself.');
+    expect(page.text()).toContain('Trickstarr cannot restart itself.');
     expect(page.text()).toContain('are not sandboxed');
     expect(
       page.all('button').filter((b) => /restart/i.test(b.textContent) && !b.matches('.row')),
@@ -388,7 +388,7 @@ describe('installing', () => {
     expect(review).toContain('Integrity verified');
     expect(review).toContain('Publisher not verified');
     expect(review).toContain('Operator approval required');
-    expect(review).toContain('inside the Trickster process');
+    expect(review).toContain('inside the Trickstarr process');
     expect(review).toContain('source.example');
     expect(review).toContain(DIGEST);
 

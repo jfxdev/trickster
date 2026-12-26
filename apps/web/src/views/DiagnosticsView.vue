@@ -3,7 +3,7 @@ import type {
   DiagnosticRequestDto,
   DiagnosticResultDto,
   DiagnosticStatusDto,
-} from '@trickster/server/contract';
+} from '@trickstarr/server/contract';
 import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue';
 import { ApiError } from '../api/client.js';
 import { fetchProviders, inspectProvider, runDiagnostic, type Category } from '../api/endpoints.js';

@@ -4,7 +4,7 @@ import { appendFileSync, readdirSync, readFileSync, rmSync, writeFileSync } from
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { createApplication, type Application } from '@trickster/server';
+import { createApplication, type Application } from '@trickstarr/server';
 import { build } from 'esbuild';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
@@ -32,14 +32,14 @@ afterEach(async () => {
 });
 
 const environment = (config: object = {}): NodeJS.ProcessEnv => {
-  const file = join(data.base, 'trickster.yaml');
+  const file = join(data.base, 'trickstarr.yaml');
   // JSON is valid YAML.
   writeFileSync(file, JSON.stringify({ version: 1, ...config }));
   return {
     ...ENV,
-    TRICKSTER_CONFIG_FILE: file,
-    TRICKSTER_PLUGIN_MODE: 'managed',
-    TRICKSTER_DATA_DIR: data.root,
+    TRICKSTARR_CONFIG_FILE: file,
+    TRICKSTARR_PLUGIN_MODE: 'managed',
+    TRICKSTARR_DATA_DIR: data.root,
   };
 };
 async function start(config: object = {}): Promise<Application> {
@@ -195,7 +195,7 @@ describe('managed plugins', () => {
   });
 
   it('need a data directory', async () => {
-    const env = { ...environment(), TRICKSTER_DATA_DIR: join(data.base, 'nope') };
+    const env = { ...environment(), TRICKSTARR_DATA_DIR: join(data.base, 'nope') };
     await expect(createApplication({ env })).rejects.toMatchObject({ reason: 'STORE_UNAVAILABLE' });
   });
 
@@ -266,8 +266,8 @@ describe('manual plugins', () => {
       const application = await createApplication({
         env: {
           ...env,
-          TRICKSTER_PLUGIN_MODE: 'manual',
-          TRICKSTER_PLUGIN_DIR: plugins.root,
+          TRICKSTARR_PLUGIN_MODE: 'manual',
+          TRICKSTARR_PLUGIN_DIR: plugins.root,
         },
         logDestination: logs.destination,
       });

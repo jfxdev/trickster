@@ -16,7 +16,7 @@ Later sources win:
 
 1. **Defaults of the application.**
 2. **Defaults of a provider's manifest.** They fill in what the operator leaves out of `providers.<id>.config`.
-3. **The mounted YAML file** that `TRICKSTER_CONFIG_FILE` names. It has a `version`, and unknown keys are refused.
+3. **The mounted YAML file** that `TRICKSTARR_CONFIG_FILE` names. It has a `version`, and unknown keys are refused.
 4. **Environment variables.** They exist for what depends on the deployment, such as addresses, directories, the log
    level and the plugin mode. Limits, ranking and providers are only in the file. An empty variable counts as not set,
    because Compose passes on empty ones.
@@ -32,7 +32,7 @@ of JSON that names the setting. It never repeats the value. Settings cannot chan
 
 ### Secrets
 
-There are two required secrets, `TRICKSTER_PASSWORD` and `TRICKSTER_API_KEY`, and one optional, `TRICKSTER_REDIS_URL`,
+There are two required secrets, `TRICKSTARR_PASSWORD` and `TRICKSTARR_API_KEY`, and one optional, `TRICKSTARR_REDIS_URL`,
 which may contain a password. Each can also be read from a file, which the variable of the same name with `_FILE` at the
 end names. That is how Docker secrets reach a container.
 
@@ -75,7 +75,7 @@ backup of the plugin store contains neither of the other two.
   memory with eviction. Nothing in it is worth keeping, because no page in Redis survives a restart of the server.
 
 Memory of 2 GiB, the limits for CPU and PIDs, the sandbox and the time to drain are in
-[Run Trickster in a container](../container.md) and [ADR 012](012-container-distribution.md).
+[Run Trickstarr in a container](../container.md) and [ADR 012](012-container-distribution.md).
 
 ## Alternatives
 

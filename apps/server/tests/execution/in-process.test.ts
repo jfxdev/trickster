@@ -17,7 +17,7 @@ import {
   registerProviders,
   staticProviderLoader,
   type ScraperFactory,
-} from '@trickster/server';
+} from '@trickstarr/server';
 import { describe, expect, it, vi } from 'vitest';
 import { systemClock } from '../../src/infrastructure/system-clock.js';
 import {

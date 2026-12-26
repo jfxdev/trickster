@@ -1,4 +1,4 @@
-import type { ApiErrorBody, SessionStateDto } from '@trickster/server/contract';
+import type { ApiErrorBody, SessionStateDto } from '@trickstarr/server/contract';
 
 type Described = Partial<Omit<ApiErrorBody['error'], 'code' | 'message'>>;
 

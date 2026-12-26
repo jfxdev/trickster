@@ -1,5 +1,5 @@
 import type { createFixtureScraper } from '@trickstarr/provider-testing';
-import type * as server from '@trickster/server';
+import type * as server from '@trickstarr/server';
 
 export interface PluginFiles {
   readonly manifest: string | Uint8Array;

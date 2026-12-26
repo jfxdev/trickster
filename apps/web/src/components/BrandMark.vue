@@ -7,7 +7,7 @@ const { size = 20 } = defineProps<{ size?: number }>();
 <template>
   <span class="brand">
     <VenetianMask :size="size" :stroke-width="1.75" aria-hidden="true" />
-    <span class="wordmark" :style="{ fontSize: `${size * 0.8}px` }">trickster.</span>
+    <span class="wordmark" :style="{ fontSize: `${size * 0.8}px` }">trickstarr.</span>
   </span>
 </template>
 

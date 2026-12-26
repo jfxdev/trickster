@@ -22,6 +22,7 @@ export class Secret {
 
   /** A 32-byte key for one purpose. It changes with the secret and does not reveal it. */
   deriveKey(purpose: string): Buffer {
+    // The former name of the project, on purpose: another label would change every GUID (ADR 029).
     return Buffer.from(hkdfSync('sha256', this.#digest, '', `trickster/${purpose}`, 32));
   }
 
@@ -65,7 +66,8 @@ function isRedisUrl(value: string): boolean {
   );
 }
 
-const PLACEHOLDER = /change[-_ ]?me|replace[-_ ]?me|^(password|trickster|secret|admin|example)/i;
+const PLACEHOLDER =
+  /change[-_ ]?me|replace[-_ ]?me|^(password|trickst(?:er|arr)|secret|admin|example)/i;
 
 function weakness(value: string, minLength: number, allowed: RegExp): string | undefined {
   if (value === '') return 'is required';
@@ -94,7 +96,7 @@ function readSecretFile(path: string): { readonly value: string } | { readonly i
   }
 }
 
-type SecretName = 'TRICKSTER_PASSWORD' | 'TRICKSTER_API_KEY' | 'TRICKSTER_REDIS_URL';
+type SecretName = 'TRICKSTARR_PASSWORD' | 'TRICKSTARR_API_KEY' | 'TRICKSTARR_REDIS_URL';
 
 /** Takes a secret from its variable or from the file that `<name>_FILE` names, never from both. */
 function readSecret(env: NodeJS.ProcessEnv, name: SecretName, issues: string[]) {
@@ -113,21 +115,21 @@ function readSecret(env: NodeJS.ProcessEnv, name: SecretName, issues: string[]) 
 
 export function loadSecrets(env: NodeJS.ProcessEnv): Secrets {
   const issues: string[] = [];
-  const password = readSecret(env, 'TRICKSTER_PASSWORD', issues);
-  const apiKey = readSecret(env, 'TRICKSTER_API_KEY', issues);
-  const redisUrl = readSecret(env, 'TRICKSTER_REDIS_URL', issues);
+  const password = readSecret(env, 'TRICKSTARR_PASSWORD', issues);
+  const apiKey = readSecret(env, 'TRICKSTARR_API_KEY', issues);
+  const redisUrl = readSecret(env, 'TRICKSTARR_REDIS_URL', issues);
   const check = (name: SecretName, issue: string | undefined) => {
     if (issue !== undefined) issues.push(`${name} ${issue}`);
   };
   if (password !== undefined) {
-    check('TRICKSTER_PASSWORD', weakness(password, 12, /^[\x20-\x7E]+$/));
+    check('TRICKSTARR_PASSWORD', weakness(password, 12, /^[\x20-\x7E]+$/));
   }
-  if (apiKey !== undefined) check('TRICKSTER_API_KEY', weakness(apiKey, 32, /^[\x21-\x7E]+$/));
+  if (apiKey !== undefined) check('TRICKSTARR_API_KEY', weakness(apiKey, 32, /^[\x21-\x7E]+$/));
   if (issues.length === 0 && password === apiKey) {
-    issues.push('TRICKSTER_PASSWORD and TRICKSTER_API_KEY must differ');
+    issues.push('TRICKSTARR_PASSWORD and TRICKSTARR_API_KEY must differ');
   }
   if (redisUrl !== undefined && redisUrl !== '' && !isRedisUrl(redisUrl)) {
-    issues.push('TRICKSTER_REDIS_URL must be a redis:// or rediss:// URL');
+    issues.push('TRICKSTARR_REDIS_URL must be a redis:// or rediss:// URL');
   }
   if (password === undefined || apiKey === undefined || issues.length > 0) {
     throw new AppError('SECRETS_INVALID', 'Invalid secrets', issues);

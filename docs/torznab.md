@@ -5,10 +5,10 @@ _Torznab Custom_) with:
 
 - **URL:** `<public URL>/torznab`, and as API path `/api`. Some applications want both in one:
   `<public URL>/torznab/api`.
-- **API key:** `TRICKSTER_API_KEY`.
+- **API key:** `TRICKSTARR_API_KEY`.
 
-Set `TRICKSTER_PUBLIC_URL` to the address **under which the application reaches Trickster**, because the links in the
-results start with it. In a network of containers that may be `http://trickster:8080`. Without it, and without a
+Set `TRICKSTARR_PUBLIC_URL` to the address **under which the application reaches Trickstarr**, because the links in the
+results start with it. In a network of containers that may be `http://trickstarr:8080`. Without it, and without a
 fixed address to listen on, searches fail with an error that says so. Addresses are never guessed from a request.
 
 **Prowlarr, Sonarr and Radarr accept the indexer only if it has something to show for a search without a title.** They
@@ -62,8 +62,8 @@ Everything else, such as alternatives, provenance and the reasons of the ranking
 
 ## Links
 
-A link leads back to Trickster, which asks the provider when it is opened: the answer is a file with torrent metadata
-or a redirect to a magnet link. Trickster never fetches the content.
+A link leads back to Trickstarr, which asks the provider when it is opened: the answer is a file with torrent metadata
+or a redirect to a magnet link. Trickstarr never fetches the content.
 
 **Links contain no API key, but work without one:** a signature replaces it for this one release until the link
 expires, by default after 24 hours. Treat them like a password for that time. They end when the API key is changed.
@@ -123,7 +123,7 @@ tracker or a reference of a provider. The log contains no signed link either.
 
 **Not tested:** other versions, other applications, transfers by a real download client (the test saves the files to a
 folder), daily episodes and anime, searches that Prowlarr offers for one category, and TLS between the applications and
-Trickster.
+Trickstarr.
 
 ## Errors
 

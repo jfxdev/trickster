@@ -1,16 +1,16 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { mockProvider } from '@trickster/provider-mock';
+import { mockProvider } from '@trickstarr/provider-mock';
 import { releaseRef, searchQuerySchema, type Provider } from '@trickstarr/sdk';
-import { createApplication, staticProviderLoader, type Application } from '@trickster/server';
+import { createApplication, staticProviderLoader, type Application } from '@trickstarr/server';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { fixture } from '../../../../providers/mock/tests/scenarios.js';
 import { captureLogs, ENV } from '../../../../tests/support/env.js';
 import { sampleProvider } from '../../../../tests/support/sample-provider.js';
 import { reply, startFixtureNetwork, type FixtureNetwork } from '../support/fixture-network.js';
 
-const directory = mkdtempSync(join(tmpdir(), 'trickster-network-'));
+const directory = mkdtempSync(join(tmpdir(), 'trickstarr-network-'));
 let network: FixtureNetwork;
 let application: Application;
 let logs: ReturnType<typeof captureLogs>;
@@ -28,11 +28,11 @@ afterAll(async () => {
 });
 
 async function start(providers: string, overrides: Partial<Provider> = {}) {
-  const path = join(directory, 'trickster.yaml');
+  const path = join(directory, 'trickstarr.yaml');
   writeFileSync(path, `version: 1\nproviders: ${providers}\n`);
   logs = captureLogs();
   application = await createApplication({
-    env: { ...process.env, ...ENV, TRICKSTER_CONFIG_FILE: path },
+    env: { ...process.env, ...ENV, TRICKSTARR_CONFIG_FILE: path },
     loader: staticProviderLoader([mockProvider, sampleProvider(overrides)]),
     network: network.overrides,
     logDestination: logs.destination,
@@ -91,10 +91,10 @@ describe('providers on the shared scraper', () => {
 
   it('reports healthy sources when the scraper is replaced', async () => {
     logs = captureLogs();
-    const path = join(directory, 'trickster.yaml');
+    const path = join(directory, 'trickstarr.yaml');
     writeFileSync(path, 'version: 1\nproviders: { sample: { enabled: true } }\n');
     application = await createApplication({
-      env: { ...ENV, TRICKSTER_CONFIG_FILE: path },
+      env: { ...ENV, TRICKSTARR_CONFIG_FILE: path },
       loader: staticProviderLoader([sampleProvider()]),
       scrapers: { create: () => ({}) as never },
       logDestination: logs.destination,
@@ -166,7 +166,7 @@ describe('providers on the shared scraper', () => {
     });
     await start('{ sample: { enabled: true } }');
     const failing = await createApplication({
-      env: { ...process.env, ...ENV, TRICKSTER_CONFIG_FILE: join(directory, 'trickster.yaml') },
+      env: { ...process.env, ...ENV, TRICKSTARR_CONFIG_FILE: join(directory, 'trickstarr.yaml') },
       loader: staticProviderLoader([
         sampleProvider({
           async search(_query, { scraper }) {

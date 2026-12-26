@@ -37,10 +37,10 @@ Whatever takes the password [needs TLS](reverse-proxy.md#operators-need-tls), or
 
 ```sh
 curl -s http://127.0.0.1:8080/api/v1/search \
-  -H "X-API-Key: $TRICKSTER_API_KEY" -H 'Content-Type: application/json' \
+  -H "X-API-Key: $TRICKSTARR_API_KEY" -H 'Content-Type: application/json' \
   -d '{"query": {"category": "movie", "title": "The Paper Lighthouse", "year": 2021}}'
 
-curl -s -X POST "http://127.0.0.1:8080/api/v1/releases/$ID/resolve" -H "X-API-Key: $TRICKSTER_API_KEY"
+curl -s -X POST "http://127.0.0.1:8080/api/v1/releases/$ID/resolve" -H "X-API-Key: $TRICKSTARR_API_KEY"
 ```
 
 - **A provider that fails does not fail the search.** The status is 200 even if all of them failed. Look at
@@ -56,7 +56,7 @@ curl -s -X POST "http://127.0.0.1:8080/api/v1/releases/$ID/resolve" -H "X-API-Ke
 - **A resolution** returns a magnet link, or torrent metadata as base64. It is never cached.
 
 **A verified info hash says which torrent this is. It does not say that the content is safe, authentic or what
-its name promises.** Trickster has never seen the content.
+its name promises.** Trickstarr has never seen the content.
 
 ## Errors
 

@@ -38,7 +38,7 @@ const integrity = computed((): Label & { readonly meaning: string } => {
     <div>
       <StatusTag :label="{ text: 'Publisher not verified', tone: 'warn' }" />
       <p class="muted">
-        Trickster has not established who made this.
+        Trickstarr has not established who made this.
         {{ limitationsText(preview.publisher.limitations) }}
       </p>
     </div>
@@ -51,8 +51,8 @@ const integrity = computed((): Label & { readonly meaning: string } => {
         "
       />
       <p>
-        An installed plugin runs as trusted code inside the Trickster process. It is not sandboxed,
-        and can read secrets, files and network traffic that Trickster can.
+        An installed plugin runs as trusted code inside the Trickstarr process. It is not sandboxed,
+        and can read secrets, files and network traffic that Trickstarr can.
       </p>
       <p class="muted">Digest of the archive that you approve:</p>
       <p class="mono wrap">{{ preview.approval.archiveDigest }}</p>

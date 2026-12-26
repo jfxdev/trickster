@@ -1,14 +1,14 @@
 {
   "name": "@trickstarr/provider-testing",
   "version": "0.2.0",
-  "description": "Fakes and conformance checks for Trickster providers",
+  "description": "Fakes and conformance checks for Trickstarr providers",
   "private": true,
   "license": "MIT",
-  "homepage": "https://github.com/jfxdev/trickster/tree/main/packages/provider-testing#readme",
-  "bugs": "https://github.com/jfxdev/trickster/issues",
+  "homepage": "https://github.com/jfxdev/trickstarr/tree/main/packages/provider-testing#readme",
+  "bugs": "https://github.com/jfxdev/trickstarr/issues",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/jfxdev/trickster.git",
+    "url": "git+https://github.com/jfxdev/trickstarr.git",
     "directory": "packages/provider-testing"
   },
   "publishConfig": {

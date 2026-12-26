@@ -4,7 +4,7 @@ import { advertised, categoriesOf } from './categories.js';
 import type { FeedWindow } from './window.js';
 import { document, element, type Xml } from './xml.js';
 
-const NAME = 'Trickster';
+const NAME = 'Trickstarr';
 const TORRENT_TYPE = 'application/x-bittorrent';
 
 /** Says what can be done now: a category only if an enabled provider has it, and no search by identifiers. */
@@ -119,7 +119,7 @@ export function writeFeed({ items, total }: FeedWindow, context: FeedContext): s
         'channel',
         {},
         element('title', {}, NAME),
-        element('description', {}, 'Releases from the providers of this Trickster server'),
+        element('description', {}, 'Releases from the providers of this Trickstarr server'),
         element('link', {}, `${publicUrl}/`),
         element('atom:link', {
           href: `${publicUrl}/torznab/api`,

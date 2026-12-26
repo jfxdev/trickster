@@ -305,7 +305,7 @@ function assertSingleSource(
   providers: z.output<typeof fileSchema>['providers'],
 ): void {
   const issues = [
-    ...(directory === undefined ? [] : ['plugins.directory or TRICKSTER_PLUGIN_DIR']),
+    ...(directory === undefined ? [] : ['plugins.directory or TRICKSTARR_PLUGIN_DIR']),
     ...(allow.length === 0 ? [] : ['plugins.allow']),
     ...Object.entries(providers).flatMap(([id, { enabled }]) =>
       enabled === undefined ? [] : [`providers.${id}.enabled`],
@@ -318,7 +318,7 @@ function assertSingleSource(
 
 /** Precedence: defaults, then the YAML file, then environment variables. */
 export function loadSettings(env: NodeJS.ProcessEnv): Settings {
-  const path = env['TRICKSTER_CONFIG_FILE'];
+  const path = env['TRICKSTARR_CONFIG_FILE'];
   const source =
     path === undefined || path === '' ? { version: CONFIG_SCHEMA_VERSION } : readConfigFile(path);
   const parsed = fileSchema.safeParse(source);
@@ -328,11 +328,11 @@ export function loadSettings(env: NodeJS.ProcessEnv): Settings {
   const file = parsed.data;
   const plugins: PluginSource = {
     directory:
-      fromEnvironment(env, 'TRICKSTER_PLUGIN_DIR', directorySchema) ?? file.plugins.directory,
+      fromEnvironment(env, 'TRICKSTARR_PLUGIN_DIR', directorySchema) ?? file.plugins.directory,
     allow: file.plugins.allow,
   };
   const mode =
-    fromEnvironment(env, 'TRICKSTER_PLUGIN_MODE', modeSchema) ?? file.plugins.mode ?? 'manual';
+    fromEnvironment(env, 'TRICKSTARR_PLUGIN_MODE', modeSchema) ?? file.plugins.mode ?? 'manual';
   if (mode !== 'manual') assertSingleSource(plugins, file.providers);
   const { desired, bundleDirectory } = file.plugins;
   if (mode !== 'declarative' && (desired !== undefined || bundleDirectory !== undefined)) {
@@ -353,25 +353,25 @@ export function loadSettings(env: NodeJS.ProcessEnv): Settings {
   const flag = (value: string) => (value === 'true' ? true : value === 'false' ? false : value);
   const list = (value: string) => value.split(',').map((item) => item.trim());
   return {
-    safeMode: fromEnvironment(env, 'TRICKSTER_SAFE_MODE', z.boolean(), flag) ?? false,
+    safeMode: fromEnvironment(env, 'TRICKSTARR_SAFE_MODE', z.boolean(), flag) ?? false,
     server: {
-      host: fromEnvironment(env, 'TRICKSTER_HOST', hostSchema) ?? file.server.host ?? '127.0.0.1',
-      port: fromEnvironment(env, 'TRICKSTER_PORT', portSchema, digits) ?? file.server.port ?? 8080,
+      host: fromEnvironment(env, 'TRICKSTARR_HOST', hostSchema) ?? file.server.host ?? '127.0.0.1',
+      port: fromEnvironment(env, 'TRICKSTARR_PORT', portSchema, digits) ?? file.server.port ?? 8080,
       publicUrl:
-        fromEnvironment(env, 'TRICKSTER_PUBLIC_URL', publicUrlSchema) ?? file.server.publicUrl,
+        fromEnvironment(env, 'TRICKSTARR_PUBLIC_URL', publicUrlSchema) ?? file.server.publicUrl,
       trustedProxies:
-        fromEnvironment(env, 'TRICKSTER_TRUSTED_PROXIES', proxiesSchema, list) ??
+        fromEnvironment(env, 'TRICKSTARR_TRUSTED_PROXIES', proxiesSchema, list) ??
         file.server.trustedProxies ??
         [],
       allowInsecureHttp:
-        fromEnvironment(env, 'TRICKSTER_ALLOW_INSECURE_HTTP', z.boolean(), flag) ??
+        fromEnvironment(env, 'TRICKSTARR_ALLOW_INSECURE_HTTP', z.boolean(), flag) ??
         file.server.allowInsecureHttp ??
         false,
     },
     api: withDefaults(DEFAULT_API, file.api),
     logging: {
       level:
-        fromEnvironment(env, 'TRICKSTER_LOG_LEVEL', levelSchema) ?? file.logging.level ?? 'info',
+        fromEnvironment(env, 'TRICKSTARR_LOG_LEVEL', levelSchema) ?? file.logging.level ?? 'info',
     },
     scraper: withDefaults(DEFAULT_LIMITS, file.scraper),
     search: withDefaults(DEFAULT_SEARCH, file.search),
@@ -383,7 +383,7 @@ export function loadSettings(env: NodeJS.ProcessEnv): Settings {
     pluginStore: {
       mode,
       dataDirectory:
-        fromEnvironment(env, 'TRICKSTER_DATA_DIR', directorySchema) ??
+        fromEnvironment(env, 'TRICKSTARR_DATA_DIR', directorySchema) ??
         file.data.directory ??
         '/data',
       limits: withDefaults(DEFAULT_PLUGIN_STORE, file.plugins.store),

@@ -3,7 +3,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { createFakeClock } from '@trickstarr/provider-testing';
 import type { FastifyPluginCallback } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createApplication, type Application } from '@trickster/server';
+import { createApplication, type Application } from '@trickstarr/server';
 import { createFailureThrottle } from '../src/api/failure-throttle.js';
 import { API_KEY, captureLogs, ENV, PASSWORD } from '../../../tests/support/env.js';
 

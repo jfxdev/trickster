@@ -8,7 +8,7 @@ import { createRedisStore } from '../../src/infrastructure/cache/redis-store.js'
 import { startCaches } from '../support/shared-store.js';
 
 /** A server whose connections this test may cut, such as `redis://127.0.0.1:6379`. Optional. */
-const url = process.env['TRICKSTER_TEST_REDIS_URL'];
+const url = process.env['TRICKSTARR_TEST_REDIS_URL'];
 
 const SHARED = { shareable: () => true };
 

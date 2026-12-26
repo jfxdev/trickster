@@ -2,11 +2,11 @@
 export const PASSWORD = 'correct horse battery staple';
 export const API_KEY = '0f9d2b7c4e1a8c6f5b3d9a2e7c4f1b8d';
 export const ENV: NodeJS.ProcessEnv = {
-  TRICKSTER_PASSWORD: PASSWORD,
-  TRICKSTER_API_KEY: API_KEY,
-  TRICKSTER_PORT: '0',
+  TRICKSTARR_PASSWORD: PASSWORD,
+  TRICKSTARR_API_KEY: API_KEY,
+  TRICKSTARR_PORT: '0',
   // Tests have no proxy that ends TLS. Those about TLS set this back.
-  TRICKSTER_ALLOW_INSECURE_HTTP: 'true',
+  TRICKSTARR_ALLOW_INSECURE_HTTP: 'true',
 };
 
 export function captureLogs() {

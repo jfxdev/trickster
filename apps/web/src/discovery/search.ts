@@ -1,4 +1,4 @@
-import type { SearchRequestDto, SearchResponseDto } from '@trickster/server/contract';
+import type { SearchRequestDto, SearchResponseDto } from '@trickstarr/server/contract';
 import { computed, reactive, readonly, ref, shallowRef } from 'vue';
 import type { ApiError } from '../api/client.js';
 import { fetchProviders, search, type Provider } from '../api/endpoints.js';

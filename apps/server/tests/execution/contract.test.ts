@@ -21,7 +21,7 @@ import {
   type ProviderCall,
   type ProviderExecutor,
   type ProviderRequest,
-} from '@trickster/server';
+} from '@trickstarr/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   after,

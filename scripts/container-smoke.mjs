@@ -18,15 +18,15 @@ const ADMIN_PROBE = readFileSync(path('tests/container/admin-probe.mjs'), 'utf8'
 const PORT = process.env.SMOKE_PORT ?? '18080';
 const password = randomBytes(18).toString('base64url');
 const apiKey = randomBytes(32).toString('hex');
-const project = `trickster-smoke-${randomBytes(3).toString('hex')}`;
+const project = `trickstarr-smoke-${randomBytes(3).toString('hex')}`;
 const env = {
   ...process.env,
-  TRICKSTER_IMAGE: image,
-  TRICKSTER_PASSWORD: password,
-  TRICKSTER_API_KEY: apiKey,
-  TRICKSTER_HTTP_PORT: PORT,
+  TRICKSTARR_IMAGE: image,
+  TRICKSTARR_PASSWORD: password,
+  TRICKSTARR_API_KEY: apiKey,
+  TRICKSTARR_HTTP_PORT: PORT,
   // There is no proxy with TLS here. That operators are refused without is checked with the plugin store.
-  TRICKSTER_ALLOW_INSECURE_HTTP: 'true',
+  TRICKSTARR_ALLOW_INSECURE_HTTP: 'true',
 };
 
 function docker(args, { input, status = 0 } = {}) {
@@ -37,7 +37,7 @@ function docker(args, { input, status = 0 } = {}) {
 }
 const compose = (args, options) =>
   docker(['compose', '-p', project, '-f', path('docker/compose.yaml'), ...args], options);
-const inside = (command, options) => compose(['exec', '-T', 'trickster', ...command], options);
+const inside = (command, options) => compose(['exec', '-T', 'trickstarr', ...command], options);
 
 const report = { image };
 async function check(name, work) {
@@ -58,7 +58,7 @@ function inspectImage() {
     [],
   );
   const history = docker(['history', '--no-trunc', '--format', '{{.CreatedBy}}', image]).stdout;
-  assert.doesNotMatch(history, /TRICKSTER_(PASSWORD|API_KEY)|no-sandbox/);
+  assert.doesNotMatch(history, /TRICKSTARR_(PASSWORD|API_KEY)|no-sandbox/);
   report.architecture = architecture;
 }
 
@@ -97,18 +97,21 @@ function rejectsConfiguration() {
 
   const missing = start();
   assert.match(missing, /SECRETS_INVALID/);
-  assert.match(missing, /TRICKSTER_PASSWORD is required/);
-  assert.match(missing, /TRICKSTER_API_KEY is required/);
-  assert.match(start('TRICKSTER_PASSWORD=short', `TRICKSTER_API_KEY=${apiKey}`), /at least 12/);
+  assert.match(missing, /TRICKSTARR_PASSWORD is required/);
+  assert.match(missing, /TRICKSTARR_API_KEY is required/);
+  assert.match(start('TRICKSTARR_PASSWORD=short', `TRICKSTARR_API_KEY=${apiKey}`), /at least 12/);
 
   const placeholder = 'change-me-change-me-change-me-change-me';
-  const weak = start(`TRICKSTER_PASSWORD=${password}`, `TRICKSTER_API_KEY=${placeholder}`);
+  const weak = start(`TRICKSTARR_PASSWORD=${password}`, `TRICKSTARR_API_KEY=${placeholder}`);
   assert.match(weak, /insecure default/);
   assert.equal(weak.includes(placeholder), false, 'the rejected key was printed');
-  assert.match(start(`TRICKSTER_PASSWORD=${apiKey}`, `TRICKSTER_API_KEY=${apiKey}`), /must differ/);
+  assert.match(
+    start(`TRICKSTARR_PASSWORD=${apiKey}`, `TRICKSTARR_API_KEY=${apiKey}`),
+    /must differ/,
+  );
 
-  const valid = [`TRICKSTER_PASSWORD=${password}`, `TRICKSTER_API_KEY=${apiKey}`];
-  assert.match(start(...valid, 'TRICKSTER_PORT=http'), /CONFIG_INVALID/);
+  const valid = [`TRICKSTARR_PASSWORD=${password}`, `TRICKSTARR_API_KEY=${apiKey}`];
+  assert.match(start(...valid, 'TRICKSTARR_PORT=http'), /CONFIG_INVALID/);
 }
 
 const get = (route, headers = {}) =>
@@ -301,7 +304,7 @@ function syntheticPlugin() {
     configSchema: { type: 'object', additionalProperties: false },
     maintainers: [{ name: 'Nobody' }],
   });
-  const directory = mkdtempSync(join(tmpdir(), 'trickster-smoke-'));
+  const directory = mkdtempSync(join(tmpdir(), 'trickstarr-smoke-'));
   try {
     writeFileSync(join(directory, 'manifest.json'), manifest);
     writeFileSync(
@@ -330,10 +333,10 @@ async function ownsItsStore() {
     '--read-only',
     '--tmpfs=/tmp',
     `--volume=${volume}:/data`,
-    '--env=TRICKSTER_PASSWORD',
-    '--env=TRICKSTER_API_KEY',
-    '--env=TRICKSTER_PLUGIN_MODE=managed',
-    '--env=TRICKSTER_TRUSTED_PROXIES=127.0.0.1',
+    '--env=TRICKSTARR_PASSWORD',
+    '--env=TRICKSTARR_API_KEY',
+    '--env=TRICKSTARR_PLUGIN_MODE=managed',
+    '--env=TRICKSTARR_TRUSTED_PROXIES=127.0.0.1',
   ];
   const ready = "const r = await fetch('http://127.0.0.1:8080/readyz'); process.exit(r.ok ? 0 : 1)";
   const starts = async (name) => {
@@ -373,7 +376,7 @@ async function ownsItsStore() {
 }
 
 function stops() {
-  const id = compose(['ps', '-q', 'trickster']).stdout;
+  const id = compose(['ps', '-q', 'trickstarr']).stdout;
   const started = performance.now();
   compose(['stop']);
   report.shutdownMs = Math.round(performance.now() - started);
@@ -391,13 +394,13 @@ function stops() {
   compose(['up', '-d', '--no-build', '--wait', '--wait-timeout', '30']);
   inside(['test', '-f', '/data/kept']);
   compose(['kill', '-s', 'SIGINT']);
-  const again = compose(['ps', '-aq', 'trickster']).stdout;
+  const again = compose(['ps', '-aq', 'trickstarr']).stdout;
   assert.equal(docker(['wait', again]).stdout, '0');
 }
 
 /** With the Redis profile and both credentials in files, which are then exchanged. */
 async function readsSecretFiles() {
-  const directory = mkdtempSync(join(tmpdir(), 'trickster-smoke-secrets-'));
+  const directory = mkdtempSync(join(tmpdir(), 'trickstarr-smoke-secrets-'));
   const redisPassword = randomBytes(24).toString('hex');
   const secrets = [password, apiKey, redisPassword];
   const store = (newPassword, newKey) => {
@@ -407,12 +410,12 @@ async function readsSecretFiles() {
     secrets.push(newPassword, newKey);
   };
   const variables = {
-    TRICKSTER_SECRETS_DIR: directory,
-    TRICKSTER_REDIS_PASSWORD: redisPassword,
-    TRICKSTER_REDIS_URL: `redis://:${redisPassword}@redis:6379`,
+    TRICKSTARR_SECRETS_DIR: directory,
+    TRICKSTARR_REDIS_PASSWORD: redisPassword,
+    TRICKSTARR_REDIS_URL: `redis://:${redisPassword}@redis:6379`,
     // What the files replace must not matter, and must not reach the container.
-    TRICKSTER_PASSWORD: 'unused-password-of-the-environment',
-    TRICKSTER_API_KEY: '',
+    TRICKSTARR_PASSWORD: 'unused-password-of-the-environment',
+    TRICKSTARR_API_KEY: '',
   };
   const both = (args, options) =>
     compose(['-f', path('docker/compose.secrets.yaml'), '--profile', 'redis', ...args], options);
@@ -442,12 +445,12 @@ async function readsSecretFiles() {
     await reachable();
     assert.equal(await statusWith(first[1]), 200);
     assert.equal(await operatorStatus(first[0]), 200);
-    const inspected = docker(['inspect', both(['ps', '-q', 'trickster']).stdout]).stdout;
-    for (const secret of [...first, variables.TRICKSTER_PASSWORD]) {
+    const inspected = docker(['inspect', both(['ps', '-q', 'trickstarr']).stdout]).stdout;
+    for (const secret of [...first, variables.TRICKSTARR_PASSWORD]) {
       assert.equal(inspected.includes(secret), false, 'docker inspect shows a secret');
     }
 
-    assert.match(both(['logs', 'trickster']).output, /redis cache connected/);
+    assert.match(both(['logs', 'trickstarr']).output, /redis cache connected/);
     const [redis] = JSON.parse(docker(['inspect', both(['ps', '-q', 'redis']).stdout]).stdout);
     assert.deepEqual(redis.HostConfig.PortBindings ?? {}, {}, 'Redis has a port on the host');
     assert.deepEqual(redis.Mounts, [], 'Redis has a volume');
@@ -456,7 +459,7 @@ async function readsSecretFiles() {
     assert.match(cli('-e', 'REDISCLI_AUTH='), /NOAUTH/);
 
     store(...second);
-    both(['restart', 'trickster']);
+    both(['restart', 'trickstarr']);
     both(start);
     await reachable();
     assert.equal(await statusWith(second[1]), 200);

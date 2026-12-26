@@ -17,7 +17,7 @@ const TARGETS = {
 
 const {
   GITHUB_API_URL: api = 'https://api.github.com',
-  GITHUB_REPOSITORY: repository = 'jfxdev/trickster',
+  GITHUB_REPOSITORY: repository = 'jfxdev/trickstarr',
   GITHUB_TOKEN: token,
   GITHUB_OUTPUT: outputs,
 } = process.env;

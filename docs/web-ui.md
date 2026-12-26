@@ -1,7 +1,7 @@
 # Web UI
 
-Open the address of the service and sign in with `TRICKSTER_PASSWORD`. **Signing in needs HTTPS,** or
-`TRICKSTER_ALLOW_INSECURE_HTTP=true` while you use it as `http://127.0.0.1:8080/` on the same machine: see
+Open the address of the service and sign in with `TRICKSTARR_PASSWORD`. **Signing in needs HTTPS,** or
+`TRICKSTARR_ALLOW_INSECURE_HTTP=true` while you use it as `http://127.0.0.1:8080/` on the same machine: see
 [Behind a reverse proxy](reverse-proxy.md#operators-need-tls). The UI is part of the server and needs no other setting, no
 second container and no connection to anywhere else. The reasons for how it works are in
 [ADR 020](adr/020-web-ui.md) and [ADR 021](adr/021-operator-sessions.md).
@@ -29,9 +29,9 @@ The works and sources in the pictures are invented.
 - A provider that fails does not fail the search. **Partial results** says who failed, why, and when to try again.
 - The number in front of a release is its [relevance](search.md), from 0 to 1000. Open the release to see what it is
   made of.
-- **Declared** is an info hash that the source states and nobody has checked. **Verified** means that Trickster has
+- **Declared** is an info hash that the source states and nobody has checked. **Verified** means that Trickstarr has
   computed it from torrent metadata. Neither says that the content is safe or what its name promises.
-- _Get the artifact_ resolves the release, and then offers the magnet link or the `.torrent` file. Trickster never
+- _Get the artifact_ resolves the release, and then offers the magnet link or the `.torrent` file. Trickstarr never
   downloads content.
 - Artwork is not loaded, because that would tell its server about you. Its address is shown as text.
 - The search is not part of the address and is not stored. It stays while you look at other pages, and a reload or
@@ -55,8 +55,8 @@ state and any reconciliation error. Deploy changes through the configuration fil
    | Statement                      | What it means                                                                          |
    | ------------------------------ | -------------------------------------------------------------------------------------- |
    | **Integrity verified**         | The archive has the digest that the source publishes or you entered. It may be harmful |
-   | **Publisher not verified**     | Nobody has established who made it. Trickster cannot do this, so it is always there    |
-   | **Operator approval required** | The decision is yours. The plugin runs as trusted code inside the Trickster process    |
+   | **Publisher not verified**     | Nobody has established who made it. Trickstarr cannot do this, so it is always there   |
+   | **Operator approval required** | The decision is yours. The plugin runs as trusted code inside the Trickstarr process   |
 
 3. **Installed.** A new plugin is disabled until you enable it. Another version of an installed plugin is not used until
    you choose it.
@@ -76,7 +76,7 @@ restart.
 | **Stopped, still loaded**  | It is unavailable. Its code stays in the process until the restart              |
 | **Disabled**               | It is not loaded                                                                |
 
-- **Restart required** stays until you restart the container or service. Trickster cannot do that itself, so there is no
+- **Restart required** stays until you restart the container or service. Trickstarr cannot do that itself, so there is no
   button for it.
 - Disabling and removing take effect at once. Enabling again does not undo this before a restart.
 - Rolling back goes to the previous version only, once.
@@ -107,7 +107,7 @@ See [Provider diagnostics](provider-diagnostics.md) for details and Swagger acce
 
 ## Signing in
 
-- A session ends after 2 hours without use, after 12 hours in any case, when the browser is closed, and when Trickster
+- A session ends after 2 hours without use, after 12 hours in any case, when the browser is closed, and when Trickstarr
   restarts.
 - Ten wrong passwords from one address within a minute block that address for the rest of the minute, together with
   those at `/docs`.
@@ -129,9 +129,9 @@ See [Provider diagnostics](provider-diagnostics.md) for details and Swagger acce
 ## Develop
 
 ```sh
-export TRICKSTER_ALLOW_INSECURE_HTTP=true
+export TRICKSTARR_ALLOW_INSECURE_HTTP=true
 pnpm build && pnpm start            # the server, on port 8080
-pnpm --filter @trickster/web dev    # the UI, on port 5173, with /ui/api passed on to the server
+pnpm --filter @trickstarr/web dev    # the UI, on port 5173, with /ui/api passed on to the server
 ```
 
 | Where                            | What                                                            |
@@ -144,7 +144,7 @@ pnpm --filter @trickster/web dev    # the UI, on port 5173, with /ui/api passed 
 | `apps/web/tests/components`      | The application against fake answers. Fast                      |
 | `apps/web/tests/browser`         | The compiled application with the real server in a real browser |
 
-The browser tests take the Chromium that `playwright-core` finds, or the one named by `TRICKSTER_TEST_BROWSER`.
-`TRICKSTER_TEST_WEBKIT=true` runs the scenario of the plugins in WebKit as well, which CI does. Install it with
-`pnpm --filter @trickster/server exec playwright-core install --with-deps webkit`.
+The browser tests take the Chromium that `playwright-core` finds, or the one named by `TRICKSTARR_TEST_BROWSER`.
+`TRICKSTARR_TEST_WEBKIT=true` runs the scenario of the plugins in WebKit as well, which CI does. Install it with
+`pnpm --filter @trickstarr/server exec playwright-core install --with-deps webkit`.
 `pnpm check:bundle` compares the size of the build with its budget.

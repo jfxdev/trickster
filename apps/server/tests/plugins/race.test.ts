@@ -1,6 +1,6 @@
 import { cpSync, renameSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
-import { directoryProviderLoader } from '@trickster/server';
+import { directoryProviderLoader } from '@trickstarr/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { pluginDirectory } from '../../../../tests/support/plugin-directory.js';
 

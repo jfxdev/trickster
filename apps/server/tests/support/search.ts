@@ -12,7 +12,7 @@ import {
   type SearchRequest,
   type SearchResponse,
   type SearchSettings,
-} from '@trickster/server';
+} from '@trickstarr/server';
 import { createCounters } from '../../src/application/instrumentation.js';
 import { createReleaseGuid } from '../../src/application/identity/release-guid.js';
 import { createIdentityLedger } from '../../src/application/identity/verified-identities.js';

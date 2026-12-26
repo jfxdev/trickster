@@ -6,7 +6,7 @@ Status: accepted (issue #39). [Managing plugins](#managing-plugins) was added in
 
 The operator needs more than an API: a place to search, to see how providers behave and, later, to manage plugins and
 run diagnostics (#12, #14, #17). Everything must stay in one image, one process and one port, without a second
-runtime. Trickster should feel like a precision tool: discreet, fast and quiet, with the search in front.
+runtime. Trickstarr should feel like a precision tool: discreet, fast and quiet, with the search in front.
 
 The first phase delivered the shell, signing in, discovery with resolution, and an overview. The second one added
 managing plugins.
@@ -19,7 +19,7 @@ How the operator signs in is a decision of its own: [ADR 021](021-operator-sessi
 Vue 3 with the Composition API, strict TypeScript, Vue Router, and Vite, compiled to static files. There is no server
 rendering and no state library: one search and one session are two small modules with refs.
 
-- **It uses the DTOs of the server and none of its code.** `@trickster/server/contract` exports types and nothing else.
+- **It uses the DTOs of the server and none of its code.** `@trickstarr/server/contract` exports types and nothing else.
   The boundary rule refuses any other import from the server, the SDK or Node.js, also in `.vue` files.
 - **It calls the same routes as every client,** mounted once more under `/ui/api/v1` (ADR 021). So there is no second
   contract for searches, resolutions or providers. `/ui/api` adds only the session, the state of the service and
@@ -71,7 +71,7 @@ color. The components use native elements and scoped styles.
 - Panels keep the focus and give it back. New pages move it to their content. Motion is short and gone if the system
   asks for less.
 - Wit belongs to empty pages. **Warnings and errors say exactly what is the matter,** with the code and the request ID.
-- The symbol is `VenetianMask` of Lucide beside the wordmark `trickster.`, in the navigation, on the sign-in page, as
+- The symbol is `VenetianMask` of Lucide beside the wordmark `trickstarr.`, in the navigation, on the sign-in page, as
   favicon and in the README.
 
 ### Managing plugins

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { PluginPreflightDto, ServiceStatusDto } from '@trickster/server/contract';
+import type { PluginPreflightDto, ServiceStatusDto } from '@trickstarr/server/contract';
 import { ref, shallowRef } from 'vue';
 import type { ApiError } from '../api/client.js';
 import {

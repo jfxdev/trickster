@@ -1,14 +1,14 @@
 {
   "name": "@trickstarr/sdk",
   "version": "0.2.0",
-  "description": "Provider contract for Trickster",
+  "description": "Provider contract for Trickstarr",
   "private": true,
   "license": "MIT",
-  "homepage": "https://github.com/jfxdev/trickster/tree/main/packages/sdk#readme",
-  "bugs": "https://github.com/jfxdev/trickster/issues",
+  "homepage": "https://github.com/jfxdev/trickstarr/tree/main/packages/sdk#readme",
+  "bugs": "https://github.com/jfxdev/trickstarr/issues",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/jfxdev/trickster.git",
+    "url": "git+https://github.com/jfxdev/trickstarr.git",
     "directory": "packages/sdk"
   },
   "publishConfig": {

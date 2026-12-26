@@ -12,7 +12,7 @@ import { signedIn, uiDirectory } from './ui.js';
 
 export type Access = 'password' | 'session';
 /** Against requests from other sites, for whoever has the password. */
-export const CSRF = { 'x-trickster-csrf': '1' };
+export const CSRF = { 'x-trickstarr-csrf': '1' };
 export const GZIP = { 'content-type': 'application/gzip' };
 
 export const codeOf = (response: Pick<LightMyRequestResponse, 'json'>): string =>
@@ -37,7 +37,7 @@ export function createAdminHarness() {
     const started = await harness.start({
       uiDirectory: files.directory,
       ...options,
-      env: { TRICKSTER_PLUGIN_MODE: 'managed', TRICKSTER_DATA_DIR: data.root, ...options.env },
+      env: { TRICKSTARR_PLUGIN_MODE: 'managed', TRICKSTARR_DATA_DIR: data.root, ...options.env },
     });
     const { app } = started;
     const root = access === 'password' ? '/admin/v1' : '/ui/api';

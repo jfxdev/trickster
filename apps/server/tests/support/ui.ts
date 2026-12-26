@@ -6,11 +6,11 @@ import { PASSWORD } from '../../../../tests/support/env.js';
 import type { SessionStateDto } from '../../src/contract.js';
 
 export const PAGE = '<!doctype html><head><base href="./" /></head><body>page-of-the-ui</body>';
-export const SCRIPT = `export const text = '${'trickster '.repeat(40)}';`;
+export const SCRIPT = `export const text = '${'trickstarr '.repeat(40)}';`;
 
 /** What a build of the web UI looks like to the server. */
 export function uiDirectory(files: Readonly<Record<string, string>> = {}) {
-  const directory = mkdtempSync(join(tmpdir(), 'trickster-ui-'));
+  const directory = mkdtempSync(join(tmpdir(), 'trickstarr-ui-'));
   const all = {
     'index.html': PAGE,
     'favicon.svg': '<svg xmlns="http://www.w3.org/2000/svg" />',

@@ -46,7 +46,7 @@ it('shows declarative plugins and their digests without management actions', asy
     const { pin } = declarativeBundle(data.base, 'declared');
     const { open } = await ui.start({
       sources: [],
-      env: { TRICKSTER_PLUGIN_MODE: 'declarative', TRICKSTER_DATA_DIR: data.root },
+      env: { TRICKSTARR_PLUGIN_MODE: 'declarative', TRICKSTARR_DATA_DIR: data.root },
       settings: { plugins: { bundleDirectory: data.base, desired: [pin] } },
     });
     const { page, complaints } = await open('/ui/plugins');
@@ -189,7 +189,7 @@ describe('the session', () => {
 
 describe('the connection', () => {
   isolated('has to be encrypted unless the operator has decided otherwise', async () => {
-    const { open } = await ui.start({ env: { TRICKSTER_ALLOW_INSECURE_HTTP: 'false' } });
+    const { open } = await ui.start({ env: { TRICKSTARR_ALLOW_INSECURE_HTTP: 'false' } });
     const { page } = await open();
     await page.getByText('TLS_REQUIRED').waitFor();
     expect(await page.getByLabel('Password').count()).toBe(0);
@@ -197,7 +197,7 @@ describe('the connection', () => {
 
   isolated('works through a proxy with TLS, where the cookie is for TLS only', async () => {
     const { open } = await ui.start({
-      env: { TRICKSTER_ALLOW_INSECURE_HTTP: 'false', TRICKSTER_TRUSTED_PROXIES: '127.0.0.1' },
+      env: { TRICKSTARR_ALLOW_INSECURE_HTTP: 'false', TRICKSTARR_TRUSTED_PROXIES: '127.0.0.1' },
     });
     const { page, complaints } = await open('/ui/', { ignoreHTTPSErrors: true });
     await page.getByText('TLS_REQUIRED').waitFor();
@@ -308,9 +308,9 @@ isolated('checks, downloads and restores managed state in the signed-in safe-mod
     const service = await ui.start({
       sources: [],
       env: {
-        TRICKSTER_PLUGIN_MODE: 'managed',
-        TRICKSTER_DATA_DIR: data.root,
-        TRICKSTER_SAFE_MODE: 'true',
+        TRICKSTARR_PLUGIN_MODE: 'managed',
+        TRICKSTARR_DATA_DIR: data.root,
+        TRICKSTARR_SAFE_MODE: 'true',
       },
     });
     const { page, complaints } = await service.open('/ui/plugins');
@@ -321,7 +321,7 @@ isolated('checks, downloads and restores managed state in the signed-in safe-mod
 
     const link = page.getByRole('link', { name: 'Download backup' });
     const [download] = await Promise.all([page.waitForEvent('download'), link.click()]);
-    expect(download.suggestedFilename()).toBe('trickster-plugins.backup');
+    expect(download.suggestedFilename()).toBe('trickstarr-plugins.backup');
     const buffer = readFileSync(await download.path());
     await page.getByRole('button', { name: 'Migrate lockfile to v2' }).click();
     await page.getByText(/lockfile schema 2/).waitFor();

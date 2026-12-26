@@ -94,7 +94,7 @@ describe('/openapi.json', () => {
   it('contains no credential, address or path of this installation', async () => {
     const { get } = await start();
     const { body } = await get('/openapi.json', basic());
-    for (const secret of [API_KEY, PASSWORD, 'trickster.example', '/tmp', 'yaml']) {
+    for (const secret of [API_KEY, PASSWORD, 'trickstarr.example', '/tmp', 'yaml']) {
       expect(body).not.toContain(secret);
     }
   });
@@ -118,7 +118,7 @@ describe('the description of administration', () => {
         expect(headers, `${method} ${path}`).toEqual(
           method === 'get'
             ? []
-            : [expect.objectContaining({ name: 'x-trickster-csrf', required: true })],
+            : [expect.objectContaining({ name: 'x-trickstarr-csrf', required: true })],
         );
         const media = path.endsWith('/upload')
           ? 'application/gzip'
