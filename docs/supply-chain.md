@@ -94,7 +94,7 @@ without a new version, CI warns and npm keeps what it has.
 `release.yml` checks this in every run and lists what is missing. What cannot be confirmed counts as a blocker.
 `pnpm check:release` lists the settings, the recorded blockers and the state of the packages, for your files. It does
 **not** look at the gates of a commit, `check:browser --strict`, or the smoke test and scan of the image with its version:
-see the runs of _Candidate_ and _Release_ for these. It needs Node.js 22.18 or later.
+see the runs of _Candidate_ and _Release_ for these.
 
 | For        | Condition                                                                                          |
 | ---------- | -------------------------------------------------------------------------------------------------- |
