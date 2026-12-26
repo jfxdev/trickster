@@ -4,6 +4,7 @@ import { createReleaseGuid } from './application/identity/release-guid.js';
 import { createIdentityLedger } from './application/identity/verified-identities.js';
 import type { Instrumentation } from './application/instrumentation.js';
 import type { ProviderIdentity } from './application/execution/provider-executor.js';
+import type { CacheUsage } from './application/metrics/service-metrics.js';
 import type { ProviderCalls } from './application/provider-calls.js';
 import { createProviderHealth, type ProviderHealthService } from './application/provider-health.js';
 import type { ProviderRegistry } from './application/provider-registry.js';
@@ -35,6 +36,8 @@ export interface SearchRuntime {
   readonly search: SearchService;
   readonly health: ProviderHealthService;
   readonly resolution: ArtifactResolutionService;
+  /** What the memory caches of search and resolution hold. */
+  usage(): { readonly search: CacheUsage; readonly releases: CacheUsage };
   /** Accepts no more searches. What is running goes on. */
   refuse(): void;
   /** Gives up the connection to a shared cache. */
@@ -89,7 +92,7 @@ export function createSearchRuntime(options: SearchRuntimeOptions): SearchRuntim
   // Its own key too, so that a GUID, which clients keep, matches nothing else.
   const guidKey = secrets.apiKey.deriveKey('release-guid');
   const guidOf = createReleaseGuid(createTokenSealer({ encryption: guidKey, digest: guidKey }));
-  const { resolution, publish } = createResolutionRuntime({
+  const { resolution, publish, usage } = createResolutionRuntime({
     ...options,
     identities,
     guidOf,
@@ -122,6 +125,7 @@ export function createSearchRuntime(options: SearchRuntimeOptions): SearchRuntim
     search,
     resolution,
     health: createProviderHealth({ ...shared, store: memory, settings: settings.cache }),
+    usage: () => ({ search: memory.stats(), releases: usage() }),
     refuse: () => {
       search.close();
     },

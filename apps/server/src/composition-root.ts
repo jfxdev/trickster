@@ -6,13 +6,19 @@ import { createAcquisition } from './acquisition-composition.js';
 import { createApi } from './api-composition.js';
 import { createProviderCaches } from './application/cache/provider-caches.js';
 import { PROVIDER_CACHE_SHARE } from './application/cache/settings.js';
-import { createCounters, type Counters } from './application/instrumentation.js';
+import {
+  createCounters,
+  type Counters,
+  type Instrumentation,
+} from './application/instrumentation.js';
 import { DRAIN_GRACE_MS } from './application/execution/provider-executor.js';
 import { createRefusalLog, noticeRefusals } from './application/execution/refusals.js';
 import type { SourceStatus } from './application/network/governor.js';
 import type { ProviderLoader, ScraperFactory } from './application/ports.js';
 import type { PluginAcquisition } from './application/plugins/acquisition/plugin-acquisition.js';
 import type { PluginManager } from './application/plugins/plugin-manager.js';
+import { createMetricsRecorder } from './application/metrics/recorder.js';
+import { createServiceMetrics } from './application/metrics/service-metrics.js';
 import { createProviderCalls, type ProviderCalls } from './application/provider-calls.js';
 import {
   createDiagnosticHistory,
@@ -27,9 +33,11 @@ import { createMemoryStore } from './infrastructure/cache/memory-store.js';
 import { AppError } from './domain/errors.js';
 import { ajvConfigValidator } from './infrastructure/config-validator.js';
 import { loadSettings, type Settings } from './infrastructure/config.js';
+import { createCorrelation, type Correlation } from './infrastructure/correlation.js';
 import { createInProcessExecutor } from './infrastructure/execution/in-process-executor.js';
 import { createRootLogger, createScopedLogger } from './infrastructure/logger.js';
 import { directoryProviderLoader } from './infrastructure/plugins/directory-provider-loader.js';
+import { processStats } from './infrastructure/process-stats.js';
 import { loadSecrets } from './infrastructure/secrets.js';
 import {
   createNetworkRuntime,
@@ -80,7 +88,7 @@ export interface Application {
    * unprotected.
    */
   readonly acquisition: PluginAcquisition | undefined;
-  /** Counts of what search and caches did. Publishing them is up to #9. */
+  /** Counts of what search and caches did, for diagnostics. `/metrics` publishes more. */
   readonly counters: Pick<Counters, 'snapshot'>;
   /** Operational state of every source. Not the same as liveness or readiness. */
   sources(): readonly SourceStatus[];
@@ -96,6 +104,7 @@ interface Foundation {
   readonly configured: Settings;
   readonly clock: Clock;
   readonly root: ReturnType<typeof createRootLogger>;
+  readonly correlation: Correlation;
   readonly startup: PluginStartup<Awaited<ReturnType<typeof registerProviders>>>;
 }
 
@@ -112,7 +121,8 @@ export async function createApplication(options: ApplicationOptions): Promise<Ap
   ) {
     throw new AppError('CONFIG_INVALID', 'The plugin store cannot be combined with a loader');
   }
-  const logger = createScopedLogger(root);
+  const correlation = createCorrelation();
+  const logger = createScopedLogger(root, undefined, correlation.current);
   const startup = await preparePlugins({
     settings: configured,
     clock,
@@ -127,7 +137,8 @@ export async function createApplication(options: ApplicationOptions): Promise<Ap
       }),
   });
   try {
-    return await assemble(options, { secrets, configured, clock, root, startup });
+    const foundation = { secrets, configured, clock, root, correlation, startup };
+    return await assemble(options, foundation);
   } catch (error) {
     // Nobody gets an application to stop, and the next attempt needs the store.
     await startup.close();
@@ -137,9 +148,12 @@ export async function createApplication(options: ApplicationOptions): Promise<Ap
 
 async function assemble(
   options: ApplicationOptions,
-  { secrets, configured, clock, root, startup }: Foundation,
+  { secrets, configured, clock, root, correlation, startup }: Foundation,
 ): Promise<Application> {
   const { env } = options;
+  const scopedLogger = (providerId?: string) =>
+    createScopedLogger(root, providerId, correlation.current);
+  const metrics = createMetricsRecorder();
   const registration =
     startup.registration ??
     (await registerProviders({
@@ -148,7 +162,7 @@ async function assemble(
         directoryProviderLoader(startup.source),
       settings: startup.providers,
       validator: ajvConfigValidator,
-      logger: createScopedLogger(root),
+      logger: scopedLogger(),
     }));
   const settings: Settings = { ...configured, providers: startup.providers };
   const { registry } = registration;
@@ -158,11 +172,11 @@ async function assemble(
           ...options.network,
           limits: settings.scraper,
           clock,
-          logger: createScopedLogger(root),
+          logger: scopedLogger(),
           env,
+          record: metrics.record,
         })
       : undefined;
-  const providerLogger = (providerId: string) => createScopedLogger(root, providerId);
   const providerStore = createMemoryStore({
     clock,
     maxBytes: Math.floor(settings.cache.maxBytes * PROVIDER_CACHE_SHARE),
@@ -171,25 +185,32 @@ async function assemble(
   const refusals = createRefusalLog();
   const contexts: ContextDependencies = {
     clock,
-    logger: providerLogger,
+    logger: scopedLogger,
     scrapers: noticeRefusals(
       options.scrapers ?? (network as NonNullable<typeof network>).scrapers,
       refusals,
     ),
-    caches: createProviderCaches(providerStore, providerLogger),
+    caches: createProviderCaches(providerStore, scopedLogger),
   };
   const executor = createInProcessExecutor({ registration, contexts });
   const counters = createCounters();
+  const instrumentation: Instrumentation = {
+    record: (event) => {
+      counters.record(event);
+      metrics.record(event);
+    },
+  };
   const history = createDiagnosticHistory(clock);
   const calls = createProviderCalls({
     executor,
     clock,
     instrumentation: {
       record: (event) => {
-        counters.record(event);
+        instrumentation.record(event);
         history.record(event);
       },
     },
+    record: metrics.record,
     refusals,
     limits: settings.search,
   });
@@ -204,19 +225,19 @@ async function assemble(
           manager: plugins,
           network: options.network,
           clock,
-          logger: createScopedLogger(root),
+          logger: scopedLogger(),
         });
 
   const pins = new Map(startup.source.allow.map((pin) => [pin.id, pin]));
   const searching = createSearchRuntime({
     calls,
     pins,
-    instrumentation: counters,
+    instrumentation,
     registry,
     settings,
     secrets,
     clock,
-    logger: createScopedLogger(root),
+    logger: scopedLogger(),
   });
   const sources = (): readonly SourceStatus[] =>
     registry.list().map((entry) => {
@@ -250,6 +271,21 @@ async function assemble(
       clock,
       logger: root,
       isReady: () => ready,
+      metrics: createServiceMetrics({
+        recorder: metrics,
+        version: SERVER_VERSION,
+        isReady: () => ready,
+        providers: () => calls.providers(),
+        sources,
+        queues: () => ({
+          providers: calls.load(),
+          ...(network === undefined ? {} : { sources: network.load() }),
+        }),
+        caches: () => ({ ...searching.usage(), providers: providerStore.stats() }),
+        process: processStats,
+      }),
+      record: metrics.record,
+      correlate: correlation.run,
       admin: {
         maintenance: startup.maintenance,
         diagnostics: createProviderDiagnostics({ calls, counters, history, network }),

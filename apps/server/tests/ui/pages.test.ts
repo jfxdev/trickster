@@ -118,8 +118,7 @@ describe('other interfaces', () => {
   it.each([
     ['/healthz', {}, 200],
     ['/readyz', {}, 200],
-    // Not implemented yet, but reserved.
-    ['/metrics', KEY, 404],
+    ['/metrics', KEY, 200],
     ['/api', KEY, 404],
     ['/api/v1/unknown', KEY, 404],
     ['/admin', basic(), 404],

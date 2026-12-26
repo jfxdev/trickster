@@ -206,6 +206,20 @@ Real devices with iOS have not been tried.
 
 The command line of the original issue is postponed until after the MVP.
 
+## #9 Metrics and logs
+
+Only this part of #9. What needs the container image is still open.
+
+| Criterion                                              | Implementation                               | Evidence                                                                   |
+| ------------------------------------------------------ | -------------------------------------------- | -------------------------------------------------------------------------- |
+| Provider latency and errors, pools, cache, resolutions | `application/metrics` (ADR 028)              | `api/metrics.test.ts`: "counts searches, calls, the cache and resolutions" |
+| Queues, waits, 429, challenges, breaker, refusals      | `governor.ts`, `scheduler.ts`                | "shows a source that refuses"; `policy.test.ts`: "reports its load"        |
+| Bounded labels, no queries or secrets                  | Fixed sets, route patterns                   | "gives every series once"; the first test above looks for what was asked   |
+| Protected, and available under overload                | `metrics/routes.ts`                          | "takes the API key", "answers when the limits of the API are reached"      |
+| Correlation IDs                                        | `infrastructure/correlation.ts`              | "names the request in everything that is logged because of it"             |
+| Redacted logs, also of libraries, errors and crashes   | `infrastructure/logger.ts`, `run.ts`         | `logger.test.ts`, `run.test.ts`                                            |
+| Health of sources apart from liveness and readiness    | [Metrics, logs and health](observability.md) | "shows a source that refuses": still ready                                 |
+
 ## Measurements
 
 On 4 virtual CPUs with Node.js 22, all synthetic: [searches](adr/004-search-and-cache.md),
@@ -244,11 +258,11 @@ This is a review of the parts named here, not an exhaustive security audit.
 
 ## Left to other issues
 
-| What                                                                 | Issue                         |
-| -------------------------------------------------------------------- | ----------------------------- |
-| Publishing the packages and the image                                | #8                            |
-| Metrics endpoint, benchmarks on low-power hardware, final acceptance | #9                            |
-| Reconciliation                                                       | #13                           |
-| Asking providers for new releases, and by identifiers                | No issue yet; changes the SDK |
-| Developer CLI and a generated template                               | #18                           |
-| Safe mode, which replaces editing the lockfile by hand               | #19                           |
+| What                                                                              | Issue                         |
+| --------------------------------------------------------------------------------- | ----------------------------- |
+| Publishing the packages and the image                                             | #8                            |
+| Benchmarks on low-power hardware, end-to-end tests of the image, final acceptance | #9                            |
+| Reconciliation                                                                    | #13                           |
+| Asking providers for new releases, and by identifiers                             | No issue yet; changes the SDK |
+| Developer CLI and a generated template                                            | #18                           |
+| Safe mode, which replaces editing the lockfile by hand                            | #19                           |

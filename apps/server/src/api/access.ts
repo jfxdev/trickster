@@ -100,6 +100,14 @@ export function checkApiKey(apiKey: CredentialVerifier, presented: unknown) {
   return typeof presented === 'string' && apiKey.matches(presented) ? 'valid' : 'wrong';
 }
 
+/** For Prometheus, which sends a bearer token more easily than a header of its own. */
+export function checkMetricsKey(apiKey: CredentialVerifier, { headers }: FastifyRequest) {
+  const { 'x-api-key': header, authorization = '' } = headers;
+  // Anything but a bearer token is no attempt: browsers repeat the password of `/docs` here on their own.
+  const [, token] = /^bearer +(\S+)$/i.exec(authorization) ?? [];
+  return checkApiKey(apiKey, header ?? token);
+}
+
 /** HTTP Basic (RFC 7617) with the fixed name `admin`. */
 export function checkPassword(password: CredentialVerifier, authorization: string | undefined) {
   if (authorization === undefined) return 'missing';
@@ -123,6 +131,7 @@ function onClose({ raw }: FastifyReply, work: () => void): void {
 export function admitRequests(
   admission: AdmissionControl,
   send: ProblemSender,
+  onRefused: (reason: 'rate' | 'overload') => void,
 ): onRequestAsyncHookHandler {
   return async (_request, reply) => {
     const place = admission.admit();
@@ -133,6 +142,7 @@ export function admitRequests(
       return;
     }
     const { reason, retryAfterMs } = place;
+    onRefused(reason);
     return send(
       reply,
       reason === 'rate'

@@ -4,6 +4,7 @@ import type { ProviderIdentity } from './application/execution/provider-executor
 import type { ReleaseGuid } from './application/identity/release-guid.js';
 import type { IdentityLedger } from './application/identity/verified-identities.js';
 import type { Instrumentation } from './application/instrumentation.js';
+import type { CacheUsage } from './application/metrics/service-metrics.js';
 import type { ProviderCalls } from './application/provider-calls.js';
 import { createKnownReleases } from './application/resolution/known-releases.js';
 import {
@@ -39,6 +40,7 @@ export interface ResolutionRuntime {
   readonly resolution: ArtifactResolutionService;
   /** Issues the public ID of a release that a search returns, and remembers its metadata. */
   readonly publish: PublishRelease;
+  readonly usage: () => CacheUsage;
 }
 
 /** Wires resolution, the references it accepts and what it knows about them. */
@@ -57,12 +59,13 @@ export function createResolutionRuntime(options: ResolutionRuntimeOptions): Reso
     ttlSeconds,
     implementationOf: options.implementationOf,
   });
+  const store = createMemoryStore({
+    clock,
+    maxBytes: Math.floor(settings.cache.maxBytes * KNOWN_RELEASES_SHARE),
+    maxEntries: settings.cache.maxEntries,
+  });
   const known = createKnownReleases({
-    store: createMemoryStore({
-      clock,
-      maxBytes: Math.floor(settings.cache.maxBytes * KNOWN_RELEASES_SHARE),
-      maxEntries: settings.cache.maxEntries,
-    }),
+    store,
     calls,
     keyOf,
     ttlSeconds,
@@ -83,5 +86,6 @@ export function createResolutionRuntime(options: ResolutionRuntimeOptions): Reso
       known.remember(provider, release, refusals);
       return references.issue(provider, release);
     },
+    usage: () => store.stats(),
   });
 }

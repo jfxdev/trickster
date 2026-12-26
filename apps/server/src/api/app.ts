@@ -8,23 +8,28 @@ import Fastify, {
 import { createAdmissionControl } from '../application/admission/admission.js';
 import { ACQUISITION_TIMEOUT_MS } from '../application/plugins/acquisition/limits.js';
 import type { ApiSettings } from '../application/admission/settings.js';
+import type { RecordOperation } from '../application/instrumentation.js';
+import type { ServiceMetrics } from '../application/metrics/service-metrics.js';
 import type { FeedSettings } from '../application/search/feed.js';
 import { MAX_REFERENCE_LENGTH } from '../application/resolution/reference.js';
 import {
   admitRequests,
   checkApiKey,
+  checkMetricsKey,
   checkPassword,
   requireCredential,
   requireCsrfHeader,
   requireTls,
   type CredentialVerifier,
+  type ProblemSender,
 } from './access.js';
 import { createAdminRoutes } from './admin/routes.js';
 import type { AdminServices } from './admin/services.js';
 import { createDiagnosticRoutes } from './diagnostics/routes.js';
 import { describeRoutes, serveDocs } from './docs.js';
 import { INTERNAL_PROBLEM, problemOf, requestProblem, sendProblem } from './errors.js';
-import { createFailureThrottle } from './failure-throttle.js';
+import { createFailureThrottle, DEFAULT_THROTTLE } from './failure-throttle.js';
+import { createMetricsRoutes } from './metrics/routes.js';
 import { createSerializerFactory } from './serializers.js';
 import type { ApiLimits, ApiServices } from './services.js';
 import { sendTorznabProblem } from './torznab/errors.js';
@@ -56,6 +61,10 @@ export interface AppOptions {
   /** Lets operators in without TLS. */
   readonly allowInsecureHttp: boolean;
   readonly isReady: () => boolean;
+  readonly metrics: ServiceMetrics;
+  readonly record: RecordOperation;
+  /** Runs `work` so that whatever is logged because of it names the request. */
+  readonly correlate: (requestId: string, work: () => void) => void;
   /** Plugin administration, at `/admin/v1` and for the web UI. */
   readonly admin: AdminServices;
   /** The web UI at `/ui`. Nothing is served there without it. */
@@ -126,6 +135,7 @@ const probes =
 
 export function buildApp(options: AppOptions) {
   const { clock, apiKey, password, services, limits, publicUrl, trustedProxies } = options;
+  const { record, correlate } = options;
   const app = Fastify({
     loggerInstance: options.logger,
     // Fastify's request logging includes query strings; a safe line is logged below instead.
@@ -156,6 +166,13 @@ export function buildApp(options: AppOptions) {
   endOpenConnections(app);
   for (const schema of namedSchemas()) app.addSchema(schema);
 
+  app.addHook('onRequest', (request, _reply, done) => {
+    correlate(request.id, done);
+  });
+  // Again, because reading a body goes on in the context of the connection.
+  app.addHook('preValidation', (request, _reply, done) => {
+    correlate(request.id, done);
+  });
   app.addHook('onRequest', async (_request, reply) => {
     reply
       .header('cache-control', 'no-store')
@@ -175,13 +192,13 @@ export function buildApp(options: AppOptions) {
     });
   });
   app.addHook('onResponse', async (request, reply) => {
+    const { url: route = 'unmatched' } = request.routeOptions;
+    const { statusCode, elapsedTime } = reply;
+    // Of a request that matches nothing, everything is up to the client.
+    const method = route === 'unmatched' ? 'any' : request.method;
+    record({ type: 'http-request', method, route, statusCode, durationMs: elapsedTime });
     request.log.info(
-      {
-        method: request.method,
-        route: request.routeOptions.url ?? 'unmatched',
-        statusCode: reply.statusCode,
-        durationMs: Math.round(reply.elapsedTime),
-      },
+      { method: request.method, route, statusCode, durationMs: Math.round(elapsedTime) },
       'request completed',
     );
   });
@@ -195,8 +212,14 @@ export function buildApp(options: AppOptions) {
   app.setNotFoundHandler((_request, reply) => sendProblem(reply, NOT_FOUND));
 
   const admission = createAdmissionControl(clock, options.settings);
+  const admit = (send: ProblemSender) =>
+    admitRequests(admission, send, (reason) => {
+      record({ type: 'refused-request', reason });
+    });
   // Shared by REST and Torznab, because they accept the same key.
-  const keyThrottle = createFailureThrottle(clock);
+  const keyThrottle = createFailureThrottle(clock, DEFAULT_THROTTLE, () => {
+    record({ type: 'wrong-credential', credential: 'api-key' });
+  });
   const requireApiKey = requireCredential({
     throttle: keyThrottle,
     check: (request) => checkApiKey(apiKey, request.headers['x-api-key']),
@@ -204,7 +227,9 @@ export function buildApp(options: AppOptions) {
     send: sendProblem,
   });
   // Shared by the documentation and the web UI, for the same reason.
-  const passwordThrottle = createFailureThrottle(clock);
+  const passwordThrottle = createFailureThrottle(clock, DEFAULT_THROTTLE, () => {
+    record({ type: 'wrong-credential', credential: 'password' });
+  });
   const requireOperator = requireCredential({
     throttle: passwordThrottle,
     check: (request) => checkPassword(password, request.headers.authorization),
@@ -219,11 +244,22 @@ export function buildApp(options: AppOptions) {
   void app.register(async (root) => {
     await describeRoutes(root, publicUrl);
     await root.register(probes(options.isReady));
+    await root.register(
+      createMetricsRoutes({
+        metrics: options.metrics,
+        authenticate: requireCredential({
+          throttle: keyThrottle,
+          check: (request) => checkMetricsKey(apiKey, request),
+          message: 'A valid API key is required',
+          send: sendProblem,
+        }),
+      }),
+    );
 
     await root.register(
       async (api) => {
         api.addHook('onRequest', requireApiKey);
-        api.addHook('onRequest', admitRequests(admission, sendProblem));
+        api.addHook('onRequest', admit(sendProblem));
         api.setNotFoundHandler((_request, reply) => sendProblem(reply, NOT_FOUND));
         await api.register(createV1Routes(services), { prefix: '/v1' });
         if (options.routes !== undefined) await api.register(options.routes);
@@ -241,7 +277,7 @@ export function buildApp(options: AppOptions) {
         publicUrl,
         authenticate: (check, message) =>
           requireCredential({ throttle: keyThrottle, check, message, send: sendTorznabProblem }),
-        admit: admitRequests(admission, sendTorznabProblem),
+        admit: admit(sendTorznabProblem),
       }),
       { prefix: '/torznab' },
     );
@@ -252,7 +288,7 @@ export function buildApp(options: AppOptions) {
       await serveDocs(operator);
       await operator.register(
         async (admin) => {
-          admin.addHook('onRequest', admitRequests(admission, sendProblem));
+          admin.addHook('onRequest', admit(sendProblem));
           admin.addHook('onRequest', requireCsrfHeader);
           // Also for paths that do not exist, so that nobody can find out which do.
           admin.setNotFoundHandler((_request, reply) => sendProblem(reply, NOT_FOUND));
@@ -277,7 +313,7 @@ export function buildApp(options: AppOptions) {
         password,
         throttle: passwordThrottle,
         requireTls: requireEncryption,
-        admit: admitRequests(admission, sendProblem),
+        admit: admit(sendProblem),
         publicUrl,
         isReady: options.isReady,
       });

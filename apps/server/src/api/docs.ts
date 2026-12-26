@@ -12,6 +12,7 @@ There are two, and neither works in place of the other:
 
 - The **API key** for everything below \`/api\`, as \`X-API-Key\`. Press *Authorize* to enter it for *Try it out*. It \
 is kept until the page is closed and never stored.
+- The same key for \`/metrics\`, which also takes it as a bearer token.
 - The **operator password** for this documentation and for everything below \`/admin\`, as HTTP Basic with the name \
 \`${OPERATOR}\`. It needs HTTPS, unless the operator has allowed plain HTTP for local use.
 
@@ -75,7 +76,10 @@ export async function describeRoutes(
           description: 'Plugin management and provider diagnostics. Operator password required',
         },
         { name: 'Torznab', description: 'For clients that speak Torznab' },
-        { name: 'Service', description: 'State of this process. Needs no credentials' },
+        {
+          name: 'Service',
+          description: 'State of this process. Only the metrics need a credential',
+        },
       ],
       components: {
         securitySchemes: {
@@ -85,6 +89,11 @@ export async function describeRoutes(
             in: 'query',
             name: 'apikey',
             description: 'Torznab only, for clients that cannot send headers',
+          },
+          MetricsKey: {
+            type: 'http',
+            scheme: 'bearer',
+            description: 'The API key, for `/metrics` only',
           },
           OperatorPassword: {
             type: 'http',

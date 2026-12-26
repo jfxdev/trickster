@@ -15,6 +15,7 @@ import {
   type Governor,
   type SourceStatus,
 } from '../../application/network/governor.js';
+import type { RecordOperation } from '../../application/instrumentation.js';
 import type { NetworkLimits } from '../../application/network/limits.js';
 import type { ScraperFactory } from '../../application/ports.js';
 import { createAdBlocker } from './ad-blocker.js';
@@ -39,11 +40,13 @@ export interface NetworkRuntimeOptions extends NetworkOverrides {
   readonly clock: Clock;
   readonly logger: Logger;
   readonly env: NodeJS.ProcessEnv;
+  readonly record?: RecordOperation;
 }
 
 export interface NetworkRuntime {
   readonly scrapers: ScraperFactory;
   status(providerId: string): SourceStatus;
+  readonly load: Governor['load'];
   readonly resetCircuit: Governor['resetCircuit'];
   close(graceMs: number): Promise<void>;
 }
@@ -109,6 +112,7 @@ export function createNetworkRuntime(options: NetworkRuntimeOptions): NetworkRun
   const governor: Governor = createGovernor({
     clock,
     limits,
+    ...(options.record === undefined ? {} : { record: options.record }),
     onChange: ({ providerId, health, retryAfterMs }) => {
       logger.warn('source health changed', { providerId, health, retryAfterMs });
     },
@@ -170,6 +174,7 @@ export function createNetworkRuntime(options: NetworkRuntimeOptions): NetworkRun
   return Object.freeze({
     scrapers: Object.freeze({ create }),
     status: (providerId: string) => governor.status(providerId),
+    load: () => governor.load(),
     resetCircuit: (providerId: string) => governor.resetCircuit(providerId),
     close: async (graceMs: number) => {
       await governor.close(graceMs);

@@ -17,8 +17,13 @@ import type {
   ProviderStatus,
 } from './execution/provider-executor.js';
 import { createRefusalLog, REFUSALS, type RefusalLog } from './execution/refusals.js';
-import type { CacheOutcome, Instrumentation, ProviderOperation } from './instrumentation.js';
-import { createScheduler } from './network/scheduler.js';
+import type {
+  CacheOutcome,
+  Instrumentation,
+  ProviderOperation,
+  RecordOperation,
+} from './instrumentation.js';
+import { createScheduler, type SchedulerLoad } from './network/scheduler.js';
 
 /**
  * Calls of one provider whose code has not returned: those still awaited and those given up. Any
@@ -31,6 +36,7 @@ export interface ProviderCallsOptions {
   readonly executor: ProviderExecutor;
   readonly clock: Clock;
   readonly instrumentation: Instrumentation;
+  readonly record?: RecordOperation;
   /** Shared with whatever else notices refusals. */
   readonly refusals?: RefusalLog;
   readonly limits: {
@@ -81,6 +87,7 @@ export interface ProviderCalls {
   era(provider: ProviderIdentity): string;
   /** Whether the provider has queued, running or abandoned work. */
   hasPending(providerId: string): boolean;
+  load(): SchedulerLoad;
   /** Refuses calls that are waiting or still to come. */
   close(): void;
 }
@@ -94,6 +101,7 @@ export function cacheOutcome<T>(loaded: Loaded<T>): CacheOutcome {
 /** See {@link ProviderCalls}. How often a source is asked is up to the network governor (ADR 003). */
 export function createProviderCalls(options: ProviderCallsOptions): ProviderCalls {
   const { executor, clock, instrumentation, limits, refusals = createRefusalLog() } = options;
+  const { record = () => undefined } = options;
   const scheduler = createScheduler({
     slots: { call: limits.concurrency },
     queueSize: limits.queueSize,
@@ -129,12 +137,17 @@ export function createProviderCalls(options: ProviderCallsOptions): ProviderCall
     }, limits.providerTimeoutMs);
     const signal = AbortSignal.any([caller, expiry.signal]);
     try {
-      const release = await scheduler.acquire({
-        providerId: provider.id,
-        kind: 'call',
-        maxPerSource: limits.providerConcurrency,
-        signal,
-      });
+      const asked = clock.now();
+      const release = await scheduler
+        .acquire({
+          providerId: provider.id,
+          kind: 'call',
+          maxPerSource: limits.providerConcurrency,
+          signal,
+        })
+        .finally(() => {
+          record({ type: 'wait', for: 'provider-slot', durationMs: clock.now() - asked });
+        });
       try {
         const { lifecycle, active = 0, abandoned = 0 } = statusOf(provider.id) ?? {};
         // The executor counts a call before it first yields, so no other can slip in after this. It has
@@ -191,6 +204,7 @@ export function createProviderCalls(options: ProviderCallsOptions): ProviderCall
       const abandoned = statusOf(id)?.abandoned ?? 0;
       return active + queued + abandoned > 0;
     },
+    load: () => scheduler.load(),
     close: () => {
       closed = true;
       scheduler.close();
