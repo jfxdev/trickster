@@ -7,6 +7,7 @@ const root = resolve(process.argv[2] ?? '.');
 const POLICY = {
   'apps/server': {
     dependencies: [
+      '@fastify/fast-json-stringify-compiler',
       '@fastify/swagger',
       '@fastify/swagger-ui',
       '@ghostery/adblocker',

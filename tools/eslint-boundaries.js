@@ -89,6 +89,8 @@ function policyFor(file) {
             /^fastify$/,
             /^zod$/,
             /^node:crypto$/,
+            // Only one file compiles the serializers.
+            ...(rest[1] === 'serializers.ts' ? [/^@fastify\/fast-json-stringify-compiler$/] : []),
             // Only one file describes and documents the API.
             ...(rest[1] === 'docs.ts' ? [/^@fastify\/swagger(-ui)?$/] : []),
           ],

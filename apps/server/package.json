@@ -14,6 +14,7 @@
     }
   },
   "dependencies": {
+    "@fastify/fast-json-stringify-compiler": "5.2.0",
     "@fastify/swagger": "9.10.0",
     "@fastify/swagger-ui": "6.1.5",
     "@ghostery/adblocker": "2.20.3",

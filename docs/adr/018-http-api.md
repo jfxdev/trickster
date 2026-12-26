@@ -19,6 +19,10 @@ It validates, calls one service and maps the result. Search, ranking, identity a
   schemas. TypeScript types, validation, serialization and OpenAPI come from that one definition. Every field is copied
   by name, and the serializer drops what the schema does not have. So a new field inside the application, such as a
   provider's reference, cannot become public by accident.
+- **Each distinct response schema is compiled once** ([`serializers.ts`](../../apps/server/src/api/serializers.ts)).
+  Fastify compiles one for every route and status, although most are the same error, and that was most of the time a
+  start took. This wraps Fastify's own compiler, which is therefore a direct dependency. **Whoever updates Fastify must
+  keep it at the version Fastify uses.**
 - **Requests are taken as they are or refused:** no coercion, no defaults, no silently removed fields.
 - **Errors have one envelope and stable codes.** The status says who is to blame. Failures of a source are 502, 503 or
   504 and never 401, 403 or 429, which a client would take for its own. A search with failed providers is 200 with

@@ -56,6 +56,9 @@ importers:
 
   apps/server:
     dependencies:
+      '@fastify/fast-json-stringify-compiler':
+        specifier: 5.2.0
+        version: 5.2.0
       '@fastify/swagger':
         specifier: 9.10.0
         version: 9.10.0
