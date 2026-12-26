@@ -62,6 +62,7 @@ jobs:
           scripts/container-digest.sh out/image.tar | tee out/digest.txt
           # Can be read with the API, to compare it with an image that was built elsewhere.
           echo "::notice title=Image digest::$(cat out/digest.txt)"
+          python3 .github/fingerprint.py out/image.tar
 
       - name: Load
         run: skopeo copy oci-archive:out/image.tar docker-daemon:trickstarr:ci
