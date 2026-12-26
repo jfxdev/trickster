@@ -33,8 +33,8 @@ CI does this in the job _Acceptance_ of `container.yml`, with the archive that a
 
 | What                                    | Value                                                                      |
 | --------------------------------------- | -------------------------------------------------------------------------- |
-| Commit                                  | `8209c8325f4be3372f3eec15d39669a9c72d04ea`                                 |
-| Image digest, `linux/amd64`             | `sha256:0a566768a590f9fb7c08741aa257a1237c5c08d623b715491d74fdc35de7276e`  |
+| Commit                                  | `452035ac89551b22fa37a78b0ee1eaab64085b6a`                                 |
+| Image digest, `linux/amd64`             | `sha256:75ca2e09fd288ef92a9792bd50336e06440db2d2a60ccc765fb42dce8fcd466f`  |
 | `trickstarr-sdk-0.2.0.tgz`              | SHA-256 `cc3f3607bee30082cbb3ea6d1fc38f9436076cfff5ff43be6e45a3cc0fa24c22` |
 | `trickstarr-provider-testing-0.2.0.tgz` | SHA-256 `e16e6cacb94ccababa365acd0f7d45ead65fece4b77b3011e9ab6e7f7d8f8731` |
 
@@ -48,10 +48,10 @@ build as a notice.
 
 | Check on 2026-12-26                                       | Result                                                                           |
 | --------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| Acceptance of the image, 12 groups                        | 141 of 141 checks ([evidence](evidence/acceptance.json))                         |
+| Acceptance of the image, 12 groups                        | 143 of 143 checks ([evidence](evidence/acceptance.json))                         |
 | Container smoke test                                      | Passed                                                                           |
 | Prowlarr, Sonarr and Radarr (`pnpm test:interop`)         | 50 of 50 ([evidence](evidence/interop.json)), with the same source of the server |
-| Unit, contract, integration, on Node.js 22, 24 and 26     | 2,700 passed on each. Three need a Redis: passed separately                      |
+| Unit, contract, integration, on Node.js 22, 24 and 26     | 2,701 passed; on 22 and 24 in CI. Three need a Redis: passed separately          |
 | Coverage: statements, branches, functions, lines          | 98 / 96 / 98 / 99 % in total; the lowest of a package is 95 %                    |
 | Format, lint, types, dependencies, licenses, packages     | Passed                                                                           |
 | Size of the web UI: JavaScript, CSS                       | 94.4 of 95.0 kB; 4.9 of 6.0 kB, budgets unchanged                                |
@@ -85,21 +85,22 @@ is said. A unit test or a closed issue alone never counted as more than that.
 
 ### Plugins
 
-| #   | Criterion                                                                | Implementation              | Evidence                                                                                       | Status       |
-| --- | ------------------------------------------------------------------------ | --------------------------- | ---------------------------------------------------------------------------------------------- | ------------ |
-| P1  | External package, built against the public SDK and toolkit only          | ADR 002, 010                | Every group; `pnpm test:pack`                                                                  | Pass         |
-| P2  | Manual mode: read-only mount, allowlist with digests                     | Loader (ADR 010)            | `deployment`, `load`, `network`; `ui-*`                                                        | Pass         |
-| P3  | Managed mode: preview, approval, install, enable, disable, remove        | Plugin store (ADR 016, 023) | `plugins`, `ui-*`                                                                              | Pass         |
-| P4  | Update and rollback, active after a restart                              | ADR 022                     | `plugins`, `ui-*`                                                                              | Pass         |
-| P5  | Declarative mode: reconciles, refuses changes, keeps the last good state | ADR 024                     | `declarative`, `ui-*`                                                                          | Pass         |
-| P6  | Starts offline with verified artifacts                                   | ADR 024                     | `declarative`: "starts and rolls back offline, without the archives"                           | Pass         |
-| P7  | Digests are checked before code runs, also after a change on the disk    | ADR 010, 016                | `plugins`: "a changed file in the store is found at the start, and none of its code runs"      | Pass         |
-| P8  | Archives: traversal, links, bombs, too many files                        | `plugin-store` (ADR 019)    | `plugins`: "refuses archives …"; `declarative`: links                                          | Pass         |
-| P9  | A reinstalled or rolled back version is told from another with its name  | ADR 017                     | `plugins`: "the same version with other content, …", "a rollback …"                            | Pass         |
-| P10 | Safe mode runs no external code, and gets out of a plugin that fails     | ADR 026                     | `plugins`: the marker that every plugin prints on import is counted                            | Pass         |
-| P11 | Backup, restore into an empty volume, migration of the lockfile          | ADR 026                     | `plugins`, `ui-*`                                                                              | Pass         |
-| P12 | Install from npm and GitHub                                              | ADR 019                     | `plugin-sources` tests against local servers, since the image must not reach the internet here | Pass (tests) |
-| P13 | Deprecated providers are announced, incompatible ones refused            | ADR 008                     | `registry.test.ts`; `test:pack`: "a plugin for another SDK is refused before it runs"          | Pass (tests) |
+| #   | Criterion                                                                | Implementation              | Evidence                                                                                                                                              | Status       |
+| --- | ------------------------------------------------------------------------ | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| P1  | External package, built against the public SDK and toolkit only          | ADR 002, 010                | Every group; `pnpm test:pack`                                                                                                                         | Pass         |
+| P2  | Manual mode: read-only mount, allowlist with digests                     | Loader (ADR 010)            | `deployment`, `load`, `network`; `ui-*`                                                                                                               | Pass         |
+| P3  | Managed mode: preview, approval, install, enable, disable, remove        | Plugin store (ADR 016, 023) | `plugins`, `ui-*`                                                                                                                                     | Pass         |
+| P4  | Update and rollback, active after a restart                              | ADR 022                     | `plugins`, `ui-*`                                                                                                                                     | Pass         |
+| P5  | Declarative mode: reconciles, refuses changes, keeps the last good state | ADR 024                     | `declarative`, `ui-*`                                                                                                                                 | Pass         |
+| P6  | Starts offline with verified artifacts                                   | ADR 024                     | `declarative`: "starts and rolls back offline, without the archives"                                                                                  | Pass         |
+| P7  | Digests are checked before code runs, also after a change on the disk    | ADR 010, 016                | `plugins`: "a changed file in the store is found at the start, and none of its code runs"                                                             | Pass         |
+| P8  | Archives: traversal, links, bombs, too many files                        | `plugin-store` (ADR 019)    | `plugins`: "refuses archives …"; `declarative`: links                                                                                                 | Pass         |
+| P9  | A reinstalled or rolled back version is told from another with its name  | ADR 017                     | `plugins`: "the same version with other content, …", "a rollback …"                                                                                   | Pass         |
+| P10 | Safe mode runs no external code, and gets out of a plugin that fails     | ADR 026                     | `plugins`: the marker that every plugin prints on import is counted                                                                                   | Pass         |
+| P11 | Backup, restore into an empty volume, migration of the lockfile          | ADR 026                     | `plugins`, `ui-*`                                                                                                                                     | Pass         |
+| P12 | Install from npm and GitHub                                              | ADR 019                     | `plugin-sources` tests against local servers, since the image must not reach the internet here                                                        | Pass (tests) |
+| P13 | Deprecated providers are announced, incompatible ones refused            | ADR 008                     | `registry.test.ts`; `test:pack`: "a plugin for another SDK is refused before it runs"                                                                 | Pass (tests) |
+| P14 | A kill at any step of an installation; a lockfile of a later version     | ADR 016, 026                | `plugins`: killed when staged and promoted, the old state is there; killed after the commit, the new one. A later lockfile is refused and not changed | Pass         |
 
 ### Search, resolution and applications
 
@@ -162,6 +163,10 @@ connection first and handed it over afterwards, so a delay of a millisecond was 
 searches with Chromium failed under load, or ran into the deadline. Afterwards, none of 14. Requests over HTTP hid
 it by trying again. Fixed in `infrastructure/scraper/exchange.ts`, with tests that fail without it.
 
+**A copy of the lockfile that led to damaged files.** When declarative mode had replaced damaged files, the copy under
+`plugins/recovery` still pointed to the damaged ones, and they stayed on the disk. An operator who used the copy later could not start
+offline. Fixed in `infrastructure/plugin-store`, with a test. The independent review of `main` found it.
+
 ## What the MVP is not
 
 Replaced by later decisions, and not judged: a real reference provider and providers in the image (ADR 010), "no UI" and "no
@@ -199,11 +204,12 @@ one replica, isolation of plugins, external metadata, and a marketplace.
 
 ## What blocks a public release
 
-| Blocker                                                                                                                                      | Who can settle it |
-| -------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
-| Whether Google allows passing on Chrome Headless Shell in a public image ([options](licensing.md#chrome-headless-shell-confirmation-needed)) | The maintainer    |
-| The rest of #8: its pull request, and the settings of the repository and of npm ([Release](supply-chain.md#release))                         | The maintainer    |
-| #9 is open: this change must be merged with green CI, and the two items that were not tested must be accepted or tested                      | The maintainer    |
+| Blocker                                                                                                                                                                              | Who can settle it |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------- |
+| Whether Google allows passing on Chrome Headless Shell in a public image ([options](licensing.md#chrome-headless-shell-confirmation-needed))                                         | The maintainer    |
+| Whether the image meets the terms of its Ubuntu packages: an offer of their source, and the use of the name. Nobody has checked this ([what is known](licensing.md#container-image)) | The maintainer    |
+| The rest of #8: its pull request, and the settings of the repository and of npm ([Release](supply-chain.md#release))                                                                 | The maintainer    |
+| #9 is open: this change must be merged with green CI, and the two items that were not tested must be accepted or tested                                                              | The maintainer    |
 
 `pnpm check:release` lists what a program can find out. **Close #9 first, then publish, then close #8.** #9 depends on the workflows of #8
 but on nothing that is published, so neither has to wait for the other in a circle.

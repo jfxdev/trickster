@@ -5,15 +5,15 @@
 
 ## Setup
 
-|           |                                                                                                                                      |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| Machine   | 4 virtual CPUs of an Intel Xeon at 2.30 GHz, 16 GB of memory, Ubuntu 24.04, kernel 6.18, Docker 29.10.2                              |
-| Container | `docker/compose.yaml` unchanged: 2 CPUs, 2 GiB without swap, 512 processes, read-only                                                |
-| Image     | The [release candidate](final-acceptance.md#the-release-candidate), 2026-12-26, in an earlier build: the same files with other times |
-| Plugins   | 11, except where it says otherwise                                                                                                   |
-| Source    | Synthetic, over TLS, on the same machine. A page of 20 releases; for searches over HTTP after 20 ms                                  |
-| Clients   | On the same machine. They share its processors, but not the 2 of the container                                                       |
-| Settings  | Paces that do not hold the measurement up: 10 requests per second and source, 50 in total. The defaults are lower                    |
+|           |                                                                                                                                                                |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Machine   | 4 virtual CPUs of an Intel Xeon at 2.30 GHz, 16 GB of memory, Ubuntu 24.04, kernel 6.18, Docker 29.10.2                                                        |
+| Container | `docker/compose.yaml` unchanged: 2 CPUs, 2 GiB without swap, 512 processes, read-only                                                                          |
+| Image     | Commit `8209c83`. The [release candidate](final-acceptance.md#the-release-candidate) differs from it only in how declarative mode keeps a copy of its lockfile |
+| Plugins   | 11, except where it says otherwise                                                                                                                             |
+| Source    | Synthetic, over TLS, on the same machine. A page of 20 releases; for searches over HTTP after 20 ms                                                            |
+| Clients   | On the same machine. They share its processors, but not the 2 of the container                                                                                 |
+| Settings  | Paces that do not hold the measurement up: 10 requests per second and source, 50 in total. The defaults are lower                                              |
 
 [`scripts/bench-container.mjs`](../scripts/bench-container.mjs) did it, and [the raw results](evidence/benchmarks.json) are kept.
 _n_ is the number of measurements. p95 needs at least 20 of them, p99 at least 100.
