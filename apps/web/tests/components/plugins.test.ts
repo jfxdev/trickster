@@ -86,6 +86,7 @@ describe('the list', () => {
     expect(textOf('two')).toContain('Loaded is 1.0.0 →, chosen is 1.1.0');
     expect(textOf('two')).toContain('Changes with a restart');
     expect(textOf('three')).toContain('Stopped, still loaded');
+    expect(textOf('three')).not.toMatch(/running/i);
     expect(textOf('four')).toContain('Disabled');
     expect(textOf('five')).toContain('Starts with a restart');
     expect(page.text()).toContain('gone 3.0.0 Stopped, still loaded');
@@ -111,9 +112,13 @@ describe('the list', () => {
     server.routes['GET plugins'] = plugins({ plugins: [plugin('one')] });
     const page = await openApp('/plugins');
     server.routes['GET plugins'] = () =>
-      json(problem('STORE_UNAVAILABLE', 'The plugin store cannot be used'), 503);
+      json(
+        problem('STORE_UNAVAILABLE', 'The plugin store cannot be used', { details: ['corrupt'] }),
+        503,
+      );
     await page.click('Refresh');
     expect(page.text()).toContain('The plugin store cannot be used.');
+    expect(page.text()).toContain('corrupt');
     expect(row(page, 'one').textContent).toContain('Running');
   });
 

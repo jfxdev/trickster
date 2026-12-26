@@ -1,11 +1,11 @@
 import { createServer } from 'node:https';
 import { request as forward } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import { createUiHarness, inPage, PHONE, signIn } from '../support/browser.js';
 import { API_KEY } from '../../../../tests/support/env.js';
 import { violations } from '../support/accessibility.js';
-import { livePluginLife } from '../support/plugin-life.js';
+import { describePluginLife } from '../support/plugin-life.js';
 import {
   approveAndInstall,
   archiveOf,
@@ -17,20 +17,26 @@ import {
 
 const ui = await createUiHarness();
 const stage = await createPluginStage(ui);
-afterEach(async () => {
-  await ui.stop();
-  stage.reset();
+const isolated = it.extend({
+  cleanup: [
+    async ({}, use) => {
+      await use(undefined);
+      await ui.stop();
+      stage.reset();
+    },
+    { auto: true },
+  ],
 });
 afterAll(async () => {
   await ui.close();
   await stage.close();
 });
 
-describe('the life of a plugin', () => {
-  it('goes from npm over updates and a rollback to its removal', () => livePluginLife(stage));
-  it('is the same on a phone', () => livePluginLife(stage, PHONE));
+describePluginLife(ui, 'the life of a plugin on desktop');
+describePluginLife(ui, 'the life of a plugin on a phone', PHONE);
 
-  it('can begin with a GitHub release', async () => {
+describe('GitHub installation', () => {
+  isolated('can begin with a GitHub release', async () => {
     stage.publishGithub();
     const { page, complaints } = await stage.open();
     await page.getByRole('main').getByRole('button', { name: 'Install', exact: true }).click();
@@ -47,7 +53,7 @@ describe('the life of a plugin', () => {
 });
 
 describe('what goes wrong', () => {
-  it('an archive that is not the expected one is not even shown', async () => {
+  isolated('an archive that is not the expected one is not even shown', async () => {
     stage.publishNpm();
     const { page } = await stage.open();
     await previewNpm(page, '0'.repeat(64));
@@ -55,7 +61,7 @@ describe('what goes wrong', () => {
     expect(await page.getByRole('checkbox').count()).toBe(0);
   });
 
-  it('an archive that is replaced after the approval is not installed', async () => {
+  isolated('an archive that is replaced after the approval is not installed', async () => {
     stage.publishNpm();
     const { page } = await stage.open();
     await previewNpm(page);
@@ -68,7 +74,7 @@ describe('what goes wrong', () => {
     await page.getByText('No plugin is installed.').waitFor();
   });
 
-  it('other content for an installed version cannot be approved', async () => {
+  isolated('other content for an installed version cannot be approved', async () => {
     stage.publishNpm();
     const { page } = await stage.open();
     await previewNpm(page);
@@ -81,30 +87,36 @@ describe('what goes wrong', () => {
     expect(await install.count()).toBe(0);
   });
 
-  it('a file that is no plugin is refused, and a source that has nothing says so', async () => {
-    const { page } = await stage.open();
-    await previewNpm(page);
-    await page.getByRole('alert').getByText('PACKAGE_NOT_FOUND').waitFor();
-    await previewFile(page, Buffer.from('not an archive'));
-    await page.getByRole('alert').getByText('ARCHIVE_INVALID', { exact: true }).waitFor();
-  });
+  isolated(
+    'a file that is no plugin is refused, and a source that has nothing says so',
+    async () => {
+      const { page } = await stage.open();
+      await previewNpm(page);
+      await page.getByRole('alert').getByText('PACKAGE_NOT_FOUND').waitFor();
+      await previewFile(page, Buffer.from('not an archive'));
+      await page.getByRole('alert').getByText('ARCHIVE_INVALID', { exact: true }).waitFor();
+    },
+  );
 });
 
 describe('the session', () => {
-  it('that ends during an installation leads to signing in, and nothing is installed', async () => {
-    stage.publishNpm();
-    const { page } = await stage.open();
-    await previewNpm(page);
-    await page.getByRole('checkbox').check();
-    await page.context().clearCookies();
-    await press(page, 'Install');
-    await page.getByLabel('Password').waitFor();
-    expect(await page.getByRole('dialog').count()).toBe(0);
-    await signIn(page);
-    await page.getByText('No plugin is installed.').waitFor();
-  });
+  isolated(
+    'that ends during an installation leads to signing in, and nothing is installed',
+    async () => {
+      stage.publishNpm();
+      const { page } = await stage.open();
+      await previewNpm(page);
+      await page.getByRole('checkbox').check();
+      await page.context().clearCookies();
+      await press(page, 'Install');
+      await page.getByLabel('Password').waitFor();
+      expect(await page.getByRole('dialog').count()).toBe(0);
+      await signIn(page);
+      await page.getByText('No plugin is installed.').waitFor();
+    },
+  );
 
-  it('is not enough to change plugins without the token of the page', async () => {
+  isolated('is not enough to change plugins without the token of the page', async () => {
     stage.publishNpm();
     const { page } = await stage.open();
     await previewNpm(page);
@@ -123,7 +135,7 @@ describe('the session', () => {
     await page.getByRole('list', { name: 'Installed plugins' }).getByText('Disabled').waitFor();
   });
 
-  it('never brings the API key to the browser', async () => {
+  isolated('never brings the API key to the browser', async () => {
     stage.publishNpm();
     const { page } = await stage.open();
     const bodies: string[] = [];
@@ -141,14 +153,14 @@ describe('the session', () => {
 });
 
 describe('the connection', () => {
-  it('has to be encrypted unless the operator has decided otherwise', async () => {
+  isolated('has to be encrypted unless the operator has decided otherwise', async () => {
     const { open } = await ui.start({ env: { TRICKSTER_ALLOW_INSECURE_HTTP: 'false' } });
     const { page } = await open();
     await page.getByText('TLS_REQUIRED').waitFor();
     expect(await page.getByLabel('Password').count()).toBe(0);
   });
 
-  it('works through a proxy with TLS, where the cookie is for TLS only', async () => {
+  isolated('works through a proxy with TLS, where the cookie is for TLS only', async () => {
     const { open } = await ui.start({
       env: { TRICKSTER_ALLOW_INSECURE_HTTP: 'false', TRICKSTER_TRUSTED_PROXIES: '127.0.0.1' },
     });
@@ -188,7 +200,7 @@ describe('the connection', () => {
 });
 
 describe.each(['light', 'dark'] as const)('in the %s theme', (colorScheme) => {
-  it.each([
+  isolated.each([
     ['a wide window', { viewport: { width: 1280, height: 800 } }],
     ['a phone', PHONE],
   ])('managing plugins is accessible and fits on %s', async (_name, context) => {
@@ -223,7 +235,7 @@ describe.each(['light', 'dark'] as const)('in the %s theme', (colorScheme) => {
 });
 
 describe('the keyboard', () => {
-  it('reaches everything, stays in the dialog and returns to where it was', async () => {
+  isolated('reaches everything, stays in the dialog and returns to where it was', async () => {
     stage.publishNpm();
     const { page } = await stage.open();
     const install = page.getByRole('main').getByRole('button', { name: 'Install', exact: true });
