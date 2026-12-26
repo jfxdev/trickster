@@ -1,11 +1,12 @@
 /** Managed mode: a plugin's whole life over the administrative API, and what the store refuses. */
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildPlugin } from '../plugins.mjs';
-import { sha256 } from '../world.mjs';
+import { docker, sha256 } from '../world.mjs';
 
 const gzip = { 'content-type': 'application/gzip' };
 const MARK = 'acceptance-plugin-code-ran';
@@ -340,6 +341,69 @@ export default async function plugins({ world, check, project }) {
     await world.start();
     assert.equal((await search('paper after migration')).json.partial, false);
     return { versions };
+  });
+  await check(
+    'a kill at any step of an installation leaves the state before or after it',
+    async () => {
+      // Each condition becomes true at another step, and then the server is killed at once.
+      const steps = {
+        staged: () => 'set -- /data/plugins/staging/*; [ -e "$1" ]',
+        promoted: (version) => `[ -e /data/plugins/artifacts/paper/${version} ]`,
+        committed: (version) => `grep -q '"${version}"' /data/plugins.lock.json`,
+      };
+      const outcomes = {};
+      for (const [step, condition] of Object.entries(steps)) {
+        outcomes[step] = [];
+        for (let n = 0; n < 4; n += 1) {
+          const version = `3.${Object.keys(outcomes).length}.${n}`;
+          const next = buildPlugin(project, { id: 'paper', version });
+          const wait = `echo ready; until ${condition(version)}; do :; done; kill -9 $(cat /proc/1/task/1/children)`;
+          const killer = spawn('docker', ['exec', world.container(), 'sh', '-c', wait]);
+          const killed = once(killer, 'close');
+          await once(killer.stdout, 'data');
+          const path = `/plugin-installations/upload${approved(next.archiveSha256)}`;
+          const options = { headers: gzip, body: next.archive, timeoutMs: 5000 };
+          const answer = await admin('POST', path, options).catch(() => undefined);
+          await killed;
+          // The command above can end before Docker knows that the container has.
+          docker(['wait', world.container()]);
+          await world.start();
+          const { versions } = await stateOf('paper');
+          const isThere = versions.some((one) => one.version === version);
+          assert.ok(isThere || !(answer?.status < 300), 'a confirmed installation is lost');
+          outcomes[step].push(isThere ? 'after' : 'before');
+          assert.equal((await search(`paper after ${version}`)).json.partial, false);
+          await good(install(next));
+          await good(admin('DELETE', `/plugins/paper/versions/${version}`));
+          const left = world.inside(['find', '/data/plugins/staging', '-mindepth', '1']).stdout;
+          assert.equal(left, '');
+        }
+      }
+      assert.ok(outcomes.staged.includes('before'), 'never killed before the commit');
+      assert.ok(outcomes.committed.every((state) => state === 'after'));
+      return outcomes;
+    },
+  );
+  await check('a lockfile of a later version is refused, and left as it is', async () => {
+    const file = '/data/plugins.lock.json';
+    const read = () => world.inside(['cat', file]).stdout;
+    const before = read();
+    const later = JSON.stringify({ ...JSON.parse(before), schemaVersion: 99 });
+    const write = (text) =>
+      world.inside(['sh', '-c', `chmod u+w ${file}; printf %s "$0" > ${file}`, text]);
+    write(later);
+    await world.stop();
+    const { code, output } = await world.startFailing();
+    assert.notEqual(code, 0);
+    assert.match(output, /LOCKFILE_UNSUPPORTED/);
+    world.configure(safe);
+    await world.start();
+    assert.equal(read(), later);
+    write(before);
+    world.configure(managed);
+    await world.stop();
+    await world.start();
+    assert.equal((await search('paper after a later version')).json.partial, false);
   });
   await check('manages plugins without leaving a secret or path in answers', async () => {
     const { text } = await admin('POST', '/plugins/other/disable');

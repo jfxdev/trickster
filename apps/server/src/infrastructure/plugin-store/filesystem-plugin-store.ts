@@ -327,13 +327,12 @@ export async function openFilesystemPluginStore({
     const bytes = serializeLockfile(next.state, mode, committed.version);
     // Before anything is stored: what cannot be read back must not be committed.
     const state = parseLockfile(bytes, mode);
-    if (next.add !== undefined) await add(next.add);
-    for (const addition of next.additions ?? []) await add(addition);
+    const additions = [...(next.add === undefined ? [] : [next.add]), ...(next.additions ?? [])];
+    for (const addition of additions) await add(addition);
     if (next.beforeCommit !== undefined) await next.beforeCommit(sourceOf(state));
-    // A repair changes nothing that one could want back, and the state before it leads to the
-    // damaged files, which are about to be removed.
-    const isRepair = versionsOf(committed.state).some(
-      ({ id, version }) => id === next.add?.id && version.version === next.add.version.version,
+    // After a repair, the state before it leads to the damaged files, which are about to be removed.
+    const isRepair = versionsOf(committed.state).some(({ id, version }) =>
+      additions.some((added) => added.id === id && added.version.version === version.version),
     );
     await commit(bytes, isRepair ? bytes : committed.bytes);
 
