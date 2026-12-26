@@ -12,7 +12,7 @@ import {
   type ScraperBody,
   type ScraperRequest,
   type Transport,
-} from '@trickster/sdk';
+} from '@trickstarr/sdk';
 import { isDeepStrictEqual } from 'node:util';
 import { createFakeClock } from './fakes.js';
 

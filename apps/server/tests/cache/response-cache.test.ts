@@ -1,4 +1,4 @@
-import { createFakeClock, FAKE_EPOCH } from '@trickster/provider-testing';
+import { createFakeClock, FAKE_EPOCH } from '@trickstarr/provider-testing';
 import { describe, expect, it, vi } from 'vitest';
 import {
   createResponseCache,

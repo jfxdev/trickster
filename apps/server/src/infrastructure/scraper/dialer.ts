@@ -1,6 +1,6 @@
 import { lookup } from 'node:dns/promises';
 import { connect, type Socket } from 'node:net';
-import { isExactHostname } from '@trickster/sdk';
+import { isExactHostname } from '@trickstarr/sdk';
 import { isPublicAddress } from './address-policy.js';
 import { PolicyViolation } from './violation.js';
 

@@ -1,4 +1,4 @@
-import { createFakeClock } from '@trickster/provider-testing';
+import { createFakeClock } from '@trickstarr/provider-testing';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { PASSWORD } from '../../../../tests/support/env.js';
 import type { ApiErrorBody } from '../../src/contract.js';

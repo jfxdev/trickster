@@ -1,4 +1,4 @@
-import type { JsonObject } from '@trickster/sdk';
+import type { JsonObject } from '@trickstarr/sdk';
 import { enrich, type MetadataProvider } from '@trickster/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {

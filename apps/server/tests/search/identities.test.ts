@@ -1,5 +1,5 @@
-import { createFakeClock } from '@trickster/provider-testing';
-import { releaseRef } from '@trickster/sdk';
+import { createFakeClock } from '@trickstarr/provider-testing';
+import { releaseRef } from '@trickstarr/sdk';
 import { describe, expect, it } from 'vitest';
 import type { InfoHashes } from '../../src/application/artifacts/info-hashes.js';
 import { createIdentityLedger } from '../../src/application/identity/verified-identities.js';

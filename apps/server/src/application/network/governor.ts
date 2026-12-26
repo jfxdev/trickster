@@ -1,4 +1,4 @@
-import { isProviderError, ProviderError, type Clock, type RatePolicy } from '@trickster/sdk';
+import { isProviderError, ProviderError, type Clock, type RatePolicy } from '@trickstarr/sdk';
 import { abortError, isTimeout, retryHint, sleep, SourceFailure, type Impact } from './failure.js';
 import type { NetworkLimits } from './limits.js';
 import { backoffMs, createRetryBudget } from './retry.js';

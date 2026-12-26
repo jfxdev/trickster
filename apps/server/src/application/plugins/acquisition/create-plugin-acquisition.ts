@@ -1,4 +1,4 @@
-import type { Clock, Logger } from '@trickster/sdk';
+import type { Clock, Logger } from '@trickstarr/sdk';
 import { PluginManagementError } from '../../../domain/managed-plugin.js';
 import {
   isRemoteSelection,

@@ -1,5 +1,5 @@
-import { createFakeLogger } from '@trickster/provider-testing';
-import type { ProviderManifestInput, ReleaseRef } from '@trickster/sdk';
+import { createFakeLogger } from '@trickstarr/provider-testing';
+import type { ProviderManifestInput, ReleaseRef } from '@trickstarr/sdk';
 import {
   createWeightedRanker,
   DEFAULT_CACHE,

@@ -1,4 +1,4 @@
-import { isProviderError } from '@trickster/sdk';
+import { isProviderError } from '@trickstarr/sdk';
 import type { ScraperFactory } from '../ports.js';
 import type { ExecutionErrorCode } from './provider-executor.js';
 

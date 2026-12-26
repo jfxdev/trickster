@@ -4,7 +4,7 @@ import {
   type ArtifactMetadata,
   type JsonObject,
   type Provenance,
-} from '@trickster/sdk';
+} from '@trickstarr/sdk';
 import { describe, expect, it } from 'vitest';
 import type { KnownRelease } from '../../src/application/resolution/known-releases.js';
 import { mergeMetadata } from '../../src/application/resolution/metadata.js';

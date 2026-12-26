@@ -7,7 +7,7 @@ import {
   providerManifestSchema,
   SDK_VERSION,
   type ProviderManifestInput,
-} from '@trickster/sdk';
+} from '@trickstarr/sdk';
 import { sampleManifestInput } from '../../../tests/support/sample-provider.js';
 
 const parse = (overrides: Record<string, unknown>) =>

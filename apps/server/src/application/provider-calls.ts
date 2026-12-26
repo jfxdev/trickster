@@ -6,7 +6,7 @@ import {
   type ReleaseRef,
   type SearchPage,
   type SearchQuery,
-} from '@trickster/sdk';
+} from '@trickstarr/sdk';
 import type { Loaded } from './cache/response-cache.js';
 import { failure } from './execution/failure.js';
 import type {

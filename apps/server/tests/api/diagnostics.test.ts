@@ -1,4 +1,4 @@
-import { ProviderError } from '@trickster/sdk';
+import { ProviderError } from '@trickstarr/sdk';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import type { DiagnosticResultDto, DiagnosticStatusDto } from '../../src/contract.js';
 import { fakeRelease } from '../../../../tests/support/fake-executor.js';

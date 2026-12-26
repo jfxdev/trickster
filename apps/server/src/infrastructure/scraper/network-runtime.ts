@@ -8,7 +8,7 @@ import {
   type ProviderManifest,
   type ScopedScraper,
   type Transport,
-} from '@trickster/sdk';
+} from '@trickstarr/sdk';
 import type { z } from 'zod';
 import {
   createGovernor,

@@ -5,7 +5,7 @@ import {
   type JsonObject,
   type JsonValue,
   type Provenance,
-} from '@trickster/sdk';
+} from '@trickstarr/sdk';
 import { isDeepStrictEqual } from 'node:util';
 import type { KnownRelease } from './known-releases.js';
 import type { MetadataConflict } from './result.js';

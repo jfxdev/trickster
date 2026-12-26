@@ -9,7 +9,7 @@ import {
   type JsonValue,
   type Provenance,
   type Release,
-} from '@trickster/sdk';
+} from '@trickstarr/sdk';
 import {
   METADATA_LOOKUP_ERRORS,
   type MetadataLookupError,

@@ -1,4 +1,4 @@
-import { SDK_VERSION, type Clock } from '@trickster/sdk';
+import { SDK_VERSION, type Clock } from '@trickstarr/sdk';
 import type { FastifyPluginAsync, FastifyRequest, onRequestAsyncHookHandler } from 'fastify';
 import type { CredentialVerifier } from '../access.js';
 import { createAdminRoutes } from '../admin/routes.js';

@@ -1,4 +1,4 @@
-import { containsHtml, sanitizeText } from '@trickster/sdk';
+import { containsHtml, sanitizeText } from '@trickstarr/sdk';
 import { infoHashesOf, type InfoHashes } from './info-hashes.js';
 import { invalid } from './problem.js';
 

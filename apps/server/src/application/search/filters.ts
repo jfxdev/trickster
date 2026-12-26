@@ -4,7 +4,7 @@ import {
   type ReleaseCandidate,
   type SearchField,
   type SearchQuery,
-} from '@trickster/sdk';
+} from '@trickstarr/sdk';
 
 /** Language, script and region of a tag. Only a script has four letters. */
 function subtags(tag: string) {

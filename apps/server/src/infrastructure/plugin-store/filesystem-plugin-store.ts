@@ -1,7 +1,7 @@
 import type { ReadStream } from 'node:fs';
 import { mkdir, mkdtemp, open, readdir, rename, rm, rmdir } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
-import type { Logger } from '@trickster/sdk';
+import type { Logger } from '@trickstarr/sdk';
 import type {
   LockfilePreflight,
   PluginBackup,

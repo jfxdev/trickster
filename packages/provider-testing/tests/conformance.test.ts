@@ -2,7 +2,7 @@ import {
   describeProviderConformance,
   runProviderChecks,
   type ConformanceScenarios,
-} from '@trickster/provider-testing';
+} from '@trickstarr/provider-testing';
 import {
   cursor,
   ProviderError,
@@ -10,7 +10,7 @@ import {
   type Artifact,
   type Provider,
   type SearchPage,
-} from '@trickster/sdk';
+} from '@trickstarr/sdk';
 import { describe, expect, it } from 'vitest';
 import {
   SAMPLE_HOST,

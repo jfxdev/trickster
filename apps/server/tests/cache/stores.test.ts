@@ -1,4 +1,4 @@
-import { createFakeClock, createFakeLogger } from '@trickster/provider-testing';
+import { createFakeClock, createFakeLogger } from '@trickstarr/provider-testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryStore } from '../../src/infrastructure/cache/memory-store.js';
 import { createRedisStore, type RedisStore } from '../../src/infrastructure/cache/redis-store.js';

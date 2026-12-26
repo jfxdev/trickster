@@ -1,6 +1,6 @@
 import { connect } from 'node:net';
 import { once } from 'node:events';
-import { ProviderError } from '@trickster/sdk';
+import { ProviderError } from '@trickstarr/sdk';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { API_KEY } from '../../../../tests/support/env.js';
 import { fakeRelease } from '../../../../tests/support/fake-executor.js';

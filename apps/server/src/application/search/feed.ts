@@ -1,4 +1,4 @@
-import { CATEGORIES, type Category } from '@trickster/sdk';
+import { CATEGORIES, type Category } from '@trickstarr/sdk';
 
 /** Titles for each category that stand in for "what is new", which no provider can be asked for. */
 export type FeedSettings = Readonly<Record<Category, readonly string[]>>;

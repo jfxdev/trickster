@@ -1,4 +1,4 @@
-import { readFixture } from '@trickster/provider-testing';
+import { readFixture } from '@trickstarr/provider-testing';
 import { expect, it } from 'vitest';
 
 it('reads a fixture file', () => {

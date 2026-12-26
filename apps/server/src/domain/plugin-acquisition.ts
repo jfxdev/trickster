@@ -1,4 +1,4 @@
-import { isExactVersion } from '@trickster/sdk';
+import { isExactVersion } from '@trickstarr/sdk';
 import { AppError } from './errors.js';
 import { isPluginProvenance } from './managed-plugin.js';
 

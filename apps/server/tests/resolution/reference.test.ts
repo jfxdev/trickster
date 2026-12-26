@@ -1,5 +1,5 @@
-import { createFakeClock } from '@trickster/provider-testing';
-import { releaseRef } from '@trickster/sdk';
+import { createFakeClock } from '@trickstarr/provider-testing';
+import { releaseRef } from '@trickstarr/sdk';
 import { describe, expect, it } from 'vitest';
 import { createReferenceCodec } from '../../src/application/resolution/reference.js';
 import { createCursorCodec } from '../../src/application/search/cursor.js';

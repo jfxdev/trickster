@@ -1,8 +1,8 @@
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
-import { createFakeClock, createFakeLogger } from '@trickster/provider-testing';
-import type { ProviderManifestInput } from '@trickster/sdk';
+import { createFakeClock, createFakeLogger } from '@trickstarr/provider-testing';
+import type { ProviderManifestInput } from '@trickstarr/sdk';
 import {
   createCounters,
   createPluginManager,

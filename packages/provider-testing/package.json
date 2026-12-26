@@ -1,5 +1,5 @@
 {
-  "name": "@trickster/provider-testing",
+  "name": "@trickstarr/provider-testing",
   "version": "0.2.0",
   "description": "Fakes and conformance checks for Trickster providers",
   "private": true,
@@ -32,7 +32,7 @@
     }
   },
   "dependencies": {
-    "@trickster/sdk": "workspace:*",
+    "@trickstarr/sdk": "workspace:*",
     "ajv": "8.20.0",
     "ajv-formats": "3.0.1"
   }

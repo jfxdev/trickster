@@ -9,8 +9,8 @@
     // The typings of vue-router 5.7.7 contradict each other under `exactOptionalPropertyTypes`.
     "skipLibCheck": true,
     "paths": {
-      "@trickster/sdk": ["../../packages/sdk/src/index.ts"],
-      "@trickster/provider-testing": ["../../packages/provider-testing/src/index.ts"],
+      "@trickstarr/sdk": ["../../packages/sdk/src/index.ts"],
+      "@trickstarr/provider-testing": ["../../packages/provider-testing/src/index.ts"],
       "@trickster/server": ["../server/src/index.ts"],
       "@trickster/server/contract": ["../server/src/contract.ts"]
     }

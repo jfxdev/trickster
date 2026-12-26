@@ -20,7 +20,7 @@ import {
   type SearchPage,
   type SearchQuery,
   type SearchQueryInput,
-} from '@trickster/sdk';
+} from '@trickstarr/sdk';
 import { isDeepStrictEqual } from 'node:util';
 import { validateConfig } from './config.js';
 import { createFakeContext, type FakeContext, type FakeContextOptions } from './context.js';

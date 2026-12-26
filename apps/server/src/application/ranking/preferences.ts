@@ -1,4 +1,4 @@
-import { displayText, type Category } from '@trickster/sdk';
+import { displayText, type Category } from '@trickstarr/sdk';
 
 /**
  * What the user would rather have. Affects the order only: nothing is left out because of it, and

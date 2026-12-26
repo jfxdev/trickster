@@ -1,4 +1,4 @@
-import { CATEGORIES, MAX_PAGE_SIZE, type Category, type SearchQueryInput } from '@trickster/sdk';
+import { CATEGORIES, MAX_PAGE_SIZE, type Category, type SearchQueryInput } from '@trickstarr/sdk';
 import { hasFeed, type FeedSettings } from '../../application/search/feed.js';
 import { filterFor, type CategoryFilter } from './categories.js';
 import { incorrect, missing, noFeed, noSuchFunction, notAvailable } from './errors.js';

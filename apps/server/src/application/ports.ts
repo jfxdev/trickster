@@ -4,7 +4,7 @@ import type {
   ProviderManifest,
   ScopedCache,
   ScopedScraper,
-} from '@trickster/sdk';
+} from '@trickstarr/sdk';
 
 /** Describes a provider without importing its code. */
 export interface ProviderDescription {

@@ -1,4 +1,4 @@
-import type { Clock, Logger } from '@trickster/sdk';
+import type { Clock, Logger } from '@trickstarr/sdk';
 import { createDeclarativeAcquisition } from './acquisition-composition.js';
 import {
   createPluginManager,

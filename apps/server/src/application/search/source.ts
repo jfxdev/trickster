@@ -1,4 +1,4 @@
-import type { ReleaseCandidate } from '@trickster/sdk';
+import type { ReleaseCandidate } from '@trickstarr/sdk';
 import type { ExecutionErrorCode, ExecutionFailure } from '../execution/provider-executor.js';
 import type { Truncation } from '../instrumentation.js';
 import type { SourcePosition } from './cursor.js';

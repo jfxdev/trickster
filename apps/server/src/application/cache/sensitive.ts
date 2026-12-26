@@ -1,4 +1,4 @@
-import type { JsonValue } from '@trickster/sdk';
+import type { JsonValue } from '@trickstarr/sdk';
 
 // All repetitions are bounded or start only where a run does, so that hostile text cannot make them
 // slow.

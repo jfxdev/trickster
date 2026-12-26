@@ -1,4 +1,4 @@
-import type { Clock, Logger } from '@trickster/sdk';
+import type { Clock, Logger } from '@trickstarr/sdk';
 import { AppError } from '../../domain/errors.js';
 import type { ReleaseGuid } from '../identity/release-guid.js';
 import type { VerifiedIdentities } from '../identity/verified-identities.js';

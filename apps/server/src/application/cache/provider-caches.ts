@@ -1,4 +1,4 @@
-import { readBoundedJson, type JsonLimits, type Logger, type ScopedCache } from '@trickster/sdk';
+import { readBoundedJson, type JsonLimits, type Logger, type ScopedCache } from '@trickstarr/sdk';
 import type { CacheFactory, ProviderLoggerFactory } from '../ports.js';
 import type { CacheStore } from './cache-store.js';
 import { looksSensitive } from './sensitive.js';

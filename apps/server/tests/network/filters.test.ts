@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { createFakeLogger } from '@trickster/provider-testing';
+import { createFakeLogger } from '@trickstarr/provider-testing';
 import { DEFAULT_LIMITS } from '@trickster/server';
 import { afterAll, describe, expect, it } from 'vitest';
 import { createAdBlocker } from '../../src/infrastructure/scraper/ad-blocker.js';

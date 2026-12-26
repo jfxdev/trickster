@@ -1,5 +1,5 @@
 import { readFileSync, statSync } from 'node:fs';
-import { displayText, isExactVersion, providerIdSchema, type Category } from '@trickster/sdk';
+import { displayText, isExactVersion, providerIdSchema, type Category } from '@trickstarr/sdk';
 import { isAbsolute } from 'node:path';
 import { parse } from 'yaml';
 import { z } from 'zod';

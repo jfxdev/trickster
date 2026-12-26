@@ -1,4 +1,4 @@
-import type { Provider } from '@trickster/sdk';
+import type { Provider } from '@trickstarr/sdk';
 import type { ProviderLoader } from '../application/ports.js';
 
 /** Serves providers that are already in memory, for tests and embedding. */

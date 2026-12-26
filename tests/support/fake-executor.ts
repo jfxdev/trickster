@@ -1,4 +1,4 @@
-import { createFakeLogger, type FakeLogger } from '@trickster/provider-testing';
+import { createFakeLogger, type FakeLogger } from '@trickstarr/provider-testing';
 import {
   ProviderError,
   type JsonObject,
@@ -7,7 +7,7 @@ import {
   type ReleaseCandidateInput,
   type ReleaseRef,
   type SearchQuery,
-} from '@trickster/sdk';
+} from '@trickstarr/sdk';
 import {
   createExecutor,
   type ProviderCall,

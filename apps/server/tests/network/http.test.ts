@@ -1,5 +1,5 @@
 import { brotliCompressSync, deflateSync, gzipSync } from 'node:zlib';
-import type { ScraperRequest } from '@trickster/sdk';
+import type { ScraperRequest } from '@trickstarr/sdk';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
   CDN,

@@ -1,4 +1,4 @@
-import type { ReleaseRef } from '@trickster/sdk';
+import type { ReleaseRef } from '@trickstarr/sdk';
 import type { ProviderIdentity } from '../execution/provider-executor.js';
 import type { TokenSealer } from '../ports.js';
 

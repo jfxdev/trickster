@@ -1,4 +1,4 @@
-import { readBoundedJson, type JsonObject } from '@trickster/sdk';
+import { readBoundedJson, type JsonObject } from '@trickstarr/sdk';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import ajvFormats from 'ajv-formats';
 import type { ConfigResult, ConfigValidator } from '../application/ports.js';

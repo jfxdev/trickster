@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { ProviderManifestInput } from '@trickster/sdk';
+import type { ProviderManifestInput } from '@trickstarr/sdk';
 import type { InstallRequest, PluginPackage, PluginProvenance } from '@trickster/server';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {

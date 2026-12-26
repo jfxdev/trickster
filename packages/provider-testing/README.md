@@ -1,10 +1,10 @@
-# @trickster/provider-testing
+# @trickstarr/provider-testing
 
 Offline fakes and the conformance checks for providers. It is a development dependency only and is
 not published yet.
 
 ```ts
-import { describeProviderConformance } from '@trickster/provider-testing';
+import { describeProviderConformance } from '@trickstarr/provider-testing';
 import { describe, it } from 'vitest';
 
 describeProviderConformance({ describe, it }, provider, {

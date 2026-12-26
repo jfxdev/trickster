@@ -1,4 +1,4 @@
-import { CATEGORIES, HTTP_METHODS, TRANSPORTS } from '@trickster/sdk';
+import { CATEGORIES, HTTP_METHODS, TRANSPORTS } from '@trickstarr/sdk';
 import { z } from 'zod';
 import { MAX_VERSION_LENGTH } from '../../application/plugins/inspect-package.js';
 import { named } from '../schema.js';

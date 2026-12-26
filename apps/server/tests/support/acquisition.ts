@@ -1,4 +1,4 @@
-import { createFakeLogger } from '@trickster/provider-testing';
+import { createFakeLogger } from '@trickstarr/provider-testing';
 import { createPluginAcquisition, type PluginManager } from '@trickster/server';
 import { contentHasher } from '../../src/infrastructure/content-hasher.js';
 import { archiveReader } from '../../src/infrastructure/plugin-sources/archive-reader.js';

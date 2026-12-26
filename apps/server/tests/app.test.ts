@@ -1,6 +1,6 @@
 import { connect } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { createFakeClock } from '@trickster/provider-testing';
+import { createFakeClock } from '@trickstarr/provider-testing';
 import type { FastifyPluginCallback } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createApplication, type Application } from '@trickster/server';

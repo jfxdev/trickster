@@ -13,7 +13,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
-import { createFakeLogger } from '@trickster/provider-testing';
+import { createFakeLogger } from '@trickstarr/provider-testing';
 import { openFilesystemPluginStore } from '@trickster/server';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { LOCKFILE_SCHEMA_VERSION } from '../../src/infrastructure/plugin-store/lockfile.js';

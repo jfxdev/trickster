@@ -1,4 +1,4 @@
-import type { Clock } from '@trickster/sdk';
+import type { Clock } from '@trickstarr/sdk';
 import type { FastifyPluginCallback } from 'fastify';
 import type { DestinationStream } from 'pino';
 import type { buildApp } from './api/app.js';

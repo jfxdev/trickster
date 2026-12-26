@@ -9,13 +9,13 @@ chose, not that it is safe. Only use sources you are authorized to access.
 
 ## Write one
 
-Depend on `@trickster/sdk` and your own code only. `@trickster/provider-testing` is a development
+Depend on `@trickstarr/sdk` and your own code only. `@trickstarr/provider-testing` is a development
 dependency. Neither package is published yet, so build and pack them from this repository:
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm build
-pnpm --filter @trickster/sdk --filter @trickster/provider-testing exec pnpm pack --pack-destination /path/to/tarballs
+pnpm --filter @trickstarr/sdk --filter @trickstarr/provider-testing exec pnpm pack --pack-destination /path/to/tarballs
 ```
 
 Depend on the two files in your own project. The testing package also depends on the SDK, which pnpm
@@ -24,7 +24,7 @@ would look for in the registry, so point it to the same file in your `pnpm-works
 ```yaml
 packages: ['.']
 overrides:
-  '@trickster/sdk': file:/path/to/tarballs/trickster-sdk-<version>.tgz
+  '@trickstarr/sdk': file:/path/to/tarballs/trickstarr-sdk-<version>.tgz
 ```
 
 [`tests/external-consumer`](../tests/external-consumer) is a complete example that CI builds outside the
@@ -42,7 +42,7 @@ Import the manifest, so that the file and the code cannot disagree. The server c
 refuses a plugin whose manifests differ.
 
 ```ts
-import { defineProvider, providerManifestSchema } from '@trickster/sdk';
+import { defineProvider, providerManifestSchema } from '@trickstarr/sdk';
 import manifest from './manifest.json' with { type: 'json' };
 
 export default defineProvider({

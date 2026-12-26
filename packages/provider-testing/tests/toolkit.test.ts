@@ -5,8 +5,8 @@ import {
   createFakeLogger,
   createFixtureScraper,
   validateConfig,
-} from '@trickster/provider-testing';
-import { ProviderError } from '@trickster/sdk';
+} from '@trickstarr/provider-testing';
+import { ProviderError } from '@trickstarr/sdk';
 import { describe, expect, it } from 'vitest';
 import { SAMPLE_HOST, sampleManifest } from '../../../tests/support/sample-provider.js';
 

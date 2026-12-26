@@ -1,4 +1,4 @@
-import type { Clock, ProviderContext } from '@trickster/sdk';
+import type { Clock, ProviderContext } from '@trickstarr/sdk';
 import type { CacheFactory, ProviderLoggerFactory, ScraperFactory } from './ports.js';
 import type { EnabledProvider } from './provider-registry.js';
 

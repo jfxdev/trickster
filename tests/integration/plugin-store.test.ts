@@ -287,8 +287,8 @@ describe('processes that want the same store', () => {
     const { outputFiles } = await build({
       entryPoints: [source('../support/plugin-store-process.ts')],
       alias: {
-        '@trickster/sdk': source('../../packages/sdk/src/index.ts'),
-        '@trickster/provider-testing': source('../../packages/provider-testing/src/index.ts'),
+        '@trickstarr/sdk': source('../../packages/sdk/src/index.ts'),
+        '@trickstarr/provider-testing': source('../../packages/provider-testing/src/index.ts'),
       },
       bundle: true,
       platform: 'node',

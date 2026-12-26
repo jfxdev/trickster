@@ -47,8 +47,8 @@ try {
     }
     return `file:${join(tarballs, found)}`;
   };
-  const sdk = tarball('trickster-sdk-');
-  const toolkit = tarball('trickster-provider-testing-');
+  const sdk = tarball('trickstarr-sdk-');
+  const toolkit = tarball('trickstarr-provider-testing-');
 
   cpSync(join(repository, 'tests/external-consumer'), consumer, { recursive: true });
   const root = readJson(join(repository, 'package.json'));
@@ -59,7 +59,7 @@ try {
       name: 'external-provider',
       private: true,
       type: 'module',
-      dependencies: { '@trickster/provider-testing': toolkit, '@trickster/sdk': sdk },
+      dependencies: { '@trickstarr/provider-testing': toolkit, '@trickstarr/sdk': sdk },
       devDependencies: {
         '@types/node': pinned('@types/node'),
         esbuild: pinned('esbuild'),
@@ -70,7 +70,7 @@ try {
   writeFileSync(
     join(consumer, 'pnpm-workspace.yaml'),
     // The toolkit depends on the SDK, which is not published yet.
-    `packages: ['.']\noverrides:\n  '@trickster/sdk': '${sdk}'\nignoredBuiltDependencies: [esbuild]\n`,
+    `packages: ['.']\noverrides:\n  '@trickstarr/sdk': '${sdk}'\nignoredBuiltDependencies: [esbuild]\n`,
   );
   run('pnpm', ['install', '--prefer-offline', '--no-frozen-lockfile'], consumer);
   run('pnpm', ['exec', 'tsc', '-p', 'tsconfig.json'], consumer);

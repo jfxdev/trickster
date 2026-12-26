@@ -3,7 +3,7 @@ import {
   type Clock,
   type ProviderErrorCode,
   type SourceHealth,
-} from '@trickster/sdk';
+} from '@trickstarr/sdk';
 import { retryHint, type Impact } from './failure.js';
 
 export type BreakerState = 'closed' | 'open' | 'half-open';

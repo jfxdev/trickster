@@ -1,4 +1,4 @@
-import type { Clock, ProviderManifest, ReleaseRef, SearchQuery } from '@trickster/sdk';
+import type { Clock, ProviderManifest, ReleaseRef, SearchQuery } from '@trickstarr/sdk';
 import { AppError } from '../../domain/errors.js';
 import { abortError, isTimeout } from '../network/failure.js';
 import { LIMIT_CEILINGS } from '../network/limits.js';

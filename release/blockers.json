@@ -2,10 +2,6 @@
   "image": [
     "Google's terms for passing on the Chrome Headless Shell binary in a public image are not confirmed. See docs/licensing.md."
   ],
-  "sdk": [
-    "The npm organization \"trickster\" belongs to someone else, so @trickster/sdk cannot be published. Decide on a scope and record it in an ADR."
-  ],
-  "provider-testing": [
-    "The npm organization \"trickster\" belongs to someone else, so @trickster/provider-testing cannot be published. Decide on a scope and record it in an ADR."
-  ]
+  "sdk": [],
+  "provider-testing": []
 }

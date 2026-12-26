@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mockProvider } from '@trickster/provider-mock';
-import { releaseRef, searchQuerySchema, type Provider } from '@trickster/sdk';
+import { releaseRef, searchQuerySchema, type Provider } from '@trickstarr/sdk';
 import { createApplication, staticProviderLoader, type Application } from '@trickster/server';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { fixture } from '../../../../providers/mock/tests/scenarios.js';

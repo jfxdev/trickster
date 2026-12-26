@@ -1,4 +1,9 @@
-import type { ArtifactMetadata, Category, Provenance, RecommendedAttributes } from '@trickster/sdk';
+import type {
+  ArtifactMetadata,
+  Category,
+  Provenance,
+  RecommendedAttributes,
+} from '@trickstarr/sdk';
 
 /** What a lookup may use. Not who offers the release, nor its reference or info hash. */
 export interface MetadataSubject {

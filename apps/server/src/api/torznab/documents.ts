@@ -1,4 +1,4 @@
-import { MAX_PAGE_SIZE, readAttributes, type Category, type Release } from '@trickster/sdk';
+import { MAX_PAGE_SIZE, readAttributes, type Category, type Release } from '@trickstarr/sdk';
 import type { RankedResult } from '../../application/search/result.js';
 import { advertised, categoriesOf } from './categories.js';
 import type { FeedWindow } from './window.js';

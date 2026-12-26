@@ -4,7 +4,7 @@ import {
   type Provenance,
   type ReleaseCandidateInput,
   type ScraperResponse,
-} from '@trickster/sdk';
+} from '@trickstarr/sdk';
 import type { z } from 'zod';
 import type { SourceItem } from './schemas.js';
 

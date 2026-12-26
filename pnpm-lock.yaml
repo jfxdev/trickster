@@ -56,6 +56,9 @@ importers:
 
   apps/server:
     dependencies:
+      '@fastify/fast-json-stringify-compiler':
+        specifier: 5.2.0
+        version: 5.2.0
       '@fastify/swagger':
         specifier: 9.10.0
         version: 9.10.0
@@ -68,7 +71,7 @@ importers:
       '@redis/client':
         specifier: 6.4.0
         version: 6.4.0
-      '@trickster/sdk':
+      '@trickstarr/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
       ajv:
@@ -93,12 +96,12 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
     devDependencies:
+      '@trickstarr/provider-testing':
+        specifier: workspace:*
+        version: link:../../packages/provider-testing
       '@trickster/provider-mock':
         specifier: workspace:*
         version: link:../../providers/mock
-      '@trickster/provider-testing':
-        specifier: workspace:*
-        version: link:../../packages/provider-testing
 
   apps/web:
     dependencies:
@@ -115,10 +118,10 @@ importers:
         specifier: 5.7.7
         version: 5.7.7(@vue/compiler-sfc@3.5.48)(esbuild@0.28.2)(rolldown@1.6.0)(vite@8.4.6(@types/node@22.20.8)(esbuild@0.28.2)(yaml@2.9.1))(vue@3.5.48(typescript@6.0.3))
     devDependencies:
-      '@trickster/provider-testing':
+      '@trickstarr/provider-testing':
         specifier: workspace:*
         version: link:../../packages/provider-testing
-      '@trickster/sdk':
+      '@trickstarr/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
       '@trickster/server':
@@ -145,7 +148,7 @@ importers:
 
   packages/provider-testing:
     dependencies:
-      '@trickster/sdk':
+      '@trickstarr/sdk':
         specifier: workspace:*
         version: link:../sdk
       ajv:
@@ -170,14 +173,14 @@ importers:
 
   providers/mock:
     dependencies:
-      '@trickster/sdk':
+      '@trickstarr/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
       zod:
         specifier: 4.6.7
         version: 4.6.7
     devDependencies:
-      '@trickster/provider-testing':
+      '@trickstarr/provider-testing':
         specifier: workspace:*
         version: link:../../packages/provider-testing
 

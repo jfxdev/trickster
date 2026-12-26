@@ -1,7 +1,7 @@
 // Writes tar archives by hand, because no ordinary tool produces most of what is refused.
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
-import type { ProviderManifestInput } from '@trickster/sdk';
+import type { ProviderManifestInput } from '@trickstarr/sdk';
 import { pluginPackage } from './plugin-store.js';
 
 export interface Entry {

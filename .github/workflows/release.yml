@@ -3,8 +3,8 @@ name: Release
 # A manual run is a rehearsal: it builds and checks everything and publishes nothing.
 # A tag publishes one target, but only if scripts/release-gate.mjs finds nothing in the way.
 #   v1.2.3                    container image, to GHCR
-#   sdk-v1.2.3                @trickster/sdk, to npm
-#   provider-testing-v1.2.3   @trickster/provider-testing, to npm
+#   sdk-v1.2.3                @trickstarr/sdk, to npm
+#   provider-testing-v1.2.3   @trickstarr/provider-testing, to npm
 on:
   workflow_dispatch:
   push:
@@ -136,7 +136,7 @@ jobs:
         run: |
           cd out
           sha256sum --check SHA256SUMS
-          npm publish "./trickster-$TARGET-$VERSION.tgz" --provenance --access public
+          npm publish "./trickstarr-$TARGET-$VERSION.tgz" --provenance --access public
         env:
           TARGET: ${{ needs.gate.outputs.target }}
           VERSION: ${{ needs.gate.outputs.version }}

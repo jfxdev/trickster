@@ -3,7 +3,7 @@ import { X509Certificate } from 'node:crypto';
 import { connect, createServer, type AddressInfo, type Server, type Socket } from 'node:net';
 import { connect as connectTls, type TLSSocket } from 'node:tls';
 import { inspect } from 'node:util';
-import { ProviderError } from '@trickster/sdk';
+import { ProviderError } from '@trickstarr/sdk';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createDialer, type NetworkIo } from '../../src/infrastructure/scraper/dialer.js';
 import {

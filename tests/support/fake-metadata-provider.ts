@@ -1,4 +1,4 @@
-import type { ArtifactMetadata, Provenance } from '@trickster/sdk';
+import type { ArtifactMetadata, Provenance } from '@trickstarr/sdk';
 import type { MetadataLookup, MetadataProvider, MetadataSubject } from '@trickster/server';
 
 export interface FakeWork {

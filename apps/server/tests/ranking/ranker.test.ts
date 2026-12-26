@@ -1,4 +1,4 @@
-import { ATTRIBUTE_LIMITS, type JsonObject, type SearchQueryInput } from '@trickster/sdk';
+import { ATTRIBUTE_LIMITS, type JsonObject, type SearchQueryInput } from '@trickstarr/sdk';
 import {
   createWeightedRanker,
   DEFAULT_RANKING,

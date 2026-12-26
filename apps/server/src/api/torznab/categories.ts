@@ -1,4 +1,4 @@
-import { readAttributes, type Category, type Release } from '@trickster/sdk';
+import { readAttributes, type Category, type Release } from '@trickstarr/sdk';
 
 interface TorznabCategory {
   readonly id: number;

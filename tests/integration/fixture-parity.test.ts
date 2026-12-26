@@ -1,4 +1,4 @@
-import { createFakeClock, createFixtureScraper } from '@trickster/provider-testing';
+import { createFakeClock, createFixtureScraper } from '@trickstarr/provider-testing';
 import { describe, expect, it } from 'vitest';
 import { failureOf } from '../../apps/server/src/infrastructure/scraper/outcome.js';
 import { SAMPLE_HOST, sampleManifest } from '../support/sample-provider.js';

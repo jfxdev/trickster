@@ -1,5 +1,5 @@
-import { createFakeClock, createFakeLogger } from '@trickster/provider-testing';
-import type { JsonValue } from '@trickster/sdk';
+import { createFakeClock, createFakeLogger } from '@trickstarr/provider-testing';
+import type { JsonValue } from '@trickstarr/sdk';
 import { describe, expect, it } from 'vitest';
 import { createProviderCaches } from '../../src/application/cache/provider-caches.js';
 import { looksSensitive } from '../../src/application/cache/sensitive.js';

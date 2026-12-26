@@ -12,14 +12,14 @@ function policyFor(file) {
   if (top === 'providers' && folder === 'src') {
     return {
       layer: `provider "${name}"`,
-      bare: [/^@trickster\/sdk$/, /^zod$/],
+      bare: [/^@trickstarr\/sdk$/, /^zod$/],
       within: [`providers/${name}/src`],
     };
   }
   if (top === 'providers' && folder === 'tests') {
     return {
       layer: `tests of provider "${name}"`,
-      bare: [/^@trickster\/sdk$/, /^@trickster\/provider-testing$/, /^vitest$/, /^zod$/],
+      bare: [/^@trickstarr\/sdk$/, /^@trickstarr\/provider-testing$/, /^vitest$/, /^zod$/],
       within: [`providers/${name}`],
     };
   }
@@ -29,7 +29,7 @@ function policyFor(file) {
   if (top === 'packages' && name === 'provider-testing' && folder === 'src') {
     return {
       layer: 'testing toolkit',
-      bare: [/^@trickster\/sdk$/, /^ajv\/dist\/2020\.js$/, /^ajv-formats$/, /^node:(fs|util)$/],
+      bare: [/^@trickstarr\/sdk$/, /^ajv\/dist\/2020\.js$/, /^ajv-formats$/, /^node:(fs|util)$/],
       within: ['packages/provider-testing/src'],
     };
   }
@@ -49,11 +49,11 @@ function policyFor(file) {
     const inside = (...layers) => layers.map((layer) => `${src}/${layer}`);
     switch (rest.length === 0 ? undefined : rest[0]) {
       case 'domain':
-        return { layer: 'domain', bare: [/^@trickster\/sdk$/], within: inside('domain') };
+        return { layer: 'domain', bare: [/^@trickstarr\/sdk$/], within: inside('domain') };
       case 'application':
         return {
           layer: 'application',
-          bare: [/^@trickster\/sdk$/, /^node:util$/],
+          bare: [/^@trickstarr\/sdk$/, /^node:util$/],
           within: inside('domain', 'application'),
         };
       case 'infrastructure':
@@ -61,14 +61,14 @@ function policyFor(file) {
           // Handles foreign archives in memory: no files, processes, sockets or module loading.
           return {
             layer: 'plugin source',
-            bare: [/^@trickster\/sdk$/, /^zod$/, /^node:(stream|stream\/promises|zlib)$/],
+            bare: [/^@trickstarr\/sdk$/, /^zod$/, /^node:(stream|stream\/promises|zlib)$/],
             within: inside('domain', 'application', 'infrastructure'),
           };
         }
         return {
           layer: 'infrastructure',
           bare: [
-            /^@trickster\/sdk$/,
+            /^@trickstarr\/sdk$/,
             /^node:/,
             /^(pino|yaml|zod|ajv-formats)$/,
             /^ajv\/dist\/2020\.js$/,
@@ -85,10 +85,12 @@ function policyFor(file) {
         return {
           layer: 'API',
           bare: [
-            /^@trickster\/sdk$/,
+            /^@trickstarr\/sdk$/,
             /^fastify$/,
             /^zod$/,
             /^node:crypto$/,
+            // Only one file compiles the serializers.
+            ...(rest[1] === 'serializers.ts' ? [/^@fastify\/fast-json-stringify-compiler$/] : []),
             // Only one file describes and documents the API.
             ...(rest[1] === 'docs.ts' ? [/^@fastify\/swagger(-ui)?$/] : []),
           ],
@@ -100,9 +102,9 @@ function policyFor(file) {
         return {
           layer: 'server wiring',
           bare: [
-            /^@trickster\/sdk$/,
+            /^@trickstarr\/sdk$/,
             /^(fastify|pino)$/,
-            ...(registers ? [/^@trickster\/provider-(?!testing$)[a-z0-9-]+$/] : []),
+            ...(registers ? [/^@trickster\/provider-[a-z0-9-]+$/] : []),
           ],
           within: [src],
         };
@@ -132,11 +134,11 @@ const IMPORTER = `${SRC}/infrastructure/plugins/import-artifact.ts`;
  */
 const RESTRICTED = [
   {
-    module: '@trickster/sdk',
+    module: '@trickstarr/sdk',
     names: ['Provider', 'defineProvider'],
     files: [REGISTRATION, EXECUTABLES, STATIC_LOADER],
   },
-  { module: '@trickster/sdk', names: ['ProviderContext'], files: [CONTEXT, IN_PROCESS] },
+  { module: '@trickstarr/sdk', names: ['ProviderContext'], files: [CONTEXT, IN_PROCESS] },
   { module: EXECUTABLES, files: [REGISTRATION] },
   {
     module: REGISTRATION,

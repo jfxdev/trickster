@@ -1,4 +1,4 @@
-import { categorySchema } from '@trickster/sdk';
+import { categorySchema } from '@trickstarr/sdk';
 import { z } from 'zod';
 import { EXECUTION_ERROR_CODES } from '../../application/execution/provider-executor.js';
 import {

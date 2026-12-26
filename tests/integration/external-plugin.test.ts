@@ -1,8 +1,8 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createFixtureScraper } from '@trickster/provider-testing';
-import { releaseRef, searchQuerySchema, type SearchQueryInput } from '@trickster/sdk';
+import { createFixtureScraper } from '@trickstarr/provider-testing';
+import { releaseRef, searchQuerySchema, type SearchQueryInput } from '@trickstarr/sdk';
 import { createApplication, type PluginPin } from '@trickster/server';
 import { build } from 'esbuild';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -21,7 +21,7 @@ let pin: PluginPin;
 beforeAll(async () => {
   const { outputFiles } = await build({
     entryPoints: [fixture('../external-consumer/plugin.ts')],
-    alias: { '@trickster/sdk': fixture('../../packages/sdk/src/index.ts') },
+    alias: { '@trickstarr/sdk': fixture('../../packages/sdk/src/index.ts') },
     bundle: true,
     platform: 'node',
     format: 'esm',

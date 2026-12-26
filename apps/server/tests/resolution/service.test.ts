@@ -3,7 +3,7 @@ import {
   releaseCandidateSchema,
   releaseRef,
   searchQuerySchema,
-} from '@trickster/sdk';
+} from '@trickstarr/sdk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   after,

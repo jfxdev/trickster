@@ -6,7 +6,7 @@ import {
   type SearchField,
   type SearchQuery,
   type SearchQueryInput,
-} from '@trickster/sdk';
+} from '@trickstarr/sdk';
 import { AppError } from '../../domain/errors.js';
 import { failure } from '../execution/failure.js';
 import type { ExecutionFailure, ProviderStatus } from '../execution/provider-executor.js';

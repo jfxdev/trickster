@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { createFakeClock } from '@trickster/provider-testing';
-import { ProviderError, type SearchField, type SearchQuery } from '@trickster/sdk';
+import { createFakeClock } from '@trickstarr/provider-testing';
+import { ProviderError, type SearchField, type SearchQuery } from '@trickstarr/sdk';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { API_KEY } from '../../../../tests/support/env.js';
 import { fakeRelease } from '../../../../tests/support/fake-executor.js';

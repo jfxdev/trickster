@@ -2,8 +2,8 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mockProvider } from '@trickster/provider-mock';
-import { createFixtureScraper, validateConfig } from '@trickster/provider-testing';
-import { searchQuerySchema } from '@trickster/sdk';
+import { createFixtureScraper, validateConfig } from '@trickstarr/provider-testing';
+import { searchQuerySchema } from '@trickstarr/sdk';
 import {
   ajvConfigValidator,
   createApplication,

@@ -1,4 +1,4 @@
-import type { ProviderContext, ScopedScraper } from '@trickster/sdk';
+import type { ProviderContext, ScopedScraper } from '@trickstarr/sdk';
 import { createExecutor } from '../../application/execution/create-executor.js';
 import type { ProviderExecutor } from '../../application/execution/provider-executor.js';
 import {

@@ -1,6 +1,6 @@
 // Runs the packed conformance toolkit against the bundled plugin.
 import { readFileSync } from 'node:fs';
-import { runProviderChecks } from '@trickster/provider-testing';
+import { runProviderChecks } from '@trickstarr/provider-testing';
 import provider from './plugin.mjs';
 
 const fixture = (name) => readFileSync(new URL(`fixtures/${name}`, import.meta.url));

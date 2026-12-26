@@ -3,7 +3,7 @@ import {
   providerManifestSchema,
   renderRequestSchema,
   scraperRequestSchema,
-} from '@trickster/sdk';
+} from '@trickstarr/sdk';
 import { describe, expect, it } from 'vitest';
 import { sampleManifestInput } from '../../../tests/support/sample-provider.js';
 

@@ -1,4 +1,4 @@
-import { createFakeClock } from '@trickster/provider-testing';
+import { createFakeClock } from '@trickstarr/provider-testing';
 import { describe, expect, it } from 'vitest';
 import { createSessionStore, sameSecret } from '../../src/api/ui/sessions.js';
 

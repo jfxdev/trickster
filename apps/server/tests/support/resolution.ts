@@ -1,11 +1,11 @@
-import { createFakeLogger } from '@trickster/provider-testing';
+import { createFakeLogger } from '@trickstarr/provider-testing';
 import {
   releaseCandidateSchema,
   type ArtifactInput,
   type JsonObject,
   type ReleaseCandidateInput,
   type ReleaseRef,
-} from '@trickster/sdk';
+} from '@trickstarr/sdk';
 import {
   DEFAULT_SEARCH,
   type ProviderIdentity,

@@ -1,8 +1,8 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { SDK_VERSION } from '@trickster/sdk';
-import { createFakeClock } from '@trickster/provider-testing';
+import { SDK_VERSION } from '@trickstarr/sdk';
+import { createFakeClock } from '@trickstarr/provider-testing';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import type { PluginsResponseDto, ResolutionDto, SearchResponseDto } from '../../src/contract.js';
 import { SERVER_VERSION } from '../../src/infrastructure/version.js';

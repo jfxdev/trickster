@@ -1,5 +1,5 @@
 import { createClient } from '@redis/client';
-import { createFakeLogger } from '@trickster/provider-testing';
+import { createFakeLogger } from '@trickstarr/provider-testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createResponseCache, type Fetched } from '../../src/application/cache/response-cache.js';
 import { failure } from '../../src/application/execution/failure.js';

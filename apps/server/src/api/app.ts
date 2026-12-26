@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Clock } from '@trickster/sdk';
+import type { Clock } from '@trickstarr/sdk';
 import Fastify, {
   LogController,
   type FastifyBaseLogger,
@@ -25,6 +25,7 @@ import { createDiagnosticRoutes } from './diagnostics/routes.js';
 import { describeRoutes, serveDocs } from './docs.js';
 import { INTERNAL_PROBLEM, problemOf, requestProblem, sendProblem } from './errors.js';
 import { createFailureThrottle } from './failure-throttle.js';
+import { createSerializerFactory } from './serializers.js';
 import type { ApiLimits, ApiServices } from './services.js';
 import { sendTorznabProblem } from './torznab/errors.js';
 import { createTorznabRoutes } from './torznab/routes.js';
@@ -143,6 +144,7 @@ export function buildApp(options: AppOptions) {
     routerOptions: { maxParamLength: MAX_REFERENCE_LENGTH },
     // Requests are taken as they are or refused, and never adjusted to fit.
     ajv: { customOptions: { coerceTypes: false, removeAdditional: false, useDefaults: false } },
+    schemaController: { compilersFactory: { buildSerializer: createSerializerFactory() } },
     frameworkErrors: (_error, request, reply) => {
       void sendProblem(reply, {
         status: 400,

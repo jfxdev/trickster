@@ -5,7 +5,7 @@ import {
   PROVENANCE,
   SEARCH_FIELDS,
   SOURCE_HEALTH,
-} from '@trickster/sdk';
+} from '@trickstarr/sdk';
 import { z } from 'zod';
 import { EXECUTION_ERROR_CODES } from '../../application/execution/provider-executor.js';
 import { SIGNALS } from '../../application/ranking/settings.js';

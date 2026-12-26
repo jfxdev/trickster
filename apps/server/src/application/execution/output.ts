@@ -7,7 +7,7 @@ import {
   type ProviderManifest,
   type SearchPage,
   type SearchQuery,
-} from '@trickster/sdk';
+} from '@trickstarr/sdk';
 
 const MAX_REPORTED_ISSUES = 5;
 

@@ -1,4 +1,4 @@
-import { createFakeClock } from '@trickster/provider-testing';
+import { createFakeClock } from '@trickstarr/provider-testing';
 import {
   ATTRIBUTE_LIMITS,
   releaseCandidateSchema,
@@ -7,7 +7,7 @@ import {
   type JsonObject,
   type SearchField,
   type SearchQueryInput,
-} from '@trickster/sdk';
+} from '@trickstarr/sdk';
 import { describe, expect, it } from 'vitest';
 import { createCounters } from '../../src/application/instrumentation.js';
 import { createCursorCodec } from '../../src/application/search/cursor.js';

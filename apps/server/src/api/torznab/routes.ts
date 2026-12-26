@@ -1,4 +1,4 @@
-import { CATEGORIES, type Category, type Clock } from '@trickster/sdk';
+import { CATEGORIES, type Category, type Clock } from '@trickstarr/sdk';
 import type {
   FastifyPluginCallback,
   FastifyReply,

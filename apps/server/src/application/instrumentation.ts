@@ -1,4 +1,4 @@
-import type { Category } from '@trickster/sdk';
+import type { Category } from '@trickstarr/sdk';
 import type { ExecutionErrorCode } from './execution/provider-executor.js';
 import type { ResolutionErrorCode } from './resolution/result.js';
 import type { ReleaseIdentity } from './search/result.js';

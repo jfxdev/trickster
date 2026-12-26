@@ -4,7 +4,7 @@ import {
   type Provenance,
   type ReleaseCandidate,
   type ReleaseRef,
-} from '@trickster/sdk';
+} from '@trickstarr/sdk';
 import type { CacheStore } from '../cache/cache-store.js';
 import { looksSensitive } from '../cache/sensitive.js';
 import type { ProviderIdentity } from '../execution/provider-executor.js';
