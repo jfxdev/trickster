@@ -20,7 +20,7 @@ export class Secret {
 
   /** A 32-byte key for one purpose. It changes with the secret and does not reveal it. */
   deriveKey(purpose: string): Buffer {
-    // The former name of the project, on purpose: another label would change every GUID (ADR 028).
+    // The former name of the project, on purpose: another label would change every GUID (ADR 029).
     return Buffer.from(hkdfSync('sha256', this.#digest, '', `trickster/${purpose}`, 32));
   }
 

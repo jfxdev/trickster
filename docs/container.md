@@ -108,7 +108,7 @@ docker run -d --name trickstarr --env-file docker/.env -p 127.0.0.1:8080:8080 \
 
 ## From Trickster to Trickstarr
 
-The project used to be called Trickster ([ADR 028](adr/028-project-name.md)). The old names no longer work. To keep
+The project used to be called Trickster ([ADR 029](adr/029-project-name.md)). The old names no longer work. To keep
 an instance that you built before that:
 
 1. Before you update the checkout, stop it: `docker compose -f docker/compose.yaml down`. Do not add `-v`, which

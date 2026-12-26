@@ -1,4 +1,4 @@
-# ADR 028: the project is called Trickstarr
+# ADR 029: the project is called Trickstarr
 
 Status: accepted
 
