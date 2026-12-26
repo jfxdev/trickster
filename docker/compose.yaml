@@ -1,4 +1,5 @@
-# Single-host deployment. See docs/container.md. Needs no database, cache or other service.
+# Single-host deployment. See docs/container.md. Needs no database, cache or other service. Redis starts only with
+# the profile `redis`.
 name: trickster
 
 services:
@@ -9,8 +10,9 @@ services:
       context: ..
     restart: unless-stopped
     environment:
-      TRICKSTER_PASSWORD: ${TRICKSTER_PASSWORD:?set it in docker/.env, see docker/env.example}
-      TRICKSTER_API_KEY: ${TRICKSTER_API_KEY:?set it in docker/.env, see docker/env.example}
+      # They may be empty, because compose.secrets.yaml replaces them. The server refuses to start then.
+      TRICKSTER_PASSWORD: ${TRICKSTER_PASSWORD?set it in docker/.env, see docker/env.example}
+      TRICKSTER_API_KEY: ${TRICKSTER_API_KEY?set it in docker/.env, see docker/env.example}
       TRICKSTER_PLUGIN_MODE: ${TRICKSTER_PLUGIN_MODE:-}
       TRICKSTER_SAFE_MODE: ${TRICKSTER_SAFE_MODE:-}
       TRICKSTER_LOG_LEVEL: ${TRICKSTER_LOG_LEVEL:-info}
@@ -42,6 +44,52 @@ services:
     pids_limit: 512
     # The server drains for up to 10 seconds.
     stop_grace_period: 15s
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: '3' }
+
+  # Optional second level of the cache, see docs/container.md. Keeps nothing on disk and has no port on the host.
+  redis:
+    profiles: [redis]
+    image: redis:8.8.6-alpine@sha256:4b830f6ad71812b89ad3b7763b41db50258020b466deed3be33cfd60b40a0180
+    restart: unless-stopped
+    environment:
+      # The name that redis-cli knows, for the health check.
+      REDISCLI_AUTH: ${TRICKSTER_REDIS_PASSWORD:-}
+    # Goes through standard input, so that the password is not in the list of processes.
+    entrypoint: [sh, -c]
+    command:
+      - |
+        case "$$REDISCLI_AUTH" in
+          '' | *[!A-Za-z0-9_-]*)
+            echo 'TRICKSTER_REDIS_PASSWORD must be set, and have only letters, digits, - and _' >&2
+            exit 1 ;;
+        esac
+        exec redis-server - <<END
+        requirepass $$REDISCLI_AUTH
+        save ""
+        appendonly no
+        maxmemory 128mb
+        maxmemory-policy allkeys-lru
+        END
+    healthcheck:
+      test: [CMD-SHELL, 'redis-cli ping | grep -q PONG']
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      start_interval: 1s
+    user: 999:1000
+    read_only: true
+    tmpfs:
+      # In place of the volume that the image declares.
+      - /data:rw,noexec,nosuid,nodev,size=1m
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    memswap_limit: 256m
+    cpus: 1
+    pids_limit: 64
     logging:
       driver: json-file
       options: { max-size: 10m, max-file: '3' }

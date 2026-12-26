@@ -81,7 +81,12 @@ for third-party terms.
 | `TRICKSTER_SAFE_MODE`           | `false`     | [Start without external plugins](docs/plugin-management.md#safe-mode)                                |
 | `TRICKSTER_REDIS_URL`           | none        | Optional cache for what exceeds memory: [Searching](docs/search.md)                                  |
 
-Environment variables override the file. Unknown keys are rejected.
+The password, the API key and the Redis URL can be read from files instead: set `TRICKSTER_PASSWORD_FILE`,
+`TRICKSTER_API_KEY_FILE` or `TRICKSTER_REDIS_URL_FILE` to a path, and leave the variable itself out. See
+[Secrets in files](docs/container.md#secrets-in-files).
+
+Environment variables override the file. Unknown keys are rejected. [ADR 007](docs/adr/007-configuration-and-persistence.md)
+has the details, and what survives a restart.
 
 ```yaml
 version: 1

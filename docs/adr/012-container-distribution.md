@@ -56,5 +56,5 @@ CI job, and publishing both.
 
 - Operators must pass the seccomp profile. Without it everything but browser rendering works.
 - Security updates need a change here: a newer snapshot, base image or `playwright-core`.
-- Docker secrets, and ADR 007 on configuration and persistence, remain open in issue #8. So does a
-  Compose profile for the optional Redis cache (ADR 004).
+- Docker secrets, the Compose profile for Redis and what is kept are described in
+  [ADR 007](007-configuration-and-persistence.md).
