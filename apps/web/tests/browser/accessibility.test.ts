@@ -1,6 +1,6 @@
-import axe, { type AxeResults } from 'axe-core';
 import type { Page } from 'playwright-core';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { violations } from '../support/accessibility.js';
 import { createUiHarness, find, inPage, PHONE, signIn } from '../support/browser.js';
 
 const ui = await createUiHarness();
@@ -8,16 +8,6 @@ afterEach(() => ui.stop());
 afterAll(() => ui.close());
 
 const PAGES = ['Discover', 'Overview', 'Providers', 'Plugins', 'Diagnostics'];
-
-/** Everything that axe-core finds, as short lines. */
-async function violations(page: Page): Promise<string[]> {
-  // As a script of the browser and not of the page, whose policy would rightly refuse it.
-  await inPage(page, axe.source);
-  const { violations: found } = await inPage<AxeResults>(page, 'axe.run(document)');
-  return found.flatMap(({ id, nodes }) =>
-    nodes.map((node) => `${id}: ${node.target.join(' ')} ${node.failureSummary ?? ''}`),
-  );
-}
 
 const overflows = (page: Page) =>
   inPage<boolean>(

@@ -64,6 +64,8 @@ export function reply(
 
 export interface FixtureNetwork {
   readonly overrides: Required<Pick<NetworkOverrides, 'io' | 'ca'>>;
+  /** What the server proves to be, for another one. */
+  readonly identity: { readonly cert: string; readonly key: string };
   /** Handlers by `host/path`, without the query. Unknown paths answer 404. */
   readonly routes: Map<string, Handler>;
   readonly received: Received[];
@@ -119,6 +121,7 @@ export async function startFixtureNetwork(hosts: readonly string[] = []): Promis
   const { port } = server.address() as AddressInfo;
 
   return {
+    identity: { cert, key },
     routes,
     received,
     connections,

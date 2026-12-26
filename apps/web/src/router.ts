@@ -6,7 +6,6 @@ import DiagnosticsView from './views/DiagnosticsView.vue';
 import DiscoverView from './views/DiscoverView.vue';
 import NotFoundView from './views/NotFoundView.vue';
 import OverviewView from './views/OverviewView.vue';
-import PluginsView from './views/PluginsView.vue';
 import ProvidersView from './views/ProvidersView.vue';
 import SignInView from './views/SignInView.vue';
 
@@ -29,7 +28,11 @@ export function createAppRouter(
       { path: '/', component: DiscoverView, meta: { title: 'Discover' } },
       { path: '/overview', component: OverviewView, meta: { title: 'Overview' } },
       { path: '/providers', component: ProvidersView, meta: { title: 'Providers' } },
-      { path: '/plugins', component: PluginsView, meta: { title: 'Plugins' } },
+      {
+        path: '/plugins',
+        component: () => import('./views/PluginsView.vue'),
+        meta: { title: 'Plugins' },
+      },
       { path: '/diagnostics', component: DiagnosticsView, meta: { title: 'Diagnostics' } },
       { path: SIGN_IN, component: SignInView, meta: { title: 'Sign in', isPublic: true } },
       { path: '/:rest(.*)*', component: NotFoundView, meta: { title: 'Not found' } },
@@ -45,6 +48,10 @@ export function createAppRouter(
     if (isSignedIn) return true;
     rememberDestination(to.fullPath);
     return SIGN_IN;
+  });
+  // An update has replaced the files that this page was going to load. A new page knows the new ones.
+  router.onError((_error, to, from) => {
+    if (from.matched.length > 0) location.assign(router.resolve(to.fullPath).href);
   });
   router.afterEach(async (to, from, failure) => {
     if (failure !== undefined) return;

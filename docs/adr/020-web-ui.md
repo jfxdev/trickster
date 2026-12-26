@@ -1,6 +1,6 @@
 # ADR 020: Web UI and design system
 
-Status: accepted (issue #39, first phase)
+Status: accepted (issue #39). [Managing plugins](#managing-plugins) was added in the second phase
 
 ## Context
 
@@ -8,7 +8,8 @@ The operator needs more than an API: a place to search, to see how providers beh
 run diagnostics (#12, #14, #17). Everything must stay in one image, one process and one port, without a second
 runtime. Trickster should feel like a precision tool: discreet, fast and quiet, with the search in front.
 
-This phase delivers the shell, signing in, discovery with resolution, an overview, and read-only providers and plugins.
+The first phase delivered the shell, signing in, discovery with resolution, and an overview. The second one added
+managing plugins.
 How the operator signs in is a decision of its own: [ADR 021](021-operator-sessions.md).
 
 ## Decision
@@ -22,9 +23,10 @@ rendering and no state library: one search and one session are two small modules
   The boundary rule refuses any other import from the server, the SDK or Node.js, also in `.vue` files.
 - **It calls the same routes as every client,** mounted once more under `/ui/api/v1` (ADR 021). So there is no second
   contract for searches, resolutions or providers. `/ui/api` adds only the session, the state of the service and
-  plugin management (ADR 023). These belong to the image and are not part of the public document.
-- **What the server cannot do is said and not simulated.** Plugins are read-only until the UI uses the operations of
-  [ADR 023](023-administrative-api.md), and diagnostics are an explanation until #17 brings them.
+  plugin management ([ADR 023](023-administrative-api.md)). These belong to the image and are not part of the public
+  document.
+- **What the server cannot do is said and not simulated.** Diagnostics are an explanation until #17 brings the
+  operations, and nothing pretends to restart the server.
 
 ### Served by Fastify, below `/ui` only
 
@@ -72,6 +74,26 @@ color. The components use native elements and scoped styles.
 - The symbol is `VenetianMask` of Lucide beside the wordmark `trickster.`, in the navigation, on the sign-in page, as
   favicon and in the README.
 
+### Managing plugins
+
+- **The server decides, the page words it.** The state of a plugin comes from the server
+  ([ADR 022](022-plugin-lifecycle.md)) and is never derived from versions or switches. The form checks only whether a
+  field is empty. What is a valid version, digest or archive is up to the server, which says so.
+- **What was approved is what is installed.** The approval names the digest from the preview, and the server compares it
+  again. Choosing an installed version is approved by the digests of its code and manifest. Going back, or a new
+  preview, takes the approval away.
+- **Integrity, publisher and approval are three statements,** each with its own word and explanation. One badge for
+  "safe" would claim something that nobody knows. What was not checked is always listed, because leaving it out would look like a
+  check that passed; the compiler refuses a code of the server without words. There are no jokes here.
+- **An upload stays a `File`** of the browser: never read by the page, sent once for the preview and once for the
+  installation, and forgotten when that is done or the dialog closes. Keeping it on the server between the two would
+  need a store for archives that nobody has approved.
+- **Changing something needs two steps,** and no request is repeated by itself. After a refusal the page asks for the
+  state again, so it does not show what it hoped for.
+- While something drains the page asks every second. Otherwise it asks only when it is opened or told to.
+- **Dialogs are the native `<dialog>`.** It brings the focus trap, the inert page behind and `Esc`, for no bytes.
+  While an installation or change is under way it cannot be closed, because closing would hide its result.
+
 ### Dependencies
 
 | Package                                  | Why                                                                                      |
@@ -102,22 +124,28 @@ CI fails above **95 kB of JavaScript and 6 kB of CSS**, compressed (`pnpm check:
 
 |            | Raw      | Compressed | Budget |
 | ---------- | -------- | ---------- | ------ |
-| JavaScript | 252.6 kB | 82.8 kB    | 95 kB  |
-| CSS        | 15.5 kB  | 3.9 kB     | 6 kB   |
+| JavaScript | 281.5 kB | 93.4 kB    | 95 kB  |
+| CSS        | 18.1 kB  | 5.1 kB     | 6 kB   |
 
-About half of the JavaScript is Vue and its router, and a quarter is PrimeVue. At 1.6 Mbit/s, a slow mobile
-connection, the budget takes half a second, once: afterwards the files come from the cache. The rest of the budget is
-meant for managing plugins and diagnostics. **All pages are one bundle,** because splitting off the smaller ones would
-save about 5 kB and cost a request for each. Whoever hits the limit should split first and raise it last.
+About half of the JavaScript is Vue and its router, and a quarter is PrimeVue. At 1.6 Mbit/s, a slow mobile connection,
+the budget takes half a second, once: afterwards the files come from the cache. Managing plugins took 10.6 kB of it, of
+which 9.4 kB are loaded with its page; the other pages need 84.0 kB. **1.6 kB are left for diagnostics (#17),** which
+will probably need savings or a decision about the budget. **The page of the plugins is loaded when it is opened,**
+because it is the largest, is rarely needed, and the search comes first. The others are one bundle, since splitting them
+off would save about 5 kB and cost a request for each. The budget still counts everything together. Whoever hits the
+limit should split first and raise it last.
+
+`import()` is refused everywhere but in the router, and there only with fixed paths. If a page is gone because the
+server was updated meanwhile, the browser loads the application again.
 
 ### Tests
 
 - **Component tests** in happy-dom run the whole application against fake answers of the server. They count for the
   coverage gate of `apps/web`.
-- **Browser tests** compile the application as for production, serve it with the real server around synthetic
-  providers, and open it in Chromium: the way from password to artifact with the keyboard, the session, the policy,
-  both themes with axe-core on a phone and in a wide window. They fail on any message in the console and on any request
-  to elsewhere.
+- **Browser tests** compile the application as for production, serve it with the real server around synthetic providers,
+  and open it in Chromium, and for the main ways also in WebKit: the way from password to artifact with the keyboard,
+  the session, the policy, both themes with axe-core on a phone and in a wide window. They fail on any message in the
+  console and on any request to elsewhere.
 - They use the locked `playwright-core` and Vitest rather than `@playwright/test`, which would be a second test runner
   with a second browser setup.
 
@@ -131,5 +159,7 @@ save about 5 kB and cost a request for each. Whoever hits the limit should split
 
 ## Left for later phases
 
-Installing, updating and removing plugins with the operations of ADR 023, diagnostics (#17), a live view of cooldowns, and removing the
-read-only notices.
+Diagnostics (#17) and a live view of cooldowns. The page shows the manifest of a plugin (hosts, categories, maintainers,
+end of support) only before it is installed, because the server does not report it afterwards. Nobody has tried the UI
+on a real iPhone or iPad: CI runs WebKit on Linux, which has the engine of Safari but not its keyboard, file picker,
+toolbars or VoiceOver.

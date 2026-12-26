@@ -6,6 +6,8 @@ export interface Loading<T> {
   readonly error: Readonly<ShallowRef<ApiError | undefined>>;
   readonly isLoading: Readonly<Ref<boolean>>;
   readonly reload: () => Promise<void>;
+  /** Takes what another request has brought, which is newer than anything still on its way. */
+  readonly adopt: (newer: T) => void;
 }
 
 /** What went wrong, as something that can be shown. */
@@ -37,7 +39,13 @@ export function useLoad<T>(load: (signal: AbortSignal) => Promise<T>): Loading<T
     }
     isLoading.value = false;
   };
+  const adopt = (newer: T): void => {
+    current?.abort();
+    data.value = newer;
+    error.value = undefined;
+    isLoading.value = false;
+  };
   onScopeDispose(() => current?.abort());
   void reload();
-  return { data, error, isLoading, reload };
+  return { data, error, isLoading, reload, adopt };
 }
