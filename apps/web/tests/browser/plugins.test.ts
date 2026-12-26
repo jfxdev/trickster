@@ -3,6 +3,8 @@ import { request as forward } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, describe, expect, it } from 'vitest';
 import { createUiHarness, inPage, PHONE, signIn } from '../support/browser.js';
+import { dataDirectory } from '../../../server/tests/support/plugin-store.js';
+import { declarativeBundle } from '../../../../tests/support/declarative-plugin.js';
 import { API_KEY } from '../../../../tests/support/env.js';
 import { violations } from '../support/accessibility.js';
 import { describePluginLife } from '../support/plugin-life.js';
@@ -36,6 +38,36 @@ afterAll(async () => {
 
 describePluginLife(ui, 'the life of a plugin on desktop');
 describePluginLife(ui, 'the life of a plugin on a phone', PHONE);
+
+it('shows declarative plugins and their digests without management actions', async () => {
+  const data = dataDirectory();
+  try {
+    const { pin } = declarativeBundle(data.base, 'declared');
+    const { open } = await ui.start({
+      sources: [],
+      env: { TRICKSTER_PLUGIN_MODE: 'declarative', TRICKSTER_DATA_DIR: data.root },
+      settings: { plugins: { bundleDirectory: data.base, desired: [pin] } },
+    });
+    const { page, complaints } = await open('/ui/plugins');
+    await signIn(page);
+    await page
+      .getByText('Edit the plugin declaration and restart the server to apply changes.')
+      .waitFor();
+    await page.getByRole('button', { name: /declared.*Running/ }).click();
+    const details = page.getByRole('dialog');
+    await details.getByText(pin.artifactSha256).waitFor();
+    expect(
+      await details
+        .getByRole('button', { name: /disable|enable|remove|get another version/i })
+        .count(),
+    ).toBe(0);
+    expect(await page.getByRole('button', { name: 'Install', exact: true }).count()).toBe(0);
+    expect(complaints).toEqual([]);
+  } finally {
+    await ui.stop();
+    data.remove();
+  }
+});
 
 describe('GitHub installation', () => {
   isolated('can begin with a GitHub release', async () => {

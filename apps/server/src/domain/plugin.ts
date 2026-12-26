@@ -4,6 +4,8 @@ import { AppError } from './errors.js';
 export interface PluginPin {
   /** Provider ID the plugin's manifest must declare. */
   readonly id: string;
+  /** Exact manifest version when supplied by the persistent store. */
+  readonly version?: string;
   /** Directory of the plugin, relative to the plugin directory. Defaults to the ID. */
   readonly path?: string | undefined;
   /** Lowercase hexadecimal SHA-256 digests. */
@@ -27,7 +29,8 @@ export type PluginProblemCode =
   | 'TOO_LARGE'
   | 'DIGEST_MISMATCH'
   | 'MANIFEST_MALFORMED'
-  | 'ID_MISMATCH';
+  | 'ID_MISMATCH'
+  | 'VERSION_MISMATCH';
 
 export interface PluginProblem {
   readonly code: PluginProblemCode;

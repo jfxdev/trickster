@@ -6,6 +6,10 @@ import type { PluginManager } from '../../application/plugins/plugin-manager.js'
  * routes behind the operator's password or session may get them.
  */
 export interface AdminServices {
+  readonly declarative?: {
+    readonly plugins: Pick<PluginManager, 'status'>;
+    readonly error?: string;
+  };
   /** Absent if the operator lists the plugins in the configuration, which leaves nothing to manage here. */
   readonly managed:
     | {

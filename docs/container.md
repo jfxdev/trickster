@@ -33,18 +33,18 @@ Secrets are read from environment variables, which anyone who may use Docker on 
 one, change `docker/.env` and run `up -d` again. A missing, short or placeholder secret stops the
 container with exit code 1 and names the variable, never its value.
 
-| Path       | Mount                 | Purpose                                                        |
-| ---------- | --------------------- | -------------------------------------------------------------- |
-| `/data`    | volume                | The [plugin store](plugin-management.md), in managed mode only |
-| `/plugins` | bind mount, read-only | [Plugins](external-providers.md), readable by user 10001       |
-| `/tmp`     | tmpfs                 | Browser profiles and shared memory. Counts towards `memory`    |
+| Path       | Mount                 | Purpose                                                                    |
+| ---------- | --------------------- | -------------------------------------------------------------------------- |
+| `/data`    | volume                | The [plugin store](plugin-management.md), in managed and declarative modes |
+| `/plugins` | bind mount, read-only | [Plugins](external-providers.md), readable by user 10001                   |
+| `/tmp`     | tmpfs                 | Browser profiles and shared memory. Counts towards `memory`                |
 
 The service runs as user and group 10001. A directory you mount at `/data` must be writable for it.
 
-In managed mode one container owns `/data` for as long as it runs. A second one with the same volume ends with
+In managed and declarative modes, one container owns `/data` for as long as it runs. A second one with the same volume ends with
 `STORE_BUSY`, so stop the old container before you start its successor. The volume must be on a local file system of a
 Linux machine; NFS, SMB, FUSE and directories of macOS or Windows are refused with `STORE_UNSUPPORTED`
-([details](plugin-management.md#turn-it-on)).
+([details](plugin-management.md#turn-on-managed-mode)).
 
 ## Sandbox
 

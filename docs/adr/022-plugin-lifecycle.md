@@ -110,13 +110,13 @@ There is no way back into service without a restart, not even for the same versi
 
 ### References, cursors and caches
 
-| What                  | After a change of version                                                                          |
-| --------------------- | -------------------------------------------------------------------------------------------------- |
-| Release reference     | Names ID and version. Another version answers `VERSION_MISMATCH`, a missing one `UNKNOWN_PROVIDER` |
-| Cursor of a search    | Bound to ID, version and configuration of all providers. `CURSOR_MISMATCH`                         |
-| Pages, health results | Keys contain the version. In memory, or in Redis below a name of the run (ADR 004)                 |
-| `context.cache`       | In memory, below ID and version                                                                    |
-| GUID of a release     | Stays the same, on purpose (ADR 017)                                                               |
+| What                  | After a change of version                                                                                                      |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Release reference     | Names ID, version and pinned implementation (ADR 024). A mismatch answers `VERSION_MISMATCH`, a missing one `UNKNOWN_PROVIDER` |
+| Cursor of a search    | Bound to ID, version, pinned implementation and configuration of all providers. `CURSOR_MISMATCH`                              |
+| Pages, health results | Keys contain the version. In memory, or in Redis below a name of the run (ADR 004)                                             |
+| `context.cache`       | In memory, below ID and version                                                                                                |
+| GUID of a release     | Stays the same, on purpose (ADR 017)                                                                                           |
 
 After a rollback, references of the older version that have not expired work again, because its code understands them.
 
@@ -178,5 +178,5 @@ back what stops the start. That is what safe mode (#19) needs. Until it exists, 
 - A plugin whose configuration is wrong can be enabled, and then stops the next start. The configuration file may be changed
   before that start, so the running server cannot know.
 - One step back is remembered. For more, select a version.
-- A version stands for its content. If a plugin is removed and other content is installed under the same version,
-  references and cursors from before reach the new code after a restart. Authors have to raise the version (ADR 010).
+- Plugin authors have to raise the version when they change the plugin (ADR 010). The application also binds
+  references and cursors to the verified file digests (ADR 024).

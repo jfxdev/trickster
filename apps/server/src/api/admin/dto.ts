@@ -273,8 +273,12 @@ export const pluginsResponseSchema = named(
   'PluginsResponse',
   z.object({
     mode: z
-      .enum(['manual', 'managed'])
-      .describe('`manual`: the configuration file lists the plugins, so there is nothing below.'),
+      .enum(['manual', 'managed', 'declarative'])
+      .describe('In declarative mode the configuration file controls the plugin store.'),
+    reconciliationError: z
+      .string()
+      .optional()
+      .describe('Failure code when the committed set was used instead of applying a declaration.'),
     restartRequired: z
       .boolean()
       .describe(

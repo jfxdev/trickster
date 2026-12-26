@@ -1,5 +1,6 @@
 import { readFileSync, statSync } from 'node:fs';
-import { displayText, providerIdSchema, type Category } from '@trickster/sdk';
+import { displayText, isExactVersion, providerIdSchema, type Category } from '@trickster/sdk';
+import { isAbsolute } from 'node:path';
 import { parse } from 'yaml';
 import { z } from 'zod';
 import { API_CEILINGS, DEFAULT_API, type ApiSettings } from '../application/admission/settings.js';
@@ -20,6 +21,8 @@ import {
   PLUGIN_STORE_CEILINGS,
   type PluginStoreLimits,
 } from '../application/plugins/settings.js';
+import { MAX_VERSION_LENGTH } from '../application/plugins/inspect-package.js';
+import type { DeclarativePlugin } from '../application/plugins/reconcile-plugins.js';
 import type { ProviderSettings } from '../application/provider-registry.js';
 import {
   DEFAULT_RANKING,
@@ -40,7 +43,13 @@ import {
   type SearchSettings,
 } from '../application/search/settings.js';
 import { AppError } from '../domain/errors.js';
+import {
+  isRemoteSelection,
+  parseArchiveDigest,
+  type RemoteSelection,
+} from '../domain/plugin-acquisition.js';
 import type { PluginSource } from '../domain/plugin.js';
+import { isSafeRelativePath } from './plugins/confined-file.js';
 
 const MAX_CONFIG_BYTES = 256 * 1024;
 
@@ -113,19 +122,49 @@ function withDefaults<T extends object>(defaults: T, changes: object): T {
 const feedTitlesSchema = z.array(displayText(200)).max(MAX_FEED_TITLES).optional();
 
 const directorySchema = z.string().min(1).max(4096);
-/**
- * `manual`: the operator lists the plugins of a read-only directory. `managed`: the plugin store
- * says what is installed. Never both, so that it is always clear who decides what runs.
- */
-export const PLUGIN_MODES = ['manual', 'managed'] as const;
+export const PLUGIN_MODES = ['manual', 'managed', 'declarative'] as const;
 export type PluginMode = (typeof PLUGIN_MODES)[number];
 const modeSchema = z.enum(PLUGIN_MODES);
 const digestSchema = z.string().regex(/^[0-9a-f]{64}$/, 'must be a lowercase SHA-256 digest');
+
+const declaredPluginSchema = z.strictObject({
+  id: providerIdSchema,
+  version: z.string().max(MAX_VERSION_LENGTH).refine(isExactVersion, 'must be an exact version'),
+  enabled: z.boolean(),
+  trusted: z.literal(true, 'must explicitly approve trusted code'),
+  manifestSha256: digestSchema,
+  artifactSha256: digestSchema,
+  archiveDigest: z
+    .string()
+    .refine((digest) => parseArchiveDigest(digest) !== undefined, 'must be an archive digest'),
+  source: z.union([
+    z.strictObject({
+      type: z.literal('local'),
+      path: z
+        .string()
+        .max(1024)
+        .refine(
+          (path) => isSafeRelativePath(path) && path.endsWith('.tgz'),
+          'must be a relative .tgz path inside the bundle directory',
+        ),
+    }),
+    z.custom<RemoteSelection>(isRemoteSelection, 'must name one exact npm or GitHub archive'),
+  ]),
+});
 
 const pluginsSchema = z
   .strictObject({
     mode: modeSchema.optional(),
     store: limitsSchema(PLUGIN_STORE_CEILINGS),
+    bundleDirectory: directorySchema.refine(isAbsolute, 'must be an absolute path').optional(),
+    desired: z
+      .array(declaredPluginSchema)
+      .max(PLUGIN_STORE_CEILINGS.maxPlugins)
+      .refine(
+        (plugins) => new Set(plugins.map(({ id }) => id)).size === plugins.length,
+        'must have unique plugin IDs',
+      )
+      .optional(),
     directory: directorySchema.optional(),
     allow: z
       .array(
@@ -209,13 +248,17 @@ export interface Settings {
   readonly torznab: { readonly feed: FeedSettings };
   readonly resolution: ResolutionSettings;
   readonly cache: CacheSettings;
-  /** For the mode `manual`. Empty in the mode `managed`. */
+  /** Only used in the mode `manual`. */
   readonly plugins: PluginSource;
   readonly pluginStore: {
     readonly mode: PluginMode;
-    /** Holds persistent state. Only used in the mode `managed`. */
+    /** Holds persistent state in the managed and declarative modes. */
     readonly dataDirectory: string;
     readonly limits: PluginStoreLimits;
+  };
+  readonly declaration?: {
+    readonly desired: readonly DeclarativePlugin[];
+    readonly bundleDirectory: string | undefined;
   };
   readonly providers: Readonly<Record<string, ProviderSettings>>;
 }
@@ -266,7 +309,7 @@ function assertSingleSource(
     ),
   ];
   if (issues.length > 0) {
-    invalid(issues.map((name) => `${name}: must not be set when plugins are managed`));
+    invalid(issues.map((name) => `${name}: only allowed in manual plugin mode`));
   }
 }
 
@@ -286,7 +329,22 @@ export function loadSettings(env: NodeJS.ProcessEnv): Settings {
   };
   const mode =
     fromEnvironment(env, 'TRICKSTER_PLUGIN_MODE', modeSchema) ?? file.plugins.mode ?? 'manual';
-  if (mode === 'managed') assertSingleSource(plugins, file.providers);
+  if (mode !== 'manual') assertSingleSource(plugins, file.providers);
+  const { desired, bundleDirectory } = file.plugins;
+  if (mode !== 'declarative' && (desired !== undefined || bundleDirectory !== undefined)) {
+    return invalid([
+      'plugins.desired and plugins.bundleDirectory are only allowed in declarative mode',
+    ]);
+  }
+  if (mode === 'declarative' && desired === undefined) {
+    return invalid(['plugins.desired is required in declarative mode, even when empty']);
+  }
+  if (
+    bundleDirectory === undefined &&
+    desired?.some(({ source }) => source.type === 'local') === true
+  ) {
+    return invalid(['plugins.bundleDirectory is required for local bundles']);
+  }
   const digits = (value: string) => (/^\d+$/.test(value) ? Number(value) : value);
   const flag = (value: string) => (value === 'true' ? true : value === 'false' ? false : value);
   const list = (value: string) => value.split(',').map((item) => item.trim());
@@ -325,6 +383,7 @@ export function loadSettings(env: NodeJS.ProcessEnv): Settings {
         '/data',
       limits: withDefaults(DEFAULT_PLUGIN_STORE, file.plugins.store),
     },
+    ...(desired === undefined ? {} : { declaration: { desired, bundleDirectory } }),
     providers: Object.fromEntries(
       Object.entries(file.providers).map(([id, { enabled = false, ...provider }]) => [
         id,

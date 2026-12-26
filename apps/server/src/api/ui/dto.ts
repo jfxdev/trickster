@@ -23,7 +23,7 @@ const serviceStatus = z.object({
   version: z.string(),
   sdkVersion: z.string(),
   startedAt: isoTime,
-  pluginMode: z.enum(['manual', 'managed']),
+  pluginMode: z.enum(['manual', 'managed', 'declarative']),
 });
 export type ServiceStatusDto = z.output<typeof serviceStatus>;
 

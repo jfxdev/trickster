@@ -27,6 +27,7 @@ interface Header {
   readonly expiresAt: number;
   readonly id: string;
   readonly version: string;
+  readonly implementation?: string;
   readonly category: Category;
   readonly infoHash: string | null;
   /** Added later, so an older reference may lack it. */
@@ -39,7 +40,9 @@ export interface ReferenceCodec {
     provider: ProviderIdentity,
     release: Pick<ReleaseCandidate, 'ref' | 'category' | 'infoHash' | 'provenance'>,
   ): string;
-  open(releaseId: string): ReleaseReference | 'INVALID_REFERENCE' | 'EXPIRED_REFERENCE';
+  open(
+    releaseId: string,
+  ): ReleaseReference | 'INVALID_REFERENCE' | 'EXPIRED_REFERENCE' | 'VERSION_MISMATCH';
 }
 
 export interface ReferenceCodecOptions {
@@ -47,19 +50,23 @@ export interface ReferenceCodecOptions {
   readonly sealer: TokenSealer;
   readonly clock: Clock;
   readonly ttlSeconds: number;
+  /** Pinned bytes of a known provider. Null for an unpinned provider, undefined if absent. */
+  readonly implementationOf?: ((id: string) => string | null | undefined) | undefined;
 }
 
 export function createReferenceCodec(options: ReferenceCodecOptions): ReferenceCodec {
-  const { sealer, clock, ttlSeconds } = options;
+  const { sealer, clock, ttlSeconds, implementationOf } = options;
   return Object.freeze<ReferenceCodec>({
     issue: ({ id, version }, { ref, category, infoHash, provenance }) => {
       const origin = provenance['infoHash'];
+      const implementation = implementationOf?.(id) ?? undefined;
       const header: Header = {
         purpose: PURPOSE,
         format: FORMAT,
         expiresAt: clock.now() + ttlSeconds * 1000,
         id,
         version,
+        ...(implementation === undefined ? {} : { implementation }),
         category,
         infoHash,
         ...(origin === undefined ? {} : { infoHashOrigin: origin }),
@@ -72,9 +79,13 @@ export function createReferenceCodec(options: ReferenceCodecOptions): ReferenceC
       const [, header, ref] = /^(\{.*\})\n(.+)$/.exec(sealer.open(releaseId) ?? '') ?? [];
       if (header === undefined || ref === undefined) return 'INVALID_REFERENCE';
       // Only this service can have written it, but another version of it may have.
-      const { purpose, format, expiresAt, id, version, ...declared } = JSON.parse(header) as Header;
+      const { purpose, format, expiresAt, id, version, implementation, ...declared } = JSON.parse(
+        header,
+      ) as Header;
       if (purpose !== PURPOSE || format !== FORMAT) return 'INVALID_REFERENCE';
       if (clock.now() >= expiresAt) return 'EXPIRED_REFERENCE';
+      const current = implementationOf?.(id);
+      if (current !== undefined && current !== (implementation ?? null)) return 'VERSION_MISMATCH';
       const provider = Object.freeze({ id, version });
       return Object.freeze({ provider, ref: ref as ReleaseRef, ...declared });
     },

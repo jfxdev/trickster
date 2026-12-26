@@ -23,6 +23,7 @@ const ANSWERS = {
   UNKNOWN_VERSION: { status: 404 },
   TOO_LARGE: { status: 413 },
   // It contradicts what is installed.
+  PLUGINS_DECLARATIVE: { status: 409 },
   VERSION_CONFLICT: { status: 409 },
   VERSION_IN_USE: { status: 409 },
   ROLLBACK_UNAVAILABLE: { status: 409 },
@@ -80,6 +81,12 @@ export const ADMIN_ERROR_CODES: readonly string[] = [
   ...Object.values(RENAMED).map(({ code }) => code),
   ...Object.keys(ANSWERS),
 ];
+
+export const DECLARATIVE: Problem = Object.freeze({
+  status: 409,
+  code: 'PLUGINS_DECLARATIVE',
+  message: 'Edit the plugin declaration and restart the server',
+});
 
 export const NOT_MANAGED: Problem = Object.freeze({
   status: 409,

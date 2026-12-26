@@ -235,6 +235,7 @@ describe('the answer to a refusal', () => {
   const MANAGEMENT: Readonly<Record<PluginManagementReason, number>> = {
     UNKNOWN_PLUGIN: 404,
     UNKNOWN_VERSION: 404,
+    PLUGINS_DECLARATIVE: 409,
     VERSION_CONFLICT: 409,
     VERSION_IN_USE: 409,
     ROLLBACK_UNAVAILABLE: 409,

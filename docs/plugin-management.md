@@ -1,22 +1,72 @@
 # Managing plugins
 
-There are two ways to say which plugins run. They exclude each other.
+| Mode               | Where plugins come from                                | Where you choose what runs                                                   |
+| ------------------ | ------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| `manual` (default) | Read-only plugin directory                             | `plugins.allow` and `providers.<id>.enabled`                                 |
+| `managed`          | Persistent plugin store                                | [Web UI](web-ui.md#plugins) or [administrative API](#the-administrative-api) |
+| `declarative`      | Persistent plugin store populated from pinned archives | [`plugins.desired`](#declarative-mode-gitops) in the configuration file      |
 
-|                      | `manual` (default)                        | `managed`                              |
-| -------------------- | ----------------------------------------- | -------------------------------------- |
-| Files                | A directory you fill; may be read-only    | The plugin store in the data directory |
-| What is allowed      | `plugins.allow` in the configuration file | What has been installed                |
-| What is enabled      | `providers.<id>.enabled`                  | The plugin store                       |
-| `config`, `priority` | `providers.<id>`                          | `providers.<id>`                       |
-
-Manual mode is described in [External providers](external-providers.md#install-a-plugin). This page is about
-managed mode, which you use in the [web UI](web-ui.md#plugins) or with the
-[administrative API](#the-administrative-api).
+Plugin-specific configuration and priority use `providers.<id>` in every mode.
+See [External providers](external-providers.md#install-a-plugin) for manual mode.
 
 **A plugin runs inside the server process and is not sandboxed.** Installing one is a decision to trust it.
 Anyone who can write to the data directory can make the server run code of their choice.
 
-## Turn it on
+## Declarative mode (GitOps)
+
+Mount the configuration file read-only and keep the data directory on a persistent local Linux volume. Use a fresh
+directory for a new declarative store. An existing lockfile records the mode that owns it. A startup in the other mode
+fails with `LOCKFILE_UNSUPPORTED`. To switch modes, back up the old directory and configure a separate directory.
+
+```yaml
+version: 1
+plugins:
+  mode: declarative # or TRICKSTER_PLUGIN_MODE=declarative
+  bundleDirectory: /bundles # only required for local archive paths, mounted read-only
+  desired:
+    - id: example-id
+      version: 1.2.3
+      enabled: true
+      trusted: true
+      manifestSha256: '1111111111111111111111111111111111111111111111111111111111111111'
+      artifactSha256: '2222222222222222222222222222222222222222222222222222222222222222'
+      archiveDigest: '3333333333333333333333333333333333333333333333333333333333333333'
+      source: { type: local, path: example-id-1.2.3.tgz }
+providers:
+  example-id: { priority: 0, config: {} }
+```
+
+Replace the example digests with the SHA-256 of `manifest.json`, `plugin.mjs`, and the bundle. An archive pin also
+accepts the `sha256:…` and npm `sha512-…` forms. Use only archives from sources you are authorized to use.
+For remote acquisition, set `source` to one explicit [npm or GitHub selection](#where-plugins-come-from). For example,
+`{ type: npm, package: '@owner/plugin', version: 1.2.3 }` selects an exact package version, and
+`{ type: github, repository: owner/plugin, tag: v1.2.3, asset: plugin.tgz }` selects an exact release asset.
+The manifest's provider ID and version must match the declaration. The npm package name and version are independent
+of the provider's ID and version. Local paths are relative to `bundleDirectory` and symlinks below it are refused.
+
+- Apply changes by deploying the configuration and restarting one server. An entry with `enabled: false` keeps its
+  plugin installed without loading its code. Omit an ID to remove it. Use `desired: []` to remove the entire set.
+  Omit `plugins.allow`, the manual plugin directory and all `providers.<id>.enabled` settings.
+- To update or roll back, change the pins in the declaration. Trickster uses verified files already in the store
+  before acquiring any archive. A boot with intact pinned files works offline, even when the original archives are
+  unavailable. A damaged stored copy can be repaired from the pinned archive. Each declared plugin retains its
+  previous version for offline rollback, unless `maxVersionsPerPlugin` is one. Older versions can be fetched again
+  using their original pins.
+- A change is published after the complete set passes verification, and the enabled plugins register successfully.
+  Failed acquisitions or staging leave the previous lockfile intact. With a prior installed set, the server tries
+  to start with that set and reports the failed reconciliation in the Plugins page, administrative API and logs.
+  A first declaration that cannot be acquired fails startup.
+- A registration or import failure stops startup and preserves the previous lockfile. Redeploy the previous
+  declaration and its compatible provider configuration to recover. Keep that configuration and the data volume
+  together in your recovery plan.
+- Lists and details in the Plugins page remain available. Administrative changes and previews return
+  `409 PLUGINS_DECLARATIVE`. Updating a registry tag or archive alone cannot update a running plugin.
+
+The version and both file digests identify the implementation used for search scopes and release references. Public
+release GUIDs remain stable. Existing references issued by versions of Trickster that omitted plugin digests must be
+refreshed with a new search after upgrade.
+
+## Turn on managed mode
 
 ```yaml
 version: 1

@@ -6,7 +6,10 @@ import type { IdentityLedger } from './application/identity/verified-identities.
 import type { Instrumentation } from './application/instrumentation.js';
 import type { ProviderCalls } from './application/provider-calls.js';
 import { createKnownReleases } from './application/resolution/known-releases.js';
-import { createReferenceCodec } from './application/resolution/reference.js';
+import {
+  createReferenceCodec,
+  type ReferenceCodecOptions,
+} from './application/resolution/reference.js';
 import {
   createResolutionService,
   type ArtifactResolutionService,
@@ -21,6 +24,7 @@ import { createTokenSealer } from './infrastructure/token-sealer.js';
 export interface ResolutionRuntimeOptions {
   readonly calls: ProviderCalls;
   readonly identities: IdentityLedger;
+  readonly implementationOf?: ReferenceCodecOptions['implementationOf'];
   readonly guidOf: ReleaseGuid;
   /** Names a release by provider, version and reference without revealing the reference. */
   readonly keyOf: (provider: ProviderIdentity, ref: ReleaseRef) => string;
@@ -51,6 +55,7 @@ export function createResolutionRuntime(options: ResolutionRuntimeOptions): Reso
     }),
     clock,
     ttlSeconds,
+    implementationOf: options.implementationOf,
   });
   const known = createKnownReleases({
     store: createMemoryStore({

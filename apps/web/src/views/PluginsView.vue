@@ -84,6 +84,18 @@ const sourceOf = ({ versions, desiredVersion }: Plugin) =>
     <NoticeBox v-if="data?.restartRequired" tone="warn" title="Restart required">
       What runs differs from what is chosen. {{ RESTART_TEXT }}
     </NoticeBox>
+    <NoticeBox
+      v-if="data?.reconciliationError"
+      tone="warn"
+      title="Declaration could not be applied"
+    >
+      The server is using the last committed plugin set. Check the declaration and server logs ({{
+        data.reconciliationError
+      }}).
+    </NoticeBox>
+    <NoticeBox v-if="data?.mode === 'declarative'" title="Declarative mode">
+      Edit the plugin declaration and restart the server to apply changes.
+    </NoticeBox>
     <ErrorNotice v-if="error" :error="error" :title="pluginErrorTitle(error.code)" />
   </div>
   <template v-if="data">
@@ -95,8 +107,11 @@ const sourceOf = ({ versions, desiredVersion }: Plugin) =>
       v-else-if="data.plugins.length === 0 && data.removed.length === 0"
       title="Nothing up here yet."
     >
-      No plugin is installed. Trickster comes without any, and has no catalog. You choose one from
-      npm, a GitHub release or a file.
+      <template v-if="data.mode === 'declarative'">No plugins are declared.</template>
+      <template v-else>
+        No plugin is installed. Trickster comes without any, and has no catalog. You choose one from
+        npm, a GitHub release or a file.
+      </template>
     </EmptyState>
     <ul v-if="data.plugins.length > 0" class="list" aria-label="Installed plugins">
       <li v-for="plugin in data.plugins" :key="plugin.id">
@@ -136,6 +151,7 @@ const sourceOf = ({ versions, desiredVersion }: Plugin) =>
     <PluginDetails
       v-if="chosen"
       :plugin="chosen"
+      :read-only="data?.mode === 'declarative'"
       @ask="operation = $event"
       @update="install(chosen)"
     />
