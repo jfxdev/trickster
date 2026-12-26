@@ -48,17 +48,17 @@ Nothing was published. Later commits on the branch change documentation and chec
 job of `container.yml`: it runs for every candidate on main, and again for the image with its version before that is published
 ([Release](supply-chain.md#release)). The container workflow shows the digest of each build as a notice.
 
-| Check on 2026-12-26                                       | Result                                                                           |
-| --------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| Acceptance of the image, 12 groups                        | 143 of 143 checks ([evidence](evidence/acceptance.json))                         |
-| Container smoke test                                      | Passed                                                                           |
-| Prowlarr, Sonarr and Radarr (`pnpm test:interop`)         | 50 of 50 ([evidence](evidence/interop.json)), with the same source of the server |
-| Unit, contract, integration, on Node.js 22, 24 and 26     | 2,827 passed; on 22 and 24 in CI. Three need a Redis: passed separately          |
-| Coverage: statements, branches, functions, lines          | 98 / 96 / 98 / 99 % in total; the lowest of a package is 95 %                    |
-| Format, lint, types, dependencies, licenses, packages     | Passed                                                                           |
-| Size of the web UI: JavaScript, CSS                       | 94.4 of 95.0 kB; 4.9 of 6.0 kB, budgets unchanged                                |
-| `pnpm test:pack`                                          | Passed                                                                           |
-| `pnpm audit`, Trivy (HIGH and CRITICAL, fixable; secrets) | Nothing found                                                                    |
+| Check on 2026-12-26                                       | Result                                                                                       |
+| --------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Acceptance of the image, 12 groups                        | 143 of 143 checks ([evidence](evidence/acceptance.json))                                     |
+| Container smoke test                                      | Passed                                                                                       |
+| Prowlarr, Sonarr and Radarr (`pnpm test:interop`)         | 50 of 50 ([evidence](evidence/interop.json)), with the same source of the server             |
+| Unit, contract, integration, on Node.js 22, 24 and 26     | 2,827 passed; on 22 and 24 in CI. Three need a Redis: passed separately                      |
+| Coverage: statements, branches, functions, lines          | 98 / 96 / 98 / 99 % in total; the lowest of a package is 95 %, and of the release tools 89 % |
+| Format, lint, types, dependencies, licenses, packages     | Passed                                                                                       |
+| Size of the web UI: JavaScript, CSS                       | 94.4 of 95.0 kB; 4.9 of 6.0 kB, budgets unchanged                                            |
+| `pnpm test:pack`                                          | Passed                                                                                       |
+| `pnpm audit`, Trivy (HIGH and CRITICAL, fixable; secrets) | Nothing found                                                                                |
 
 On Docker 29.10.2, Ubuntu 24.04, kernel 6.18, 4 virtual CPUs. The WebKit scenario of the unit suite runs in CI only; the acceptance
 of the image has a longer one.
