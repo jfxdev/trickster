@@ -27,6 +27,7 @@ overrides:
   '@trickstarr/sdk': file:/path/to/tarballs/trickstarr-sdk-<version>.tgz
 ```
 
+[A minimal provider](minimal-provider.md) shows the least that a provider needs.
 [`tests/external-consumer`](../tests/external-consumer) is a complete example that CI builds outside the
 workspace and takes from a search to a verified artifact. [`providers/mock`](../providers/mock) shows more
 kinds of content and tests.

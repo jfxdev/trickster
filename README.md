@@ -149,6 +149,7 @@ minute. Behind a reverse proxy all clients share one address unless you
 Real providers live outside this repository. [External providers](docs/external-providers.md)
 explains how to build, test and package one.
 
+Start with the [minimal provider](docs/minimal-provider.md), a complete example with its conformance run.
 Use [`providers/mock`](providers/mock) as the template, and read the
 [SDK reference](packages/sdk/README.md) and [testing toolkit](packages/provider-testing/README.md).
 
