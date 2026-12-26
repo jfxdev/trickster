@@ -112,19 +112,19 @@ describe('diagnostics HTTP entry points', () => {
   });
 
   it('cancels a running test search when its HTTP client disconnects', async () => {
-    const started = Promise.withResolvers<AbortSignal>();
-    const ended = Promise.withResolvers<void>();
+    const started = vi.fn<(signal: AbortSignal) => void>();
+    const ended = vi.fn();
     const { application } = await start({
       sources: [
         {
           id: 'sample',
           find: (_query, { signal }) =>
             new Promise((_resolve, reject) => {
-              started.resolve(signal);
+              started(signal);
               signal.addEventListener(
                 'abort',
                 () => {
-                  ended.resolve();
+                  ended();
                   reject(new ProviderError('CANCELLED', 'Client disconnected'));
                 },
                 { once: true },
@@ -143,11 +143,21 @@ describe('diagnostics HTTP entry points', () => {
     });
     const cancelled = expect(request).rejects.toMatchObject({ name: 'AbortError' });
 
-    const providerSignal = await started.promise;
+    await vi.waitFor(
+      () => {
+        expect(started).toHaveBeenCalledOnce();
+      },
+      { interval: 10 },
+    );
     client.abort();
     await cancelled;
-    await ended.promise;
-    expect(providerSignal.aborted).toBe(true);
+    await vi.waitFor(
+      () => {
+        expect(ended).toHaveBeenCalledOnce();
+      },
+      { interval: 10 },
+    );
+    expect(started.mock.calls[0]?.[0].aborted).toBe(true);
     const status = await fetch(new URL(API, address), { headers: basic() });
     expect(await status.json()).toMatchObject({
       active: 0,
