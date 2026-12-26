@@ -25,6 +25,7 @@ import { loadFilterLists } from './filter-lists.js';
 import { createHttpClient } from './http-client.js';
 import { createRenderer } from './renderer.js';
 import { createTlsIdentity } from './tls-identity.js';
+import { USER_AGENT } from '../version.js';
 import { PolicyViolation } from './violation.js';
 
 /** Substitutes for the operating system, used by tests. Nothing in the configuration sets them. */
@@ -50,9 +51,6 @@ export interface NetworkRuntime {
   readonly resetCircuit: Governor['resetCircuit'];
   close(graceMs: number): Promise<void>;
 }
-
-/** Without a version: sources, and pages that a browser opens, need not know which one runs. */
-export const USER_AGENT = 'Trickstarr';
 
 function accept<S extends z.ZodType>(
   schema: S,

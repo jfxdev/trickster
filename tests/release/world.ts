@@ -2,7 +2,7 @@
 // they get in memory. Everything can fail once, wherever a test wants it to.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { COMMANDS, type Context } from '../../scripts/release/commands.ts';
@@ -62,7 +62,7 @@ export interface World {
   run(command: string, env?: Record<string, string>): Promise<Record<string, string>>;
   /** A whole run of release.yml. Returns what it had planned. */
   release(options?: {
-    image?: 'success' | 'failure';
+    image?: 'success' | 'failure' | 'cancelled';
     requested?: string;
   }): Promise<Record<string, string>>;
   dispose(): void;
@@ -76,6 +76,12 @@ export const MANIFESTS = (version: string, isPrivate = false) => ({
     private: isPrivate,
   },
 });
+const ruleset = (name: string) =>
+  JSON.parse(
+    readFileSync(new URL(`../../release/rulesets/${name}.json`, import.meta.url), 'utf8'),
+  ) as { target: string; enforcement: string; rules: { type: string; parameters?: object }[] };
+/** What the maintainer imports into the settings of the repository. */
+export const RULESETS = { main: ruleset('main'), tags: ruleset('release-tags') };
 export const NO_BLOCKERS = { image: [], sdk: [], 'provider-testing': [] };
 
 export function createWorld(): World {
@@ -128,19 +134,13 @@ export function createWorld(): World {
     } as Record<string, string>,
     settings: new Map<string, unknown>([
       ['issues/9', { state: 'closed', state_reason: 'completed' }],
-      ['branches/main', { protected: true }],
+      ['rules/branches/main', RULESETS.main.rules],
       [
         'environments/release',
         { protection_rules: [], deployment_branch_policy: { protected_branches: true } },
       ],
       ['rulesets?includes_parents=true', [{ id: 7, target: 'tag', enforcement: 'active' }]],
-      [
-        'rulesets/7',
-        {
-          rules: [{ type: 'update' }, { type: 'deletion' }],
-          conditions: { ref_name: { include: ['refs/tags/[0-9]*'], exclude: [] } },
-        },
-      ],
+      ['rulesets/7', RULESETS.tags],
     ]),
   };
   const attempt = (name: string) => {

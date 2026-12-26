@@ -203,6 +203,21 @@ describe('failed checks', () => {
     });
   });
 
+  it('of an image that never gets ready hold up nobody: GitHub cancels a job after its time limit', async () => {
+    world.commit();
+    await drain();
+    const hangs = world.commit();
+    const good = world.commit();
+    const order: (string | undefined)[] = [];
+    for (let runs = 0; runs < 6; runs += 1) {
+      const isHanging = (await world.run('plan')).commit === hangs;
+      const { commit } = await world.release({ image: isHanging ? 'cancelled' : 'success' });
+      order.push(commit);
+    }
+    expect(order).toEqual([hangs, good, hangs, hangs, '', '']);
+    expect(world.lines.join('\n')).toContain(`${hangs.slice(0, 12)}\` given up: after 3 attempts`);
+  });
+
   it('only count if they are those of main', async () => {
     world.commit();
     await drain();
@@ -486,9 +501,8 @@ describe('the workflow', () => {
     await expect(world.run('plan')).rejects.toThrow('registry.tags failed');
   });
 
-  it('does not count a cancelled run', async () => {
-    const commit = world.commit();
-    const outcome = JSON.stringify({ commit, results: ['cancelled', 'skipped'] });
+  it('needs to know how the jobs ended', async () => {
+    const outcome = JSON.stringify({ commit: '', results: ['skipped'] });
     await world.run('conclude', { IMAGE_OUTCOME: outcome, PACKAGES_OUTCOME: outcome });
     expect(world.statuses).toEqual([]);
     await expect(world.run('conclude')).rejects.toThrow('IMAGE_OUTCOME is not set');

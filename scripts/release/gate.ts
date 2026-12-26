@@ -11,6 +11,9 @@ export type Blockers = Readonly<Record<Target, readonly string[]>>;
 
 interface Rule {
   readonly type?: string;
+  readonly parameters?: {
+    readonly required_status_checks?: readonly { readonly context?: string }[];
+  };
 }
 interface Ruleset {
   readonly id?: number;
@@ -23,6 +26,33 @@ interface Ruleset {
       readonly exclude?: readonly string[];
     };
   };
+}
+
+/** Jobs that run for every pull request. release/rulesets/main.json asks for the same. */
+export const REQUIRED_CHECKS = [
+  'Quality (Node 22)',
+  'Quality (Node 24)',
+  'Quality (Node 26)',
+  'Web UI (WebKit)',
+  'Image (amd64)',
+  'Packages, licenses and advisories',
+] as const;
+
+/** What the active rules leave open. Every push to main becomes a release, so a rule without checks is not enough. */
+function missingProtection(rules: readonly Rule[]): string[] {
+  const types = new Set(rules.map(({ type }) => type));
+  const checks = new Set(
+    rules
+      .filter(({ type }) => type === 'required_status_checks')
+      .flatMap(({ parameters }) => parameters?.required_status_checks ?? [])
+      .map(({ context }) => context),
+  );
+  return [
+    ...(types.has('pull_request') ? [] : ['pull requests']),
+    ...REQUIRED_CHECKS.filter((name) => !checks.has(name)).map((name) => `the check "${name}"`),
+    ...(types.has('non_fast_forward') ? [] : ['a block on force pushes']),
+    ...(types.has('deletion') ? [] : ['a block on deletion']),
+  ];
 }
 
 /** Matches like GitHub does it for rulesets: `*` and `?` stop at a slash, `**` does not. */
@@ -62,14 +92,17 @@ export async function repositoryBlockers(github: GitHubClient): Promise<Blockers
     },
   );
 
-  await confirm(everyone, 'The branch main is not protected.', async () => {
-    const [branch, rules] = await Promise.all([
-      github.get('branches/main'),
-      github.get('rules/branches/main'),
-    ]);
-    if ((branch as { protected?: boolean } | undefined)?.protected === true) return true;
-    return Array.isArray(rules) && (rules as Rule[]).some(({ type }) => type === 'pull_request');
-  });
+  // Classic branch protection does not say here what it asks for, so only rulesets count.
+  let open = ['a ruleset'];
+  try {
+    const rules = await github.list('rules/branches/main');
+    if (rules.length > 0) open = missingProtection(rules as Rule[]);
+  } catch {
+    // Not confirmed.
+  }
+  if (open.length > 0) {
+    everyone.push(`The branch main is not protected: it lacks ${open.join(', ')}.`);
+  }
 
   await confirm(
     everyone,

@@ -11,7 +11,7 @@ import type { AcquisitionCall } from '../../application/plugins/acquisition/port
 import { PluginAcquisitionError } from '../../domain/plugin-acquisition.js';
 import { createDialer, systemNetworkIo, type NetworkIo } from '../scraper/dialer.js';
 import { createHttpClient, ResponseTooLarge } from '../scraper/http-client.js';
-import { USER_AGENT } from '../scraper/network-runtime.js';
+import { USER_AGENT } from '../version.js';
 import { PolicyViolation } from '../scraper/violation.js';
 
 /** What a source may be asked for: always a path of a host that is fixed in the code. */

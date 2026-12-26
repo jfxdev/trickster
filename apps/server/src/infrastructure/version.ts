@@ -20,7 +20,8 @@ export function readBuild(file: URL = new URL('../../build.json', import.meta.ur
     return DEVELOPMENT;
   }
   const { version, revision } = JSON.parse(text) as Partial<Record<keyof Build, unknown>>;
-  if (typeof version !== 'string' || typeof revision !== 'string') {
+  // The version is part of HTTP headers and metrics, so it has to be one word.
+  if (typeof version !== 'string' || !/^[\w.+-]+$/.test(version) || typeof revision !== 'string') {
     throw new Error('build.json does not name the version and revision of this build');
   }
   return { version, revision };
@@ -28,3 +29,6 @@ export function readBuild(file: URL = new URL('../../build.json', import.meta.ur
 
 /** Version of the server, as released. */
 export const SERVER_VERSION = readBuild().version;
+
+/** What sources and plugin registries are told: `Trickstarr/2026.12.26.1`. */
+export const USER_AGENT = `Trickstarr/${SERVER_VERSION}`;

@@ -393,7 +393,7 @@ describe('isolation and limits', () => {
   it('gives the source the same name as the HTTP transport does', async () => {
     home('<p>x</p>');
     await render();
-    expect(network.received[0]?.headers['user-agent']).toBe('Trickstarr');
+    expect(network.received[0]?.headers['user-agent']).toBe('Trickstarr/0.0.0-dev');
   });
 
   it('times out waiting for content that never appears', async () => {

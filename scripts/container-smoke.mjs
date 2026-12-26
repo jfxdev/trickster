@@ -75,6 +75,11 @@ function inspectImage() {
     '/app/apps/server/build.json',
   ]);
   assert.deepEqual(JSON.parse(build.stdout), { version, revision });
+  // The compiled server itself, because that is what sources get to see.
+  const module = '/app/apps/server/dist/infrastructure/version.js';
+  const code = `import('${module}').then((it) => console.log(it.USER_AGENT))`;
+  const agent = docker(['run', '--rm', '--entrypoint', 'node', image, '-e', code]);
+  assert.equal(agent.stdout.trim(), `Trickstarr/${version}`);
 }
 
 /** Measures the image's file system and looks for the forbidden text in all of it. */
