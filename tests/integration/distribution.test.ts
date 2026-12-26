@@ -1,20 +1,8 @@
-import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import {
-  copyFileSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 const repository = fileURLToPath(new URL('../..', import.meta.url));
 const read = (path: string) => readFileSync(join(repository, path), 'utf8');
@@ -24,27 +12,67 @@ const workflows = readdirSync(join(repository, '.github/workflows')).map(
 
 describe('workflows', () => {
   it.each(workflows)('%s pins every action to a commit', (_name, text) => {
-    const uses = [...text.matchAll(/uses: (.+)/g)].map(([, reference]) => reference);
+    const uses = [...text.matchAll(/^ +(?:- )?uses: (.+)/gm)].map(([, reference]) => reference);
     expect(uses.length).toBeGreaterThan(0);
     for (const reference of uses) {
       expect(reference).toMatch(/^(\.\/\.github\/|[\w./-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$)/);
     }
   });
 
-  it.each(workflows)('%s grants nothing beyond reading by default', (_name, text) => {
+  it.each(workflows)('%s grants nothing beyond reading by default', (name, text) => {
     expect(text).toMatch(/^permissions:( \{\}|\n {2}contents: read\n(?! {2}\w))/m);
     expect(text).not.toContain('pull_request_target');
-    if (!text.startsWith('name: Release\n')) expect(text).not.toMatch(/: write\b/);
+    const granted = [...text.matchAll(/^ {6}([\w-]+): write\b/gm)].map(([, scope]) => scope);
+    expect(text.match(/: write\b/g) ?? []).toHaveLength(granted.length);
+    // Starting the next workflow is all that a candidate may do.
+    if (name === 'candidate.yml') expect(granted).toEqual(['actions']);
+    else if (name !== 'release.yml') expect(granted).toEqual([]);
   });
 
-  it.each(['sdk', 'provider-testing'])('the release publishes the tarball of %s', (target) => {
-    const { name } = JSON.parse(read(`packages/${target}/package.json`)) as { name: string };
-    // What `pnpm pack` makes of the name of the package.
-    const file = name.replace('@', '').replace('/', '-');
-    const published = /npm publish "\.\/(.+)-\$VERSION\.tgz"/.exec(
-      read('.github/workflows/release.yml'),
-    );
-    expect(published?.[1]?.replace('$TARGET', target)).toBe(file);
+  it.each(workflows)('%s never puts foreign text into a script', (_name, text) => {
+    for (const [, script] of text.matchAll(/^ +(?:- )?run: (.+(?:\n {10,}.*)*)/gm)) {
+      expect(script).not.toContain('${{');
+    }
+  });
+
+  it('every gate runs for a candidate, and is reported as one job', () => {
+    const text = read('.github/workflows/candidate.yml');
+    const used = [...text.matchAll(/uses: \.\/\.github\/workflows\/(.+)/g)].map(([, file]) => file);
+    expect(used.sort()).toEqual(['ci.yml', 'container.yml', 'interop.yml', 'packages.yml']);
+    const [, needs = ''] = /name: Accepted\n +needs: \[(.+)\]/.exec(text) ?? [];
+    expect(needs.split(', ')).toHaveLength(used.length);
+    expect(text).not.toMatch(/^ *concurrency:|continue-on-error|always\(\)/m);
+    // The release finds a commit by this title.
+    expect(text).toContain('run-name: Candidate ${{ inputs.commit || github.sha }}');
+    for (const file of used) {
+      const gate = read(`.github/workflows/${file ?? ''}`);
+      expect(gate).toContain("cancel-in-progress: ${{ github.event_name == 'pull_request' }}");
+      expect(gate).toContain('github.event.pull_request.number || github.run_id');
+      const checkouts = gate.match(/uses: actions\/checkout@/g) ?? [];
+      expect(gate.match(/ref: \$\{\{ inputs\.commit \|\| github\.sha \}\}/g)).toHaveLength(
+        checkouts.length,
+      );
+    }
+  });
+
+  it('a release starts from main only, without a tag, and never builds where it publishes', () => {
+    const text = read('.github/workflows/release.yml');
+    expect(text).toContain("github.ref == 'refs/heads/main'");
+    expect(text).not.toMatch(/^ {2}push:|tags:/m);
+    expect(text).toMatch(/concurrency:\n {2}group: .+\n {2}cancel-in-progress: false/);
+    const jobs = text.split(/^ {2}(?=[\w-]+:$)/m);
+    const publishing = jobs.filter((job) => job.includes('environment: release'));
+    expect(publishing.map((job) => job.split(':')[0])).toEqual([
+      'publish-image',
+      'publish-packages',
+    ]);
+    for (const job of publishing) {
+      expect(job).not.toMatch(/pnpm|npm install|container-build|docker build /);
+      expect(job).toContain('actions/download-artifact@');
+    }
+    for (const job of jobs.filter((entry) => /(packages|contents|id-token): write/.test(entry))) {
+      expect(publishing).toContain(job);
+    }
   });
 });
 
@@ -63,13 +91,22 @@ describe('container image', () => {
     expect(dockerfile).not.toMatch(/^ADD (?!--checksum=sha256:[0-9a-f]{64} )/m);
   });
 
-  // After upgrading playwright-core, follow "Upgrade the browser" in docs/supply-chain.md.
-  it('uses the browser build that playwright-core drives', () => {
-    const { browsers } = JSON.parse(
-      read('apps/server/node_modules/playwright-core/browsers.json'),
-    ) as { browsers: { name: string; browserVersion?: string }[] };
-    const shell = browsers.find((browser) => browser.name === 'chromium-headless-shell');
-    expect(/^ARG CHROMIUM_VERSION=(\S+)$/m.exec(dockerfile)?.[1]).toBe(shell?.browserVersion);
+  it('says which release it is, in its labels and to the server', () => {
+    expect(dockerfile).toContain('org.opencontainers.image.version="$VERSION"');
+    expect(dockerfile).toContain('org.opencontainers.image.revision="$REVISION"');
+    expect(dockerfile).toContain('> /app/apps/server/build.json');
+    // Nobody maintains a version of the application by hand.
+    for (const path of ['package.json', 'apps/server/package.json', 'apps/web/package.json']) {
+      expect(JSON.parse(read(path))).toMatchObject({ version: '0.0.0', private: true });
+    }
+  });
+
+  it("has Debian's own Chromium, in one exact version from a dated archive, and no other browser", () => {
+    expect(dockerfile).toMatch(/^ARG DEBIAN_SNAPSHOT=\d{8}T\d{6}Z$/m);
+    expect(dockerfile).toMatch(/^ARG CHROMIUM_VERSION=\d+\.\d+\.\d+\.\d+-\d+~deb13u\d+$/m);
+    expect(dockerfile).toContain('"chromium-headless-shell=$CHROMIUM_VERSION"');
+    // Whether Google's build may be passed on is not settled. See docs/licensing.md.
+    expect(dockerfile).not.toMatch(/chrome-for-testing|playwright.* install/);
   });
 
   it('never weakens the sandbox', () => {
@@ -102,106 +139,5 @@ describe('container image', () => {
       },
       { names: ['chroot'], args: undefined },
     ]);
-  });
-});
-
-describe('release gate', () => {
-  const cleanup: (() => void)[] = [];
-  afterEach(() => {
-    for (const undo of cleanup.splice(0)) undo();
-  });
-
-  const completed = { state: 'closed', state_reason: 'completed' };
-  const reviewed = { protection_rules: [{ type: 'required_reviewers' }] };
-
-  /** Runs the gate in a copy of the repository that holds only what it reads. */
-  async function gate(options: {
-    tag?: string;
-    issue?: unknown;
-    environment?: unknown;
-    blockers?: unknown;
-    isPrivate?: boolean;
-  }): Promise<{ code: number; output: string }> {
-    const { issue = completed, environment = reviewed, isPrivate = false } = options;
-    const root = mkdtempSync(join(tmpdir(), 'trickstarr-gate-'));
-    const answers: Record<string, unknown> = {
-      '/repos/owner/name/issues/9': issue,
-      '/repos/owner/name/environments/release': environment,
-    };
-    const server: Server = createServer((request, response) => {
-      const answer = answers[request.url ?? ''];
-      response.statusCode = answer === null || answer === undefined ? 404 : 200;
-      response.end(JSON.stringify(answer ?? {}));
-    });
-    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-    cleanup.push(() => {
-      server.close();
-      rmSync(root, { recursive: true, force: true });
-    });
-
-    const write = (path: string, content: unknown) => {
-      mkdirSync(dirname(join(root, path)), { recursive: true });
-      writeFileSync(join(root, path), JSON.stringify(content));
-    };
-    write('apps/server/package.json', { version: '1.0.0', private: true });
-    write('packages/sdk/package.json', { version: '2.0.0', private: isPrivate });
-    write('packages/provider-testing/package.json', { version: '3.0.0' });
-    write('release/blockers.json', {
-      image: [],
-      sdk: [],
-      'provider-testing': [],
-      ...(options.blockers as object | undefined),
-    });
-    mkdirSync(join(root, 'scripts'));
-    const script = join(root, 'scripts/release-gate.mjs');
-    copyFileSync(join(repository, 'scripts/release-gate.mjs'), script);
-
-    const { port } = server.address() as AddressInfo;
-    return new Promise((resolve) => {
-      const child = execFile(
-        process.execPath,
-        [script, ...(options.tag === undefined ? [] : [options.tag])],
-        {
-          env: {
-            GITHUB_API_URL: `http://127.0.0.1:${String(port)}`,
-            GITHUB_REPOSITORY: 'owner/name',
-          },
-        },
-        (_error, stdout, stderr) => {
-          resolve({ code: child.exitCode ?? -1, output: stdout + stderr });
-        },
-      );
-    });
-  }
-
-  it.each(['v1.0.0', 'sdk-v2.0.0', 'provider-testing-v3.0.0'])('opens for %s', async (tag) => {
-    expect(await gate({ tag })).toMatchObject({ code: 0 });
-  });
-
-  it.each([
-    ['open acceptance', { issue: { state: 'open' } }, 'issue #9'],
-    ['abandoned acceptance', { issue: { ...completed, state_reason: 'not_planned' } }, 'issue #9'],
-    ['an unreadable issue', { issue: null }, 'issue #9'],
-    ['a missing environment', { environment: null }, 'does not require a reviewer'],
-    ['an open environment', { environment: { protection_rules: [] } }, 'require a reviewer'],
-    ['a recorded blocker', { blockers: { sdk: ['Not yet.'] } }, 'Not yet.'],
-    ['a missing list', { blockers: { sdk: undefined } }, 'has no list'],
-    ['a private package', { isPrivate: true }, 'marked private'],
-  ])('stays shut for %s', async (_name, options, reason) => {
-    const result = await gate({ tag: 'sdk-v2.0.0', ...options });
-    expect(result.code).toBe(1);
-    expect(result.output).toContain(reason);
-  });
-
-  it('refuses a tag that matches no current version', async () => {
-    for (const tag of ['v2.0.0', 'sdk-v1.0.0', 'latest']) {
-      expect(await gate({ tag })).toMatchObject({ code: 1 });
-    }
-  });
-
-  it('only reports without a tag', async () => {
-    const result = await gate({ issue: null });
-    expect(result.code).toBe(0);
-    expect(result.output).toContain('image: blocked');
   });
 });

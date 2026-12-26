@@ -2,7 +2,6 @@
   "name": "@trickstarr/sdk",
   "version": "0.2.0",
   "description": "Provider contract for Trickstarr",
-  "private": true,
   "license": "MIT",
   "homepage": "https://github.com/jfxdev/trickstarr/tree/main/packages/sdk#readme",
   "bugs": "https://github.com/jfxdev/trickstarr/issues",

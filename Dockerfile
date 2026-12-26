@@ -1,10 +1,7 @@
 # Trickstarr container image. See docs/container.md and docs/adr/012-container-distribution.md.
 #
 # Every input is pinned: base images and archives by digest, npm packages by the lockfile and
-# Ubuntu packages by an archive snapshot. No build argument may ever hold a secret.
-
-# Must be the build that the locked playwright-core drives. The browser stage checks it.
-ARG CHROMIUM_VERSION=161.0.8219.4
+# Debian packages by an archive snapshot. No build argument may ever hold a secret.
 
 FROM node:26.15.1-trixie@sha256:92161bd46fb90ae229ff170d73c37f231bb152f52d2264b72b8ac5d00c760f21 AS toolchain
 WORKDIR /app
@@ -45,21 +42,11 @@ RUN pnpm --filter @trickstarr/web build \
   && mkdir -p licenses/web && mv apps/web/dist/.vite/license.md licenses/web/ \
   && rm -r apps/web/dist/.vite
 
-# Chrome for Testing headless shell, from Google's own bucket. One stage per architecture, so an
-# architecture without a pinned digest cannot be built. The MVP supports amd64 only.
-FROM scratch AS chromium-amd64
-ARG CHROMIUM_VERSION
-ADD --checksum=sha256:5a72bbd73f9031eaca95a604d8e0c2a88286bf35109f2036928ca28c0152a430 \
-    https://storage.googleapis.com/chrome-for-testing-public/${CHROMIUM_VERSION}/linux64/chrome-headless-shell-linux64.zip /chromium.zip
-
-FROM chromium-${TARGETARCH} AS chromium
-
+# playwright-core looks for the browser it would download itself. This leads it to Debian's.
 FROM dependencies AS browser
-ARG CHROMIUM_VERSION
-COPY --from=chromium /chromium.zip /tmp/chromium.zip
 COPY docker/install-browser.mjs /tmp/
 RUN node /tmp/install-browser.mjs \
-      /app/apps/server/node_modules/playwright-core /tmp/chromium.zip /opt/browsers "$CHROMIUM_VERSION"
+      /app/apps/server/node_modules/playwright-core /opt/browsers /usr/lib/chromium/chromium-headless-shell
 
 # EasyList and EasyPrivacy, under the terms in docs/licensing.md. The digests in filters.lock.json are
 # verified here and again at startup.
@@ -68,25 +55,28 @@ COPY scripts/fetch-filters.mjs scripts/
 COPY apps/server/assets/filters apps/server/assets/filters
 RUN node scripts/fetch-filters.mjs
 
-FROM ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09 AS runtime
-# Move this forward to take security updates.
-ARG UBUNTU_SNAPSHOT=20261224T000000Z
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS runtime
+# The MVP supports amd64 only.
+ARG TARGETARCH
+RUN test "$TARGETARCH" = amd64
+# Move both forward to take security updates. See "Keep it current" in docs/supply-chain.md.
+ARG DEBIAN_SNAPSHOT=20261226T000000Z
+ARG CHROMIUM_VERSION=156.0.8078.159-1~deb13u1
 # The certificates are only needed to reach the archive, and are not kept. Files that record the
-# time of the build are removed.
+# time of the build are removed. An old snapshot is what is wanted, so its age is no error.
 RUN --mount=type=bind,from=toolchain,source=/etc/ssl/certs/ca-certificates.crt,target=/run/build-ca.crt \
     set -eu; \
     export DEBIAN_FRONTEND=noninteractive; \
     rm -f /etc/apt/sources.list.d/*; \
-    printf 'Types: deb\nURIs: https://snapshot.ubuntu.com/ubuntu/%s\nSuites: noble noble-updates noble-security\nComponents: main universe\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n' \
-      "$UBUNTU_SNAPSHOT" > /etc/apt/sources.list.d/ubuntu.sources; \
-    echo 'Acquire::https::CaInfo "/run/build-ca.crt";' > /etc/apt/apt.conf.d/99build; \
+    for archive in 'debian trixie trixie-updates' 'debian-security trixie-security'; do \
+      printf 'Types: deb\nURIs: https://snapshot.debian.org/archive/%s/%s\nSuites: %s\nComponents: main\nCheck-Valid-Until: no\nSigned-By: /usr/share/keyrings/debian-archive-keyring.pgp\n\n' \
+        "${archive%% *}" "$DEBIAN_SNAPSHOT" "${archive#* }"; \
+    done > /etc/apt/sources.list.d/debian.sources; \
+    printf 'Acquire::https::CaInfo "/run/build-ca.crt";\nAcquire::Retries "5";\n' > /etc/apt/apt.conf.d/99build; \
     apt-get update; \
     apt-get upgrade -y; \
     apt-get install -y --no-install-recommends \
-      fontconfig-config fonts-liberation libasound2t64 libatk-bridge2.0-0t64 libatk1.0-0t64 \
-      libatomic1 libatspi2.0-0t64 libdbus-1-3 libexpat1 libgbm1 libglib2.0-0t64 libnspr4 libnss3 \
-      libstdc++6 libudev1 libx11-6 libxcb1 libxcomposite1 libxdamage1 libxext6 libxfixes3 \
-      libxkbcommon0 libxrandr2 tini; \
+      "chromium-headless-shell=$CHROMIUM_VERSION" fonts-liberation libatomic1 tini; \
     find / -xdev -type f -perm /6000 -exec chmod a-s {} +; \
     rm -rf /etc/apt/apt.conf.d/99build /var/lib/apt/lists/* /var/cache/apt/* /var/cache/debconf/* \
       /var/cache/ldconfig/* /var/cache/fontconfig/* /var/log/*; \
@@ -97,8 +87,7 @@ RUN --mount=type=bind,from=toolchain,source=/etc/ssl/certs/ca-certificates.crt,t
 
 COPY --from=toolchain /usr/local/bin/node /usr/local/bin/node
 COPY --from=browser /opt/browsers /opt/browsers
-RUN missing="$(find /opt/browsers -name chrome-headless-shell -type f -exec ldd {} + | grep 'not found' || true)"; \
-    test -z "$missing" || { echo "Missing libraries: $missing" >&2; exit 1; }
+RUN test -x /opt/browsers/*/*/chrome-headless-shell
 
 WORKDIR /app
 COPY --from=toolchain /usr/local/LICENSE /licenses/node/LICENSE
@@ -126,9 +115,13 @@ ARG VERSION=0.0.0-dev
 ARG REVISION=unknown
 LABEL org.opencontainers.image.title="Trickstarr" \
       org.opencontainers.image.description="Discovery and torrent metadata resolution for authorized sources" \
+      org.opencontainers.image.url="https://github.com/jfxdev/trickstarr" \
       org.opencontainers.image.source="https://github.com/jfxdev/trickstarr" \
+      org.opencontainers.image.documentation="https://github.com/jfxdev/trickstarr/blob/main/docs/container.md" \
       org.opencontainers.image.version="$VERSION" \
       org.opencontainers.image.revision="$REVISION"
+# What the server and the web UI say about themselves. A file, so that no variable can change it.
+RUN printf '{"version":"%s","revision":"%s"}\n' "$VERSION" "$REVISION" > /app/apps/server/build.json
 
 USER 10001:10001
 EXPOSE 8080

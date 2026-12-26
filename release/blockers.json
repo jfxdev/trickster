@@ -1,6 +1,6 @@
 {
   "image": [
-    "Google's terms for passing on the Chrome Headless Shell binary in a public image are not confirmed. See docs/licensing.md."
+    "The source code of the copyleft packages in the image is not offered next to it. See docs/licensing.md."
   ],
   "sdk": [],
   "provider-testing": []

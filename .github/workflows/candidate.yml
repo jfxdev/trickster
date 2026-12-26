@@ -1,0 +1,91 @@
+name: Candidate
+
+# Every push to main becomes a release candidate: all gates run for exactly that commit, and nothing is published.
+# release.yml releases a commit only if the job "Accepted" succeeded here. It also starts this workflow for a
+# commit whose run is missing. The images and packages stay with the run as artifacts for a week.
+run-name: Candidate ${{ inputs.commit || github.sha }}
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Full SHA of a commit on main
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+# None on purpose: one run for each commit, whatever comes after it.
+
+jobs:
+  commit:
+    name: Commit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.commit.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: The commit is on main
+        id: commit
+        run: |
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          git merge-base --is-ancestor "$COMMIT" origin/main
+          echo "sha=$COMMIT" >> "$GITHUB_OUTPUT"
+        env:
+          COMMIT: ${{ inputs.commit || github.sha }}
+
+  quality:
+    needs: commit
+    uses: ./.github/workflows/ci.yml
+    with:
+      commit: ${{ needs.commit.outputs.sha }}
+
+  image:
+    needs: commit
+    uses: ./.github/workflows/container.yml
+    with:
+      commit: ${{ needs.commit.outputs.sha }}
+
+  packages:
+    needs: commit
+    uses: ./.github/workflows/packages.yml
+    with:
+      commit: ${{ needs.commit.outputs.sha }}
+
+  interoperability:
+    needs: commit
+    uses: ./.github/workflows/interop.yml
+    with:
+      commit: ${{ needs.commit.outputs.sha }}
+
+  # scripts/release/validation.ts looks for this name. A skipped or failed gate keeps this job from running.
+  accepted:
+    name: Accepted
+    needs: [quality, image, packages, interoperability]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: echo "Every gate has passed for $COMMIT" >> "$GITHUB_STEP_SUMMARY"
+        env:
+          COMMIT: ${{ inputs.commit || github.sha }}
+
+  # Only saves time. The schedule of release.yml finds the commit without this, too.
+  release:
+    name: Start the release
+    needs: accepted
+    if: github.repository == 'jfxdev/trickstarr' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write # Starts release.yml.
+    steps:
+      - run: gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}

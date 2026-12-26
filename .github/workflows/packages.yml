@@ -3,17 +3,22 @@ name: Packages and dependencies
 # Checks dependencies and the packages that will be published. Publishes nothing.
 on:
   pull_request:
-  push:
-    branches: [main]
   schedule:
     - cron: '41 4 * * 1'
+  # candidate.yml and release.yml use this for a commit on main.
   workflow_call:
+    inputs:
+      commit:
+        description: The commit to check. The one that started the workflow if empty.
+        type: string
+        default: ''
 
 permissions:
   contents: read
 
+# Only a newer push to the same pull request replaces a run. Every commit on main is checked to the end.
 concurrency:
-  group: packages-${{ github.workflow }}-${{ github.ref }}
+  group: packages-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Explicit, because only then does a failure inside a pipe count.
@@ -30,6 +35,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: ${{ inputs.commit || github.sha }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
@@ -42,7 +48,8 @@ jobs:
       - run: pnpm check:browser
       - run: pnpm build
       - run: pnpm check:packages out
-      - run: pnpm test:pack
+      # With the tarballs that would be published, not with others like them.
+      - run: pnpm test:pack out
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packages

@@ -1,6 +1,7 @@
 # Run Trickstarr in a container
 
-One container, no database, cache or other service. No official image is published yet, so you build
+One container, no database, cache or other service. Once there are releases, set
+`TRICKSTARR_IMAGE=ghcr.io/jfxdev/trickstarr:<version>` ([versions](supply-chain.md#release)). None is published yet, so you build
 it. It serves the [REST API](api.md), [Torznab](torznab.md) and their documentation at `/docs`.
 
 ## Start
@@ -111,17 +112,17 @@ Do not solve it with `--privileged`, `SYS_ADMIN`, `seccomp=unconfined` or by run
 
 ## Resources
 
-Measured on amd64 with 4 CPUs, the limits of `compose.yaml`, Chromium 161, and two pages of 20,000
+Measured on amd64 with 4 CPUs, the limits of `compose.yaml`, Chromium 156, and two pages of 20,000
 elements open at once. They describe that machine and are not guarantees; low-power hardware is
 measured in issue #9.
 
 |                                      | Measured     | Limit in `compose.yaml` |
 | ------------------------------------ | ------------ | ----------------------- |
-| Image, compressed / unpacked         | 314 / 831 MB |                         |
-| Start until `/healthz` answers       | 2.1 s        |                         |
-| Server without browser               | 262 MiB RSS  |                         |
-| Container with browser and two pages | 431 MiB      | 2 GiB                   |
-| Processes and threads then           | 106          | 512                     |
+| Image, compressed / unpacked         | 317 / 847 MB |                         |
+| Start until `/healthz` answers       | 2.0 s        |                         |
+| Server without browser               | 291 MiB RSS  |                         |
+| Container with browser and two pages | 562 MiB      | 2 GiB                   |
+| Processes and threads then           | 98           | 512                     |
 | Stop, idle                           | 0.3 s        | 15 s                    |
 | CPU                                  | not measured | 2                       |
 

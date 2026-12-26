@@ -51,7 +51,8 @@ export interface NetworkRuntime {
   close(graceMs: number): Promise<void>;
 }
 
-export const USER_AGENT = 'Trickstarr/0.2';
+/** Without a version: sources, and pages that a browser opens, need not know which one runs. */
+export const USER_AGENT = 'Trickstarr';
 
 function accept<S extends z.ZodType>(
   schema: S,

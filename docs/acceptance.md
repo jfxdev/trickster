@@ -1,18 +1,19 @@
-# Acceptance of #4, #5, #6, #7, #10, #14 and #16
+# Acceptance of #4, #5, #6, #7, #8, #10, #14 and #16
 
 What these issues ask for, where it is, and which test shows it. `server/` stands for `apps/server/src`, and
 test names without a directory are in `apps/server/tests`. "Superseded" means that a later decision in the same
 issue replaces the requirement.
 
-| Issue                              | Recommendation | Condition                                   |
-| ---------------------------------- | -------------- | ------------------------------------------- |
-| #4 Search orchestration            | Close          | CI passes                                   |
-| #5 Artifact resolution             | Close          | CI passes                                   |
-| #6 Reference provider and guide    | Close          | CI passes                                   |
-| #7 REST, Torznab and OpenAPI       | Close          | CI passes, with the job _Interoperability_  |
-| #10 Plugin store                   | Close          | CI passes, with the container smoke test    |
-| #14 Plugin lifecycle               | Close          | CI passes                                   |
-| #16 Execution and trust boundaries | Close          | CI passes and #5 is merged, as #16 requires |
+| Issue                              | Recommendation | Condition                                       |
+| ---------------------------------- | -------------- | ----------------------------------------------- |
+| #4 Search orchestration            | Close          | CI passes                                       |
+| #5 Artifact resolution             | Close          | CI passes                                       |
+| #6 Reference provider and guide    | Close          | CI passes                                       |
+| #7 REST, Torznab and OpenAPI       | Close          | CI passes, with the job _Interoperability_      |
+| #8 Image, CI and releases          | **Keep open**  | See [what is missing](#8-image-ci-and-releases) |
+| #10 Plugin store                   | Close          | CI passes, with the container smoke test        |
+| #14 Plugin lifecycle               | Close          | CI passes                                       |
+| #16 Execution and trust boundaries | Close          | CI passes and #5 is merged, as #16 requires     |
 
 The bodies of the issues repeat plans for the whole product. What belongs to another issue is listed
 [at the end](#left-to-other-issues) and is not counted here.
@@ -102,6 +103,33 @@ against two synthetic providers ([versions and results](torznab.md#tested-applic
 
 Torrent files and magnet links carry the trackers of their source, and so a passkey if there is one, because they do not
 work without them. They go only to whoever has the API key or a signed link.
+
+## #8 Image, CI and releases
+
+`release/` stands for `tests/release`, and "smoke" for the container smoke test (`scripts/container-smoke.mjs`).
+
+| Criterion                                                                        | Implementation                             | Evidence                                                                                                 |
+| -------------------------------------------------------------------------------- | ------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| One image with UI and Swagger; non-root sandbox; limits; secrets; `/data`; Redis | `Dockerfile`, `docker/` (ADR 012, ADR 007) | Smoke                                                                                                    |
+| Pinned actions, least privilege                                                  | `.github/workflows`                        | `tests/integration/distribution`: workflows                                                              |
+| Every commit on main is checked, whatever comes after it                         | `candidate.yml`                            | `tests/integration/distribution`: "every gate runs for a candidate …"                                    |
+| UTC days, several releases in one day                                            | `scripts/release/calver.ts`                | `release/calver.test.ts`; `release/release.test.ts`: "happens once for each push …"                      |
+| Replaced, cancelled and missing runs, runs that end in another order             | `scripts/release/plan.ts`                  | `release/release.test.ts`: no commit is lost                                                             |
+| Two releases at the same time                                                    | `scripts/release/ledger.ts`                | `release/ledger.test.ts`: two writers; `release/release.test.ts`: "when two runs release …"              |
+| The same commit twice; existing tags; versions never change                      | `ledger.ts`, `publish.ts`                  | `release/release.test.ts`: "is not repeated …", versions cannot change                                   |
+| Interrupted at every step, finished without building again                       | `publish.ts`                               | `release/release.test.ts`: an interrupted release                                                        |
+| `latest` belongs to the newest commit                                            | `newestRelease`                            | `release/release.test.ts`: "when the checks of an older commit end last", "… without moving latest back" |
+| Failed gates publish nothing and hold up nobody                                  | `validation.ts`, `plan.ts`                 | `release/release.test.ts`: failed checks                                                                 |
+| What was tested is what is published                                             | Archive and tarballs of the same run       | `tests/integration/distribution`: "never builds where it publishes"; `release/packages.test.ts`          |
+| A browser that may be passed on, and works with the scraper                      | `Dockerfile` (ADR 012, licensing)          | `scripts/container-browser-tests.sh`; `tests/integration/distribution`; `check:browser`                  |
+| One version in labels, server, metrics and web UI                                | `build.json` (ADR 030)                     | Smoke: image metadata, web UI                                                                            |
+| Packages: only new versions, partial publication, `latest`, integrity            | `scripts/release/packages.ts`              | `release/packages.test.ts`                                                                               |
+| A provider built with the packages from a registry                               | `pnpm test:pack npm`                       | Job _Use the packages from npm_, after publishing                                                        |
+| Protected main, tags and environment instead of an approval                      | `scripts/release/gate.ts`                  | `release/gate.test.ts`                                                                                   |
+
+**Missing before #8 can be closed:** the [source code](licensing.md#source-code-not-offered-yet) of the packages in the
+image, the [settings](supply-chain.md#set-up-once) that only the maintainer can make, #9, and after that a first release of the
+image and of both packages that shows that the pipeline works on GitHub and npm. No test here can show that.
 
 ## #10 Plugin store
 
@@ -260,7 +288,6 @@ This is a review of the parts named here, not an exhaustive security audit.
 
 | What                                                                              | Issue                         |
 | --------------------------------------------------------------------------------- | ----------------------------- |
-| Publishing the packages and the image                                             | #8                            |
 | Benchmarks on low-power hardware, end-to-end tests of the image, final acceptance | #9                            |
 | Reconciliation                                                                    | #13                           |
 | Asking providers for new releases, and by identifiers                             | No issue yet; changes the SDK |

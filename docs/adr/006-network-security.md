@@ -87,8 +87,8 @@ code instead of a manifest, and only downloads are redirected.
 - Run as a non-root user. Chromium does not start its sandbox as root.
 - Allow unprivileged user namespaces, or provide a seccomp profile that permits the sandbox. Never
   use `--privileged`, `--no-sandbox` or mount the Docker socket.
-- Install the Chromium build of the pinned `playwright-core` and run `pnpm filters:fetch` when
-  building the image.
+- Give the pinned `playwright-core` a Chromium that passes the browser tests, and run `pnpm filters:fetch`
+  when building the image. The image has that of Debian (ADR 012).
 - Give the container an init process to reap browser processes, and at least 2 GiB of memory.
 - Restrict egress at the network too where possible; this policy is one layer, not the only one.
 
@@ -111,7 +111,7 @@ code instead of a manifest, and only downloads are redirected.
 - Networks that reach IPv4 only through NAT64 are refused, and no upstream proxy is supported.
 - Challenge detection is heuristic. `robots.txt` and source terms remain the provider author's
   responsibility.
-- Chromium must be kept up to date by upgrading `playwright-core` and rebuilding.
+- Chromium must be kept up to date by rebuilding the image with that of a newer Debian snapshot.
 
 ## Alternatives
 

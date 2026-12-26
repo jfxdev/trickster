@@ -1,17 +1,24 @@
 name: Release
 
-# A manual run is a rehearsal: it builds and checks everything and publishes nothing.
-# A tag publishes one target, but only if scripts/release-gate.mjs finds nothing in the way.
-#   v1.2.3                    container image, to GHCR
-#   sdk-v1.2.3                @trickstarr/sdk, to npm
-#   provider-testing-v1.2.3   @trickstarr/provider-testing, to npm
+# Releases commits on main without a tag, a number or an approval from anybody. See docs/supply-chain.md and
+# docs/adr/030-continuous-release.md.
+#
+# A run does not belong to one push. It looks for all commits without a release, takes the next one, and starts
+# another run if there may be more. So nothing is lost when GitHub replaces a waiting run, and the schedule
+# picks up what was interrupted. While something blocks releases, a run only says what it is.
 on:
+  schedule:
+    - cron: '17 * * * *'
   workflow_dispatch:
-  push:
-    tags: ['v*', 'sdk-v*', 'provider-testing-v*']
+    inputs:
+      commit:
+        description: Try this commit again, also after three failures. Its full SHA
+        type: string
+        default: ''
 
 permissions: {}
 
+# One release at a time. This saves work; that no version is given twice is up to the tags in Git.
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
@@ -21,18 +28,31 @@ defaults:
   run:
     shell: bash
 
+env:
+  IMAGE: ghcr.io/jfxdev/trickstarr
+  RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
 jobs:
-  gate:
-    name: Release gate
+  plan:
+    name: Plan
+    if: github.repository == 'jfxdev/trickstarr' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: read
-      issues: read
-      actions: read # To see how the release environment is protected.
+      issues: read # Final acceptance.
+      actions: read # Runs of candidate.yml, and how the environment is protected.
+      statuses: read # Earlier attempts.
+      packages: read
     outputs:
-      target: ${{ steps.gate.outputs.target }}
-      version: ${{ steps.gate.outputs.version }}
+      action: ${{ steps.plan.outputs.action }}
+      commit: ${{ steps.plan.outputs.commit }}
+      version: ${{ steps.plan.outputs.version }}
+      planned-at: ${{ steps.plan.outputs.planned-at }}
+      remaining: ${{ steps.plan.outputs.remaining }}
+      validate: ${{ steps.plan.outputs.validate }}
+      packages: ${{ steps.plan.outputs.packages }}
+      packages-commit: ${{ steps.plan.outputs.packages-commit }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -41,102 +61,215 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
-      - name: Blockers of every target
-        if: github.ref_type != 'tag'
-        run: node scripts/release-gate.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Sign in to the registry
+        run: printf '%s' "$GITHUB_TOKEN" | skopeo login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
         env:
           GITHUB_TOKEN: ${{ github.token }}
-      - name: The tag is on main and nothing blocks it
-        id: gate
-        if: github.ref_type == 'tag'
-        run: |
-          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
-          node scripts/release-gate.mjs "$GITHUB_REF_NAME"
+      - name: Plan
+        id: plan
+        run: node scripts/release/cli.ts plan
         env:
           GITHUB_TOKEN: ${{ github.token }}
-      - name: The browser has current security fixes
-        if: github.ref_type == 'tag' && steps.gate.outputs.target == 'image'
-        run: |
-          npm install --global pnpm@10.34.10
-          pnpm install --frozen-lockfile
-          pnpm check:browser --strict
+          REQUESTED_COMMIT: ${{ inputs.commit }}
 
+  # The scan of the image waits until problems are rated. A browser cannot, so it has to be Debian's current one.
+  browser:
+    name: Browser
+    needs: plan
+    if: needs.plan.outputs.action == 'build'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ needs.plan.outputs.commit }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - run: npm install --global pnpm@10.34.10
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check:browser --strict
+
+  # The version is part of the image, so the image with it is built here and passes all tests of an image again.
+  # What this leaves behind as an artifact is what gets published, byte for byte.
   image:
-    needs: gate
-    if: github.ref_type != 'tag' || needs.gate.outputs.target == 'image'
+    needs: [plan, browser]
+    if: needs.plan.outputs.action == 'build'
     permissions:
       contents: read
     uses: ./.github/workflows/container.yml
-
-  packages:
-    needs: gate
-    permissions:
-      contents: read
-    uses: ./.github/workflows/packages.yml
+    with:
+      commit: ${{ needs.plan.outputs.commit }}
+      version: ${{ needs.plan.outputs.version }}
 
   publish-image:
     name: Publish the image
-    needs: [gate, image, packages]
-    if: github.event_name == 'push' && needs.gate.outputs.target == 'image'
+    needs: [plan, image]
+    if: >-
+      !cancelled() && needs.plan.result == 'success' &&
+      (needs.plan.outputs.action == 'resume' || needs.image.result == 'success')
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     environment: release
     permissions:
+      contents: write # Creates the tag and the release.
       packages: write
       id-token: write # Signs the attestation.
       attestations: write
     env:
-      IMAGE: ghcr.io/${{ github.repository }}
-      VERSION: ${{ needs.gate.outputs.version }}
+      COMMIT: ${{ needs.plan.outputs.commit }}
+      VERSION: ${{ needs.plan.outputs.version }}
+      ASSETS: ${{ github.workspace }}/../assets
     steps:
+      # The tools of main, not of the commit that is released.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - name: Sign in to the registry
+        run: |
+          printf '%s' "$GITHUB_TOKEN" | skopeo login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          printf '%s' "$GITHUB_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.plan.outputs.action == 'build'
         with:
           name: image-amd64
           path: out
-      - name: Push exactly the archive that was tested
-        id: push
-        run: |
-          printf '%s' "$GITHUB_TOKEN" |
-            skopeo login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          if skopeo list-tags "docker://$IMAGE" | jq -e --arg tag "$VERSION" '.Tags | index($tag)'; then
-            echo "::error::$IMAGE:$VERSION exists already"; exit 1
-          fi
-          skopeo copy --all --preserve-digests --digestfile digest.txt \
-            oci-archive:out/image.tar "docker://$IMAGE:$VERSION"
-          echo "digest=$(cat digest.txt)" >> "$GITHUB_OUTPUT"
+      - name: Upload the tested archive and reserve the version
+        id: reserve
+        if: needs.plan.outputs.action == 'build'
+        run: node scripts/release/cli.ts reserve
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PLANNED_AT: ${{ needs.plan.outputs.planned-at }}
+          ARCHIVE: out/image.tar
+      # The image of an interrupted release is in the registry already. Nothing is built again.
+      - name: Find what was reserved
+        id: lookup
+        if: needs.plan.outputs.action == 'resume'
+        run: node scripts/release/cli.ts lookup
         env:
           GITHUB_TOKEN: ${{ github.token }}
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-name: ${{ env.IMAGE }}
-          subject-digest: ${{ steps.push.outputs.digest }}
+          subject-digest: ${{ steps.reserve.outputs.digest || steps.lookup.outputs.digest }}
           push-to-registry: true
+      - name: Read SBOM and provenance from the image
+        run: |
+          mkdir -p "$ASSETS"
+          for part in SBOM Provenance; do
+            docker buildx imagetools inspect "$IMAGE@$DIGEST" --format "{{ json .$part }}" \
+              > "$ASSETS/trickstarr-$VERSION.${part,,}.json"
+            jq -e 'length > 0' "$ASSETS/trickstarr-$VERSION.${part,,}.json" > /dev/null
+          done
+        env:
+          DIGEST: ${{ steps.reserve.outputs.digest || steps.lookup.outputs.digest }}
+      - name: Publish the version, the release and latest
+        run: node scripts/release/cli.ts complete
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
 
-  publish-package:
-    name: Publish the package
-    needs: [gate, packages]
-    if: >-
-      github.event_name == 'push' &&
-      contains(fromJSON('["sdk", "provider-testing"]'), needs.gate.outputs.target)
+  packages:
+    needs: plan
+    if: needs.plan.outputs.packages != ''
+    permissions:
+      contents: read
+    uses: ./.github/workflows/packages.yml
+    with:
+      commit: ${{ needs.plan.outputs.packages-commit }}
+
+  # npm trusts this file and the environment, so this job cannot move to another workflow.
+  publish-packages:
+    name: Publish the packages
+    needs: [plan, packages]
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     environment: release
     permissions:
+      contents: read
       id-token: write # npm trusted publishing and provenance. There is no npm token.
+      statuses: write # Marks the start, so that an interrupted run is noticed.
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26
+          node-version-file: .node-version
           registry-url: https://registry.npmjs.org
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: packages
           path: out
-      - name: Publish exactly the tarball that was tested
-        run: |
-          cd out
-          sha256sum --check SHA256SUMS
-          npm publish "./trickstarr-$TARGET-$VERSION.tgz" --provenance --access public
+      - name: Publish the tested tarballs that npm does not have
+        run: node scripts/release/cli.ts npm
         env:
-          TARGET: ${{ needs.gate.outputs.target }}
-          VERSION: ${{ needs.gate.outputs.version }}
+          GITHUB_TOKEN: ${{ github.token }}
+          COMMIT: ${{ needs.plan.outputs.packages-commit }}
+          PACKAGES: ${{ needs.plan.outputs.packages }}
+          DIRECTORY: out
+
+  verify-packages:
+    name: Use the packages from npm
+    needs: [plan, publish-packages]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ needs.plan.outputs.packages-commit }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - run: npm install --global pnpm@10.34.10
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm test:pack npm
+      - name: Signatures and provenance
+        run: |
+          mkdir ../consumer && cd ../consumer && npm init --yes > /dev/null
+          version() { node -p "require('$GITHUB_WORKSPACE/packages/$1/package.json').version"; }
+          npm install --ignore-scripts "@trickstarr/sdk@$(version sdk)" \
+            "@trickstarr/provider-testing@$(version provider-testing)"
+          npm audit signatures
+
+  conclude:
+    name: Conclude
+    needs: [plan, browser, image, publish-image, packages, publish-packages, verify-packages]
+    if: always() && needs.plan.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      statuses: write # Counts attempts, where everybody can see them.
+      actions: write # Starts missing checks and the next run.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - run: node scripts/release/cli.ts conclude
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REMAINING: ${{ needs.plan.outputs.remaining }}
+          VALIDATE: ${{ needs.plan.outputs.validate }}
+          IMAGE_OUTCOME: >-
+            {"commit": "${{ needs.plan.outputs.commit }}", "results":
+            ["${{ needs.browser.result }}", "${{ needs.image.result }}", "${{ needs.publish-image.result }}"]}
+          PACKAGES_OUTCOME: >-
+            {"commit": "${{ needs.plan.outputs.packages-commit }}", "results":
+            ["${{ needs.packages.result }}", "${{ needs.publish-packages.result }}", "${{ needs.verify-packages.result }}"]}

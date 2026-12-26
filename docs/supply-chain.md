@@ -1,19 +1,21 @@
 # Supply chain and releases
 
-Nothing has been published. Publication is blocked until final acceptance (issue #9).
+Every push to main is released automatically once [nothing is in the way](#what-has-to-be-true). So far something is, so
+nothing has been published.
 
 ## What is pinned
 
-| Input                           | Pinned by                      | Where                             |
-| ------------------------------- | ------------------------------ | --------------------------------- |
-| Node.js and Ubuntu base images  | Digest                         | `Dockerfile`                      |
-| Ubuntu packages                 | Archive snapshot               | `UBUNTU_SNAPSHOT` in `Dockerfile` |
-| pnpm, Chrome Headless Shell     | SHA-256                        | `Dockerfile`                      |
-| npm packages                    | Lockfile, no install scripts   | `pnpm-lock.yaml`                  |
-| Filter lists                    | Commit and SHA-256             | `filters.lock.json`               |
-| GitHub Actions                  | Commit                         | `.github/workflows/`              |
-| BuildKit, SBOM generator, Trivy | Digest                         | `scripts/`, `container.yml`       |
-| Seccomp profile                 | Digest of the upstream profile | `tests/integration/`              |
+| Input                           | Pinned by                      | Where                              |
+| ------------------------------- | ------------------------------ | ---------------------------------- |
+| Node.js and Debian base images  | Digest                         | `Dockerfile`                       |
+| Debian packages                 | Archive snapshot               | `DEBIAN_SNAPSHOT` in `Dockerfile`  |
+| Chromium, a Debian package      | Exact version in that snapshot | `CHROMIUM_VERSION` in `Dockerfile` |
+| pnpm                            | SHA-256                        | `Dockerfile`                       |
+| npm packages                    | Lockfile, no install scripts   | `pnpm-lock.yaml`                   |
+| Filter lists                    | Commit and SHA-256             | `filters.lock.json`                |
+| GitHub Actions                  | Commit                         | `.github/workflows/`               |
+| BuildKit, SBOM generator, Trivy | Digest                         | `scripts/`, `container.yml`        |
+| Seccomp profile                 | Digest of the upstream profile | `tests/integration/`               |
 
 The same commit gives the same image digest. CI checks that every week. Attestations contain build
 times, so the digest of the index around them differs; `scripts/container-digest.sh` prints the one
@@ -21,44 +23,43 @@ that must not.
 
 ## What is checked
 
-| Check                                                                  | When                                 | On a finding |
-| ---------------------------------------------------------------------- | ------------------------------------ | ------------ |
-| `pnpm audit` on production (moderate) and all (high) packages          | Every change, weekly                 | Fails        |
-| `pnpm check:licenses`                                                  | Every change, weekly                 | Fails        |
-| `pnpm check:packages`, `pnpm test:pack`                                | Every change, weekly                 | Fails        |
-| Trivy on the image: fixable HIGH and CRITICAL, and secrets             | Every change, weekly                 | Fails        |
-| Smoke test, with a planted secret that must not reach the image or log | Every change, weekly                 | Fails        |
-| `pnpm check:browser`                                                   | Every change, weekly; before release | Warns; fails |
+| Check                                                                  | When                                        | On a finding |
+| ---------------------------------------------------------------------- | ------------------------------------------- | ------------ |
+| `pnpm audit` on production (moderate) and all (high) packages          | Every change, weekly                        | Fails        |
+| `pnpm check:licenses`                                                  | Every change, weekly                        | Fails        |
+| `pnpm check:packages`, `pnpm test:pack`                                | Every change, weekly                        | Fails        |
+| Trivy on the image: fixable HIGH and CRITICAL, and secrets             | Every change, weekly                        | Fails        |
+| Smoke test, with a planted secret that must not reach the image or log | Every change, weekly                        | Fails        |
+| Browser tests of the scraper, with the browser of the image            | Every change, weekly                        | Fails        |
+| `pnpm check:browser`                                                   | Every change, weekly; before release        | Warns; fails |
+| Prowlarr, Sonarr and Radarr                                            | Changes to the server; every commit on main | Fails        |
 
 **The packages inside the web UI are not in the SBOM,** because the image contains only the compiled files. `pnpm audit`
 and `check:licenses` cover them, and `/licenses/web/license.md` in the image lists them with their versions.
 
-**Trivy and `pnpm audit` do not see Chromium**, and it is not in the SBOM either. `check:browser`
-therefore compares its milestone with what was Chrome's stable release 14 days ago. This is a lower
-bound: Playwright ships one build per milestone and not Chrome's later patches to it, so some known
-problems remain even when the check passes. The sandbox and the network policy are what limits them.
+**Chromium is a Debian package,** so it is in the SBOM and Trivy knows its problems. But Trivy only fails for those that
+somebody has rated HIGH or CRITICAL, and that can take days. `check:browser` does not wait for it: it fails before a
+release if Debian has had a newer Chromium for more than 7 days, or no new one for 45 days, because then Debian may have
+stopped. The sandbox and the network policy limit what an unknown problem can do.
+
+**Problems without a fix do not fail the scan.** Debian lists more of these than Ubuntu did, see
+[ADR 012](adr/012-container-distribution.md#the-browser).
 
 ## Keep it current
 
-**Ubuntu packages.** Set `UBUNTU_SNAPSHOT` to a recent time. Do this when Trivy reports something.
+**Debian packages and the browser.** Do this when Trivy or `check:browser` reports something:
+
+1. Set `CHROMIUM_VERSION` to the version of Debian that `pnpm check:browser` names.
+2. Set `DEBIAN_SNAPSHOT` to a time after that version came out. A snapshot has only one version of Chromium, so the build
+   fails if the two do not belong together.
+3. Build and smoke-test the image, and run `scripts/container-browser-tests.sh` with it.
 
 **Base images.** Replace tag and digest: `docker buildx imagetools inspect node:<version>-trixie`.
 Node.js 26 is the production baseline: an LTS release, supported until April 2029.
 
-**Upgrade the browser.** Library and browser belong together, so change them in one pull request:
-
-1. Set the new `playwright-core` version in `apps/server/package.json` and run `pnpm install`.
-2. Read `browserVersion` of `chromium-headless-shell` in its `browsers.json` and set
-   `CHROMIUM_VERSION` in the `Dockerfile`.
-3. Download both archives from the URLs in the `Dockerfile` and replace their SHA-256.
-4. Run the tests, then build and smoke-test the image.
-
-The build and a test fail if the two do not match.
-
-## Browser advisories
-
-As of 2026-12-25 `playwright-core` 1.66.1 pins Chromium 161.0.8219.4. Chrome stable is 159.0.8154.112,
-so the browser is not behind a milestone. There is no advisory for `playwright-core` itself.
+**Upgrade `playwright-core`.** It can move without the browser, as long as the browser tests in the image pass. If they do
+not, stay on the old version until Debian has a newer Chromium. `pnpm test` uses the browser that Playwright downloads,
+so run both.
 
 ## Build and test an image
 
@@ -66,58 +67,116 @@ so the browser is not behind a milestone. There is no advisory for `playwright-c
 scripts/container-build.sh image.tar
 skopeo copy oci-archive:image.tar docker-daemon:trickstarr:local
 node scripts/container-smoke.mjs trickstarr:local
+scripts/container-browser-tests.sh trickstarr:local    # needs `pnpm install`
 ```
 
 `docker compose build` is enough to run it; the script adds the pinned BuildKit, SBOM and provenance.
 
 ## Release
 
-`release.yml` has two modes. Started by hand it is a rehearsal: it lists what blocks a release, builds
-and tests everything, and publishes nothing. A tag publishes one target:
+[ADR 030](adr/030-continuous-release.md) explains the decisions. Nobody chooses a version, creates a tag or approves a
+run:
 
-| Tag                           | Publishes                                                              |
-| ----------------------------- | ---------------------------------------------------------------------- |
-| `v<version>`                  | `ghcr.io/jfxdev/trickstarr:<version>`, amd64, with SBOM and provenance |
-| `sdk-v<version>`              | `@trickstarr/sdk`                                                      |
-| `provider-testing-v<version>` | `@trickstarr/provider-testing`, after the SDK it depends on            |
+1. A push to main starts `candidate.yml`. It runs every gate for that commit and keeps the image and the packages as
+   artifacts. It publishes nothing.
+2. `release.yml` finds the commit, builds the image once more with its version, tests and scans it, and publishes exactly
+   that archive as `ghcr.io/jfxdev/trickstarr:<version>`, with SBOM, provenance and a release on GitHub. Then it moves
+   `latest`.
+3. If `packages/sdk` or `packages/provider-testing` has a version that npm does not have, the tested tarballs go to npm.
 
-Exactly the archive and tarballs that were tested are uploaded. Only the publishing job can write. The
-image goes out with the workflow's own token. The packages use npm trusted publishing, so there is no
-npm token to leak. Both belong to the npm organization `trickstarr` ([ADR 027](adr/027-npm-scope.md)).
+The application has the UTC date as its version: `2026.12.26`, and for further releases on that day `2026.12.26.1`,
+`2026.12.26.2` and so on. **The packages have SemVer.** To publish one, change the version in its `package.json`, and
+`SDK_VERSION` with that of the SDK. The toolkit needs a new version whenever the SDK gets one. If a package changes
+without a new version, CI warns and npm keeps what it has.
 
-A tag publishes only if `scripts/release-gate.mjs` confirms **all** of this; what it cannot confirm
-counts as a blocker:
+### What has to be true
 
-- the tag is the current version of its target, and its commit is on `main`;
-- issue #9 is closed as completed;
-- the `release` environment requires a reviewer;
-- `release/blockers.json` lists nothing for the target;
-- a package is no longer marked `private`;
-- for the image, `check:browser --strict` passes.
+`release.yml` checks this in every run and lists what is missing. What cannot be confirmed counts as a blocker.
+`pnpm check:release` lists the settings, the recorded blockers and the state of the packages, for your files. It does
+**not** look at the gates of a commit, `check:browser --strict`, or the smoke test and scan of the image with its version:
+see the runs of _Candidate_ and _Release_ for these.
 
-`pnpm check:release` shows the current state.
+| For        | Condition                                                                                          |
+| ---------- | -------------------------------------------------------------------------------------------------- |
+| Everything | Issue #9 is closed as completed                                                                    |
+| Everything | `main` is protected                                                                                |
+| Everything | The environment `release` exists, admits only `main`, and waits for nobody                         |
+| Everything | `release/blockers.json` has nothing for the target, in the commit and on main                      |
+| Everything | Every gate has passed for the commit                                                               |
+| The image  | A ruleset keeps tags such as `2026.12.26.1` from being changed or deleted                          |
+| The image  | `check:browser --strict` passes, and the image with its version passes the smoke test and the scan |
+| A package  | It is not `private`, and npm knows it already                                                      |
 
-### Before the first release
+### Set up once
 
-1. Finish issues #7 and #9.
-2. Settle the [Chrome Headless Shell terms](licensing.md#chrome-headless-shell-confirmation-needed).
-3. In the repository settings, create the `release` environment with a required reviewer and allow only
-   the three tag patterns. Protect those tags with a ruleset.
-4. On npm, configure `release.yml` and the `release` environment as trusted publisher of both packages.
-   Check first whether npm needs the package to exist for that; if so, the first version needs another
-   way in.
-5. Remove `private` from both packages, and the resolved entries from `release/blockers.json`.
-6. After the first image, make the GHCR package public.
+Only the maintainer can do this.
+
+1. **Protect main:** _Settings, Rules, New branch ruleset_ for `main`. Require a pull request and the checks _Quality_
+   (three times), _Web UI (WebKit)_, _Image (amd64)_ and _Packages, licenses and advisories_. Block force pushes and
+   deletion. _Torznab applications_ only runs for some changes, so do not require it.
+2. **Protect the versions:** a tag ruleset for `refs/tags/[0-9]*` with _Restrict updates_ and _Restrict deletions_, active
+   with an empty bypass list and no excluded tags. The gate accepts this pattern, `refs/tags/*` and _All tags_. Do not
+   restrict creation, or the workflow cannot create tags.
+3. **Environment:** create `release`. Under _Selected branches and tags_ add `main` and nothing else; _Protected branches
+   only_ is refused, because it admits every protected branch. Add neither reviewers nor a wait timer.
+4. **Immutable releases:** turn them on in the settings of the repository. The workflow adds all files before it publishes
+   a release, so it works with them.
+5. **Actions:** leave the default permissions of the token at reading. The workflows ask for what they need.
+6. **npm:** see below.
+7. **GHCR:** after the first release, make the package `trickstarr` public. Check that it is linked to this repository.
+8. **Clear the blockers:** settle what `release/blockers.json` lists, if anything, and remove it there in a pull request.
+   Close #9 as completed.
+
+The gate cannot see bypass lists or whether immutable releases are on. Check these yourself.
+
+**Watch the first release of a commit that changes a workflow file.** The pipeline tags commits with the token of the
+workflow. Whether GitHub lets that token tag such a commit is not verified. If it refuses, nothing is reserved or
+released, and the run says so.
+
+#### The first version on npm
+
+npm lets a package trust a workflow only after the package exists, so the pipeline cannot create one. Once, for each of
+the two packages, with an account of the organization `trickstarr` that has two-factor authentication:
+
+1. Publish an empty placeholder from an empty directory, not a real version. `package.json` needs only `name`, the
+   version `0.0.0` and `"description": "Placeholder"`: `npm publish --access public --tag placeholder`.
+2. In the settings of the package, add a trusted publisher: GitHub Actions, `jfxdev/trickstarr`, workflow `release.yml`,
+   environment `release`. Disallow tokens.
+3. After the first real version, deprecate the placeholder: `npm deprecate <package>@0.0.0 "Placeholder"`.
+
+The real versions then all come from the pipeline, with provenance.
+
+### When something goes wrong
+
+Look at the summary of the latest run of _Release_: it lists every commit without a complete release and the reason.
+
+| What it says                               | What to do                                                                                                                                                                                  |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `failed its checks`                        | Run the failed jobs of its _Candidate_ again if it was a coincidence. Otherwise fix it in a new commit                                                                                      |
+| `waiting for its checks`, `without checks` | Nothing. Missing checks are started after an hour                                                                                                                                           |
+| `incomplete`                               | Nothing. The next run finishes it, at the latest after an hour                                                                                                                              |
+| `given up`                                 | Fix the cause, then start _Release_ with the full SHA as `commit`                                                                                                                           |
+| `held by its own blockers`                 | Nothing. A later commit without the blocker is released                                                                                                                                     |
+| `The tag … was not made by a release`      | Find out who made it. Its number is skipped                                                                                                                                                 |
+| `… in the registry, not …`                 | Somebody changed a version in GHCR. Find out who, and delete the wrong tag. The next run puts the right image back, unless the commit is `given up`: then start _Release_ with its full SHA |
+| `npm has other content as …`               | That version was published from elsewhere. Raise the version of the package                                                                                                                 |
+
+- **Withdraw a release:** versions do not change, so revert the commit. The next release becomes `latest`. Until then,
+  operators can pin the version before it. To stop all releases at once, disable the workflow _Release_ or add a blocker.
+- **Roll back an instance:** set `TRICKSTARR_IMAGE` to an earlier version or digest. See
+  [Plugin management](plugin-management.md) for what a downgrade means for `/data`.
+- GitHub turns schedules off in repositories without activity for 60 days. The next push starts releases anyway.
 
 ### Verify a release
 
 ```sh
 gh attestation verify oci://ghcr.io/jfxdev/trickstarr:<version> --repo jfxdev/trickstarr
 docker buildx imagetools inspect ghcr.io/jfxdev/trickstarr:<version> --format '{{ json .SBOM }}'
-npm audit signatures
+git cat-file -p <version>    # commit and digest
+npm audit signatures         # where the packages are installed
 ```
 
 ### Compatibility
 
-The [matrix in ADR 008](adr/008-compatibility.md#compatibility-matrix) relates server and SDK versions.
-Update it with every minor release.
+The notes of each release name the SDK of its server. The [table in ADR 008](adr/008-compatibility.md#compatibility-matrix)
+says what fits together.
