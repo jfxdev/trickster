@@ -54,7 +54,8 @@ providers:
 ```
 
 [Managed](plugin-management.md#turn-on-managed-mode) and [declarative](plugin-management.md#declarative-mode-gitops) mode
-have no `plugins.allow` and no `providers.<id>.enabled`. [Searching](search.md) describes `search:` and the cache.
+refuse `plugins.allow`, `plugins.directory`, `TRICKSTARR_PLUGIN_DIR` and `providers.<id>.enabled`, so leave these out.
+[Searching](search.md) describes `search:` and the cache.
 
 ## Scraper
 

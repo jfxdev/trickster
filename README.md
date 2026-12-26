@@ -41,11 +41,11 @@ You need Docker with Compose v2 on an `amd64` Linux machine.
 ```sh
 mkdir trickstarr && cd trickstarr
 curl -fsSLO https://raw.githubusercontent.com/jfxdev/trickstarr/main/docker/seccomp.json
+install -m 600 /dev/null .env
 cat > .env <<END
 TRICKSTARR_PASSWORD=$(openssl rand -base64 24)
 TRICKSTARR_API_KEY=$(openssl rand -hex 32)
 END
-chmod 600 .env
 ```
 
 **2. Save this as `compose.yaml`:**
@@ -70,6 +70,7 @@ services:
     cpus: 2
     pids_limit: 512
     stop_grace_period: 15s
+    logging: { driver: json-file, options: { max-size: 10m, max-file: '3' } }
 volumes:
   data:
 ```
@@ -127,7 +128,8 @@ A provider is one JavaScript module for one source. Start with the [minimal prov
 
 ## License and security
 
-Trickstarr is [MIT licensed](LICENSE). The image contains components with [other licenses](docs/licensing.md).
+Trickstarr is [MIT licensed](LICENSE). The container image also contains software of others, under the GPL, the LGPL, the
+MPL and more. [Licensing](docs/licensing.md) has the terms, and what applies to its source code.
 
 **Plugins are trusted code and are not sandboxed.** They run inside the server and can read its secrets, so install only
 those whose author you trust. To report a vulnerability, see the
