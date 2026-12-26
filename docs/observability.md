@@ -36,7 +36,8 @@ docker compose -f docker/compose.yaml -f docker/compose.monitoring.yaml up -d
 ```
 
 Open <http://127.0.0.1:9090/alerts>. It has no login, so leave the port on this machine. It uses up to 512 MiB of memory on top
-of Trickstarr, and gets the API key as a file. With [secrets in files](container.md#secrets-in-files), change the last lines of
+of Trickstarr, and gets the API key as a file. **Name every Compose file that you use,** because Compose forgets the earlier ones: with
+[secrets in files](container.md#secrets-in-files), add `-f docker/compose.secrets.yaml` before the last one, and change the last lines of
 [`compose.monitoring.yaml`](../docker/compose.monitoring.yaml) as the comment there says. To be told about alerts, add an
 Alertmanager. For a Prometheus of your own, take [`alerts.yaml`](../docker/monitoring/alerts.yaml).
 

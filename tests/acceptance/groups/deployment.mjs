@@ -102,6 +102,7 @@ export default async function deployment({ world, check, project }) {
       cursor = json.nextCursor ?? undefined;
       pages += 1;
     } while (cursor !== undefined && pages < 20);
+    assert.equal(cursor, undefined, 'the pages do not end');
     assert.equal(guids.length, 100);
     assert.equal(new Set(guids).size, 100);
     return { pages };

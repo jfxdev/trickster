@@ -56,6 +56,7 @@ async function runGroup(name, image, project, output) {
 async function main() {
   const [image, ...rest] = process.argv.slice(2);
   assert.ok(image, 'Usage: acceptance.mjs <image> [evidence.json] [group …]');
+  assert.ok(Number.isInteger(AT_ONCE) && AT_ONCE > 0, 'ACCEPTANCE_JOBS must be a positive integer');
   const file = rest[0]?.endsWith('.json') ? rest.shift() : undefined;
   const wanted = rest.length === 0 ? GROUPS : rest;
   for (const name of wanted) assert.ok(GROUPS.includes(name), `no group "${name}": ${GROUPS}`);

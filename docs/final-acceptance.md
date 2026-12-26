@@ -33,18 +33,20 @@ CI does this in the job _Acceptance_ of `container.yml`, with the archive that a
 
 | What                                    | Value                                                                      |
 | --------------------------------------- | -------------------------------------------------------------------------- |
-| Commit                                  | `452035ac89551b22fa37a78b0ee1eaab64085b6a`                                 |
-| Image digest, `linux/amd64`             | `sha256:75ca2e09fd288ef92a9792bd50336e06440db2d2a60ccc765fb42dce8fcd466f`  |
-| `trickstarr-sdk-0.2.0.tgz`              | SHA-256 `cc3f3607bee30082cbb3ea6d1fc38f9436076cfff5ff43be6e45a3cc0fa24c22` |
-| `trickstarr-provider-testing-0.2.0.tgz` | SHA-256 `e16e6cacb94ccababa365acd0f7d45ead65fece4b77b3011e9ab6e7f7d8f8731` |
+| Commit                                  | `3fa74e0e50955eb5355bbe6b2c5b4919893cfa42`                                 |
+| Image digest, `linux/amd64`             | `sha256:4b80a4e902f047dba01c7bba1d7409ea3e9c42e1c79b19218a98fda50cd77999`  |
+| `trickstarr-sdk-0.2.0.tgz`              | SHA-256 `e8940def826b00d8e2463c37d334700e098145ce885d1f7edf162f6b3df37f35` |
+| `trickstarr-provider-testing-0.2.0.tgz` | SHA-256 `b6a4d5de7ace77052897106313d5a9ce6cfefba3004edfee4bc4c18787e6d924` |
 
-Built twice from fresh clones without a cache, with the same digest. CI gets the same digest as a build elsewhere, too: for the merge commit
-`f0e7f4f` of the pull request both had `sha256:ccd363a8383f9d5f0318140ffb647f416a1de6fcb5fdd92b2235dcd0e103c872`. **It takes a fresh clone and no cache:**
+This is a development build, with Debian's Chromium 156. Built twice from fresh clones without a cache, with the same digest. CI gets the same digest as a build elsewhere, too: for the merge commit
+`ccbdbc6` of the pull request both had `sha256:6ee88a13c0c4993492ea8ba5d1c56b57bf094b53e2f64086b09af6606540b98f`. **It takes a fresh clone and no cache:**
 files and layers that are older than the commit keep their time, and the digest is another one although the content is the same.
 
-Nothing was published. Later commits on the branch change documentation and checks only. The digest contains the commit, so
-that of the merge commit differs, while the files in the image are the same. The container workflow shows the digest of each
-build as a notice.
+Nothing was published. Later commits on the branch change documentation and checks only.
+
+**This image itself will not be released.** Commit and version are part of an image, so each release has another digest. That is why _Acceptance_ is a
+job of `container.yml`: it runs for every candidate on main, and again for the image with its version before that is published
+([Release](supply-chain.md#release)). The container workflow shows the digest of each build as a notice.
 
 | Check on 2026-12-26                                       | Result                                                                           |
 | --------------------------------------------------------- | -------------------------------------------------------------------------------- |
@@ -204,21 +206,21 @@ one replica, isolation of plugins, external metadata, and a marketplace.
 
 ## What blocks a public release
 
-| Blocker                                                                                                                                                                              | Who can settle it |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------- |
-| Whether Google allows passing on Chrome Headless Shell in a public image ([options](licensing.md#chrome-headless-shell-confirmation-needed))                                         | The maintainer    |
-| Whether the image meets the terms of its Ubuntu packages: an offer of their source, and the use of the name. Nobody has checked this ([what is known](licensing.md#container-image)) | The maintainer    |
-| The rest of #8: its pull request, and the settings of the repository and of npm ([Release](supply-chain.md#release))                                                                 | The maintainer    |
-| #9 is open: this change must be merged with green CI, and the two items that were not tested must be accepted or tested                                                              | The maintainer    |
+| Blocker                                                                                                                                      | Who can settle it |
+| -------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
+| The source code of the copyleft packages in the image is not offered next to it ([what is needed](licensing.md#source-code-not-offered-yet)) | #8                |
+| The [settings](supply-chain.md#set-up-once) of the repository and of npm                                                                     | The maintainer    |
+| #9 is open: this change must be merged with green CI, and the two items that were not tested must be accepted or tested                      | The maintainer    |
 
-`pnpm check:release` lists what a program can find out. **Close #9 first, then publish, then close #8.** #9 depends on the workflows of #8
-but on nothing that is published, so neither has to wait for the other in a circle.
+`pnpm check:release` lists what a program can find out. #9 needs nothing that is published, so neither has to wait for the other in a circle.
+**Releases are automatic.** When #9 is closed and the other blockers are gone, the next run of _Release_ publishes without asking anybody.
 
 ## Release checklist
 
-1. CI is green on the commit to be released, with _Acceptance_ and, if the server or the SDK changed, _Interoperability_.
-2. The digest in the notice of the container workflow is the one that was accepted.
-3. Coverage and size budgets are unchanged, or the change has a reason in its pull request.
-4. ADRs, the [compatibility matrix](adr/008-compatibility.md#compatibility-matrix) and known limitations are up to date.
-5. If the web UI changed: steps 1 to 5 above on a real device.
-6. `pnpm check:release` shows nothing for the target. Then follow [Release](supply-chain.md#release).
+Nobody approves a release, so this is for the pull request before it reaches main:
+
+1. CI is green, with _Acceptance_ and, if the server or the SDK changed, _Torznab applications_.
+2. Coverage and size budgets are unchanged, or the change has a reason in the pull request.
+3. ADRs, the [compatibility matrix](adr/008-compatibility.md#compatibility-matrix) and known limitations are up to date.
+4. If the web UI changed: steps 1 to 5 above on a real device.
+5. After the first release: `pnpm check:release` shows nothing for the target, and the [release can be verified](supply-chain.md#verify-a-release).

@@ -7,10 +7,12 @@
  * only, and docs/benchmarks.md says how to read them. BENCH_CPUS=1 allows the container less than its 2 processors.
  */
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { cpus, release, tmpdir, totalmem } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { promisify } from 'node:util';
 import { buildPlugin, prepareProvider } from '../tests/acceptance/plugins.mjs';
 import { createWorld, docker, SERVER_STATUS } from '../tests/acceptance/world.mjs';
 
@@ -58,23 +60,26 @@ const work = mkdtempSync(join(tmpdir(), 'trickstarr-bench-'));
 const project = join(work, 'provider');
 let world;
 let peakMib = 0;
+/** Does not block: a client whose answer has to wait for this would measure it, too. */
+const inside = async (script) => {
+  const command = ['exec', world.container(), 'sh', '-c', script];
+  return (await promisify(execFile)('docker', command)).stdout.trim();
+};
 /** Memory of the container without the page cache, as `docker stats` shows it, and processor time so far. */
-function usage() {
+async function usage() {
   const script =
     'cd /sys/fs/cgroup; if [ -f memory.current ]; then ' +
     'echo $(($(cat memory.current) - $(sed -n "s/^inactive_file //p" memory.stat))) ' +
     '$(sed -n "s/^usage_usec //p" cpu.stat) $(cat pids.current); else ' +
     'echo $(($(cat memory/memory.usage_in_bytes) - $(sed -n "s/^total_inactive_file //p" memory/memory.stat))) ' +
     '$(($(cat cpuacct/cpuacct.usage) / 1000)) $(cat pids/pids.current); fi';
-  const [bytes, micros, pids] = world.inside(['sh', '-c', script]).stdout.split(' ').map(Number);
+  const [bytes, micros, pids] = (await inside(script)).split(' ').map(Number);
   const mib = Math.round(bytes / 2 ** 20);
   peakMib = Math.max(peakMib, mib);
   return { mib, cpuSeconds: micros / 1e6, pids, at: performance.now() };
 }
-const serverRssMib = () =>
-  Math.round(
-    Number(/VmRSS:\s+(\d+)/.exec(world.inside(['sh', '-c', SERVER_STATUS]).stdout)[1]) / 1024,
-  );
+const serverRssMib = async () =>
+  Math.round(Number(/VmRSS:\s+(\d+)/.exec(await inside(SERVER_STATUS))[1]) / 1024);
 let unique = 0;
 const search = async (keyword, providers, options) => {
   const { status, json, text } = await world.search(keyword, { providers, ...options });
@@ -150,7 +155,10 @@ try {
   note('warm start: same container, 11 plugins', summary(warm));
   note('shutdown without work', summary(shutdown));
   await sleep(10_000);
-  note('idle, no browser yet', { serverRssMib: serverRssMib(), containerMib: usage().mib });
+  note('idle, no browser yet', {
+    serverRssMib: await serverRssMib(),
+    containerMib: (await usage()).mib,
+  });
 
   // Searches.
   await search('delay20', ['paper']);
@@ -172,9 +180,12 @@ try {
     round(await timed(() => search(fresh('paper'), ['glass']))),
   );
   note('search with Chromium', await measure(100, 250, () => search(fresh('paper'), ['glass'])));
-  note('idle, browser open', { serverRssMib: serverRssMib(), containerMib: usage().mib });
+  note('idle, browser open', {
+    serverRssMib: await serverRssMib(),
+    containerMib: (await usage()).mib,
+  });
   {
-    const before = usage();
+    const before = await usage();
     const started = performance.now();
     const values = [];
     await Promise.all(
@@ -187,8 +198,8 @@ try {
     note('4 clients with Chromium searches', {
       ...summary(values),
       perSecond: round(values.length / lasted),
-      cpus: round((usage().cpuSeconds - before.cpuSeconds) / lasted),
-      containerMib: usage().mib,
+      cpus: round(((await usage()).cpuSeconds - before.cpuSeconds) / lasted),
+      containerMib: (await usage()).mib,
     });
   }
 
@@ -211,7 +222,7 @@ try {
   // Sustained load: 8 sources, Chromium, the cache and resolutions at once.
   await world.start();
   const until = performance.now() + Number(seconds) * 1000;
-  const samples = [usage()];
+  const samples = [await usage()];
   const kinds = { 'search 8 sources': [], 'search with Chromium': [], cached: [], resolve: [] };
   let failures = 0;
   const client = async (kind, everyMs, act) => {
@@ -230,7 +241,7 @@ try {
   const observer = (async () => {
     while (performance.now() < until) {
       await sleep(2000);
-      samples.push({ ...usage(), rss: serverRssMib() });
+      samples.push({ ...(await usage()), rss: await serverRssMib() });
     }
   })();
   await Promise.all([
@@ -323,7 +334,10 @@ try {
   }
   note('start in safe mode', summary(safe));
   await sleep(10_000);
-  note('idle in safe mode, no plugin', { serverRssMib: serverRssMib(), containerMib: usage().mib });
+  note('idle in safe mode, no plugin', {
+    serverRssMib: await serverRssMib(),
+    containerMib: (await usage()).mib,
+  });
 } finally {
   world?.close();
   rmSync(work, { recursive: true, force: true });

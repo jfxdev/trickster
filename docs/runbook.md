@@ -64,14 +64,23 @@ take half a second longer: restart it, or take it out as [described](container.m
 
 ## A secret has leaked
 
-1. Write new ones, both if you are not sure which, and restart. Sessions end, and links and release IDs become invalid.
-2. Give the new API key to every application. Because GUIDs depend on it, they see all releases as new.
-3. Plugins run in the same process. If one is the cause, assume that it knew both secrets.
+1. If a plugin may be the cause, take it out **before** you write new secrets: it would read those as well. Plugins run in the same process,
+   so assume that it knew both. In managed mode, start in safe mode and disable or remove it. Otherwise take it out of the declaration
+   or the allowlist.
+2. Write new secrets, both if you are not sure which. With `docker/.env`, run `dc up -d --wait`: **`restart` alone keeps the old
+   ones.** With [files](container.md#secrets-in-files), run `dc restart trickstarr`: there it is `up` that changes nothing.
+3. Sign in with the new password. Sessions have ended, and links and release IDs are invalid.
+4. Give the new API key to every application. Because GUIDs depend on it, they see all releases as new.
 
 ## Upgrade
 
 1. Read the notes of the release and the [compatibility matrix](adr/008-compatibility.md#compatibility-matrix).
-2. Note the digest of the running image: `dc images --no-trunc trickstarr`.
+2. Keep the image that is running, under a name of its own:
+
+   ```sh
+   docker tag "$(docker inspect --format '{{.Image}}' "$(dc ps -q trickstarr)")" trickstarr:before-upgrade
+   ```
+
 3. Start the present version in safe mode, [download a backup](plugin-management.md#back-up-and-restore) and note the versions of your plugins. Keep a
    copy of `docker/.env` and the configuration as well: the backup has neither.
 4. Start the new version in safe mode. _Check next startup_ says whether your plugins fit. If it asks for a migration of the
@@ -83,15 +92,24 @@ anything.
 
 ## Go back to the former version
 
-1. If you migrated the lockfile since, the former version may refuse it. So first restore the backup from before the upgrade, with
+1. Put back the configuration and `docker/.env` from before the upgrade. In declarative mode this has to come first, because a backup is only
+   accepted if it fits the declaration.
+2. If you migrated the lockfile since, the former version may refuse it. So restore the backup from before the upgrade, with
    the newer version in safe mode.
-2. Start the former image by its digest in safe mode. _Check next startup_ must pass.
-3. Leave safe mode, and run a test search. IDs, links and cursors of the newer version may be answered with an error. Search again.
+3. Start the former image, `TRICKSTARR_IMAGE=trickstarr:before-upgrade`, in safe mode. _Check next startup_ must pass.
+4. Leave safe mode, and run a test search. IDs, links and cursors of the newer version may be answered with an error. Search again.
 
-A plugin alone goes back with _Roll back_ and a restart.
+**A plugin alone:** in managed mode, _Roll back_ and restart. In declarative mode, put its former version back into the declaration, and in
+manual mode its former files and allowlist entry. Then restart.
 
 ## Restore on a new machine
 
-Start the same version with an empty volume and `TRICKSTARR_SAFE_MODE=true`, restore the backup under _Plugins_, check the next startup, and
-leave safe mode. With the same API key, applications recognize their releases. Cache and sessions are not part of a
-backup, and nothing else has to be saved.
+You need two things, because **the backup from the web UI contains only plugins:** that file, and your own copy of the configuration,
+`docker/.env` or the files with the secrets, and in declarative or manual mode the bundles or plugin files.
+
+1. Put the configuration and the secrets in place, with the same mode for plugins.
+2. In manual mode, put the plugin files in place and start. The rest is for the other two modes.
+3. Start the same version with an empty volume and `TRICKSTARR_SAFE_MODE=true`.
+4. Restore the backup under _Plugins_, check the next startup, and leave safe mode.
+
+With the same API key, applications recognize their releases. Cache and sessions are not kept.

@@ -5,15 +5,15 @@
 
 ## Setup
 
-|           |                                                                                                                                                                |
-| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Machine   | 4 virtual CPUs of an Intel Xeon at 2.30 GHz, 16 GB of memory, Ubuntu 24.04, kernel 6.18, Docker 29.10.2                                                        |
-| Container | `docker/compose.yaml` unchanged: 2 CPUs, 2 GiB without swap, 512 processes, read-only                                                                          |
-| Image     | Commit `8209c83`. The [release candidate](final-acceptance.md#the-release-candidate) differs from it only in how declarative mode keeps a copy of its lockfile |
-| Plugins   | 11, except where it says otherwise                                                                                                                             |
-| Source    | Synthetic, over TLS, on the same machine. A page of 20 releases; for searches over HTTP after 20 ms                                                            |
-| Clients   | On the same machine. They share its processors, but not the 2 of the container                                                                                 |
-| Settings  | Paces that do not hold the measurement up: 10 requests per second and source, 50 in total. The defaults are lower                                              |
+|           |                                                                                                                   |
+| --------- | ----------------------------------------------------------------------------------------------------------------- |
+| Machine   | 4 virtual CPUs of an Intel Xeon at 2.30 GHz, 16 GB of memory, Ubuntu 24.04, kernel 6.18, Docker 29.10.2           |
+| Container | `docker/compose.yaml` unchanged: 2 CPUs, 2 GiB without swap, 512 processes, read-only                             |
+| Image     | The [release candidate](final-acceptance.md#the-release-candidate), 2026-12-26, with Debian's Chromium 156        |
+| Plugins   | 11, except where it says otherwise                                                                                |
+| Source    | Synthetic, over TLS, on the same machine. A page of 20 releases; for searches over HTTP after 20 ms               |
+| Clients   | On the same machine. They share its processors, but not the 2 of the container                                    |
+| Settings  | Paces that do not hold the measurement up: 10 requests per second and source, 50 in total. The defaults are lower |
 
 [`scripts/bench-container.mjs`](../scripts/bench-container.mjs) did it, and [the raw results](evidence/benchmarks.json) are kept.
 _n_ is the number of measurements. p95 needs at least 20 of them, p99 at least 100.
@@ -22,48 +22,49 @@ _n_ is the number of measurements. p95 needs at least 20 of them, p99 at least 1
 
 | Starts and stops, in ms                        | n   | p50   | p95   | p99 | Most  |
 | ---------------------------------------------- | --- | ----- | ----- | --- | ----- |
-| Cold start: new container, files not in memory | 6   | 2,999 |       |     | 3,120 |
-| Warm start: same container                     | 20  | 2,442 | 2,693 |     | 2,718 |
-| Start in safe mode                             | 10  | 1,621 |       |     | 1,652 |
-| Stop, idle                                     | 20  | 280   | 304   |     | 316   |
-| Stop and start that activate the only plugin   | 10  | 2,254 |       |     | 2,429 |
+| Cold start: new container, files not in memory | 6   | 3,065 |       |     | 3,368 |
+| Warm start: same container                     | 20  | 2,814 | 2,936 |     | 3,082 |
+| Start in safe mode                             | 10  | 2,196 |       |     | 2,390 |
+| Stop, idle                                     | 20  | 295   | 346   |     | 353   |
+| Stop and start that activate the only plugin   | 10  | 3,054 |       |     | 3,163 |
 
 | Requests, one at a time, in ms       | n   | p50  | p95  | p99  | Most |
 | ------------------------------------ | --- | ---- | ---- | ---- | ---- |
-| Search over HTTP, source needs 20    | 300 | 29   | 33   | 36   | 49   |
-| Search of 8 sources at once, 20 each | 150 | 37   | 43   | 44   | 52   |
-| Search with Chromium                 | 100 | 90   | 104  | 119  | 167  |
-| The same search again, from memory   | 500 | 1.79 | 2.24 | 2.81 | 3.91 |
-| The same, from Redis                 | 200 | 2.4  | 3.56 | 4.38 | 13   |
-| Resolve and check torrent metadata   | 100 | 10   | 12   | 12   | 40   |
-| Resolve and check a magnet link      | 100 | 6.89 | 8    | 9.85 | 11   |
-| Search over HTTP with Redis          | 60  | 29   | 32   |      | 33   |
-| … while Redis hangs                  | 60  | 531  | 533  |      | 534  |
-| … after Redis was killed             | 60  | 29   | 30   |      | 30   |
-| Install a plugin of 132 KiB          | 20  | 18   | 43   |      | 76   |
-| Remove it                            | 19  | 8.42 |      |      | 15   |
+| Search over HTTP, source needs 20    | 300 | 30   | 33   | 36   | 39   |
+| Search of 8 sources at once, 20 each | 150 | 42   | 47   | 50   | 56   |
+| Search with Chromium                 | 100 | 121  | 132  | 135  | 209  |
+| The same search again, from memory   | 500 | 3.26 | 3.98 | 4.69 | 10   |
+| The same, from Redis                 | 200 | 3.94 | 5.46 | 5.99 | 22   |
+| Resolve and check torrent metadata   | 100 | 12   | 14   | 15   | 53   |
+| Resolve and check a magnet link      | 100 | 8.37 | 10   | 12   | 12   |
+| Search over HTTP with Redis          | 60  | 34   | 36   |      | 39   |
+| … while Redis hangs                  | 60  | 535  | 539  |      | 541  |
+| … after Redis was killed             | 60  | 33   | 36   |      | 38   |
+| Install a plugin of 132 KiB          | 20  | 26   | 54   |      | 103  |
+| Remove it                            | 19  | 14   |      |      | 43   |
 
-Not in the table, because each happens once: the first search with Chromium, which has to start, took 300 ms. Stopping
-during a search of two seconds took 1,968 ms, because the search was finished first. Enabling a plugin took 33 ms.
+Not in the table, because each happens once: the first search with Chromium, which has to start, took 443 ms. Stopping
+during a search of two seconds took 2,025 ms, because the search was finished first. Enabling a plugin took 29 ms.
 
-| Five minutes of everything at once, in ms | n     | p50 | p95  | p99 | Most |
-| ----------------------------------------- | ----- | --- | ---- | --- | ---- |
-| Search of 8 sources, one client           | 722   | 61  | 234  | 266 | 325  |
-| Search with Chromium, two clients         | 1,220 | 474 | 696  | 757 | 923  |
-| From memory, one client                   | 2,812 | 2.6 | 4.56 | 12  | 273  |
-| Resolve, one client                       | 289   | 222 | 425  | 479 | 488  |
+| Five minutes of everything at once, in ms | n     | p50  | p95  | p99 | Most |
+| ----------------------------------------- | ----- | ---- | ---- | --- | ---- |
+| Search of 8 sources, one client           | 698   | 68   | 290  | 338 | 359  |
+| Search with Chromium, two clients         | 1,231 | 463  | 651  | 795 | 882  |
+| From memory, one client                   | 2,725 | 3.58 | 6.87 | 300 | 337  |
+| Resolve, one client                       | 278   | 237  | 377  | 603 | 609  |
 
-No request failed. The container used 0.73 of its 2 processors and at most 84 of its 512 processes and threads. Four clients that search
-with Chromium without a pause get 6.54 searches in a second, with 700 ms at p50 and 0.98 processors.
+No request failed. The container used 1.06 of its 2 processors and at most 86 of its 512 processes and threads. Four clients that search
+with Chromium without a pause get 6.56 searches in a second, with 446 ms at p50 and 1.42 processors.
 
 | Memory                           | Server  | Container |
 | -------------------------------- | ------- | --------- |
-| Idle, safe mode, no plugin       | 295 MiB | 243 MiB   |
-| Idle, 11 plugins, no browser yet | 404 MiB | 353 MiB   |
-| Idle, browser open               | 388 MiB | 471 MiB   |
-| Most during the five minutes     |         | 466 MiB   |
+| Idle, safe mode, no plugin       | 292 MiB | 248 MiB   |
+| Idle, 11 plugins, no browser yet | 391 MiB | 348 MiB   |
+| Idle, browser open               | 371 MiB | 466 MiB   |
+| Most during the five minutes     |         | 479 MiB   |
 
-**Memory does not keep growing.** The same load without the resolutions for 25 minutes ([minute by minute](evidence/soak.json)): 25,000 requests, none failed. The
+**Memory does not keep growing.** The same load without the resolutions for 25 minutes ([minute by minute](evidence/soak.json)), on that earlier image with the same server code except for
+the repair of plugins and the version of the application: 25,000 requests, none failed. The
 cache reached its limit after seven minutes. From then on the server had between 423 and 441 MiB, 432 MiB on average in minutes 8 to 15 and
 435 MiB in minutes 17 to 24. The other rows ran while the cache was still filling.
 
@@ -71,13 +72,13 @@ The server is resident memory (RSS), with pages shared with others. The containe
 
 ## What follows
 
-- **It fits into the limits** of `docker/compose.yaml` on this machine: a quarter of the memory and less than half of the processors
+- **It fits into the limits** of `docker/compose.yaml` on this machine: a quarter of the memory and about half of the processors
   under the load above.
 - **Trickstarr itself adds about 10 ms** to a search over HTTP, and the second of eight sources costs hardly more than the
   first. The wait is for the source.
-- **Chromium is the bottleneck.** One search takes about 90 ms of work, and a source gets one page at a time. More clients
+- **Chromium is the bottleneck.** One search takes about 120 ms of work, and a source gets one page at a time. More clients
   wait longer, and nothing fails.
-- **Plugins cost memory:** with 11 of them the server used 110 MiB more than in safe mode with none.
+- **Plugins cost memory:** with 11 of them the server used 99 MiB more than in safe mode with none.
 - **A Redis that hangs is worse than none:** half a second for each search, a quarter for reading and another for writing.
 
 ## Limits of this
@@ -85,7 +86,9 @@ The server is resident memory (RSS), with pages shared with others. The containe
 - The source answers at once and is next door. Real searches mostly wait for the source and for its pace.
 - The page for Chromium is small. Real ones take more time and memory; [exhausted memory](final-acceptance.md#matrix) is part of the acceptance.
 - 25 minutes are not a week. A leak of a few MiB in an hour would not have been noticed.
-- One run. Between runs, numbers differed by up to a fifth.
+- One run. Between runs on the same day, numbers differed by up to a fifth, and short ones by more.
+- An earlier image had Google's Chromium 161, and a search with it took 90 ms at p50. In that run searches from memory were faster, too, and they
+  need no browser. So the difference is not only that of the browsers.
 
 ## On other hardware
 

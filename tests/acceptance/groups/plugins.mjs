@@ -62,9 +62,15 @@ export default async function plugins({ world, check, project }) {
     return json.error.code;
   };
   const stateOf = async (id) => (await admin('GET', `/plugins/${id}`)).json;
-  const ran = (from) => world.logs().slice(from).split(MARK).length - 1;
+  /** A place in the log. Another container has another log, all of which comes later. */
+  const mark = () => ({ container: world.container(), length: world.logs().length });
+  const ran = ({ container, length } = { length: 0 }) =>
+    world
+      .logs()
+      .slice(container === world.container() ? length : 0)
+      .split(MARK).length - 1;
   const restart = async () => {
-    const from = world.logs().length;
+    const from = mark();
     await world.stop();
     await world.start();
     return ran(from);
@@ -79,7 +85,7 @@ export default async function plugins({ world, check, project }) {
     assert.deepEqual(preview.plugin.transports, ['http', 'browser']);
     assert.equal(preview.publisher.identity, 'unverified');
     assert.deepEqual((await good(admin('GET', '/plugins'))).plugins, []);
-    assert.equal(ran(0), 0);
+    assert.equal(ran(), 0);
   });
   await check('installs only what was approved by its digest', async () => {
     await bad(install(one, other.archiveSha256), 'DIGEST_MISMATCH');
@@ -151,7 +157,7 @@ export default async function plugins({ world, check, project }) {
   await check('enabling takes effect at the next start, and not before', async () => {
     const state = await good(admin('POST', '/plugins/paper/enable'));
     assert.equal(state.restartRequired, true);
-    assert.equal(ran(0), 0);
+    assert.equal(ran(), 0);
     assert.equal(await restart(), 1);
     assert.equal((await stateOf('paper')).state, 'active');
     const { json } = await search();
@@ -222,7 +228,7 @@ export default async function plugins({ world, check, project }) {
   await check(
     'a changed file in the store is found at the start, and none of its code runs',
     async () => {
-      const from = world.logs().length;
+      const from = mark();
       world.inside([
         'sh',
         '-c',
@@ -242,7 +248,7 @@ export default async function plugins({ world, check, project }) {
     async () => {
       world.configure(safe);
       await world.start();
-      const from = world.logs().length;
+      const from = mark();
       await good(install(changed));
       assert.equal(ran(from), 0);
       world.configure(managed);
@@ -271,7 +277,7 @@ export default async function plugins({ world, check, project }) {
       assert.notEqual(code, 0);
 
       world.configure(safe);
-      const from = world.logs().length;
+      const from = mark();
       const startupMs = await world.start();
       assert.equal(ran(from), 0, 'safe mode ran the code of a plugin');
       for (const path of ['/healthz', '/readyz'])
@@ -358,13 +364,20 @@ export default async function plugins({ world, check, project }) {
           const version = `3.${Object.keys(outcomes).length}.${n}`;
           const next = buildPlugin(project, { id: 'paper', version });
           const wait = `echo ready; until ${condition(version)}; do :; done; kill -9 $(cat /proc/1/task/1/children)`;
-          const killer = spawn('docker', ['exec', world.container(), 'sh', '-c', wait]);
+          // The step can be over between two looks at it. Then nothing is killed, and this says so.
+          const limited = ['timeout', '10', 'sh', '-c', wait];
+          const killer = spawn('docker', ['exec', world.container(), ...limited]);
           const killed = once(killer, 'close');
           await once(killer.stdout, 'data');
           const path = `/plugin-installations/upload${approved(next.archiveSha256)}`;
           const options = { headers: gzip, body: next.archive, timeoutMs: 5000 };
           const answer = await admin('POST', path, options).catch(() => undefined);
-          await killed;
+          const [code] = await killed;
+          if (code === 124) {
+            outcomes[step].push('missed');
+            await good(admin('DELETE', `/plugins/paper/versions/${version}`));
+            continue;
+          }
           // The command above can end before Docker knows that the container has.
           docker(['wait', world.container()]);
           await world.start();
@@ -380,7 +393,8 @@ export default async function plugins({ world, check, project }) {
         }
       }
       assert.ok(outcomes.staged.includes('before'), 'never killed before the commit');
-      assert.ok(outcomes.committed.every((state) => state === 'after'));
+      assert.ok(outcomes.committed.includes('after'), 'never killed after the commit');
+      assert.equal(outcomes.committed.includes('before'), false);
       return outcomes;
     },
   );

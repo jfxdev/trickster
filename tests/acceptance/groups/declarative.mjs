@@ -1,6 +1,6 @@
 /** Declarative mode: the configuration file decides, the store follows, and nothing is fetched twice. */
 import assert from 'node:assert/strict';
-import { rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { buildPlugin } from '../plugins.mjs';
 
@@ -86,14 +86,20 @@ export default async function declarative({ world, check, project }) {
   );
   await check('a link among the bundles is not followed', async () => {
     const next = publish(buildPlugin(project, { id: 'paper', version: '1.2.0' }));
+    // The link leads to exactly the declared archive, so nothing but the link can be the reason.
+    const archive = readFileSync(join(bundles, next.source.path));
+    const outside = '/data/outside.tgz';
+    world.inside(['sh', '-c', `base64 -d > ${outside}`], { input: archive.toString('base64') });
+    assert.equal(world.inside(['sha256sum', outside]).stdout.split(' ')[0], next.archiveDigest);
     rmSync(join(bundles, next.source.path));
-    symlinkSync('/etc/hostname', join(bundles, next.source.path));
+    symlinkSync(outside, join(bundles, next.source.path));
     declare(next);
     await world.stop();
     await world.start();
     const state = await paper();
     assert.equal(state.plugins[0].activeVersion, '1.0.0');
-    return { reconciliationError: state.reconciliationError };
+    assert.equal(state.reconciliationError, 'SOURCE_UNAVAILABLE');
+    world.inside(['rm', outside]);
   });
   await check('a disabled entry stays installed but its code does not run', async () => {
     declare({ ...one, enabled: false });
