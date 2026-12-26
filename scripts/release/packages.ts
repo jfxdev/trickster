@@ -108,7 +108,8 @@ export async function publishPackages(options: PublishOptions): Promise<void> {
       }),
   );
 
-  for (const target of options.targets) {
+  /** A tested tarball, and whether npm has exactly that. */
+  const tested = (target: PackageTarget) => {
     const name = PACKAGES[target];
     const prefix = `${name.slice(1).replace('/', '-')}-`;
     const file = [...sums.keys()].find(
@@ -134,6 +135,17 @@ export async function publishPackages(options: PublishOptions): Promise<void> {
       if (!found.provenance) throw new Error(`npm has no provenance for ${name}@${version}`);
       return true;
     };
+    return { name, version, tarball, verify };
+  };
+
+  // Its tests ran with the SDK next to it, but whoever installs the toolkit gets the SDK that npm has.
+  if (options.targets.includes('provider-testing') && !options.targets.includes('sdk')) {
+    const { name, version, verify } = tested('sdk');
+    if (!(await verify())) throw new Error(`npm does not have ${name}@${version} for the toolkit`);
+  }
+
+  for (const target of options.targets) {
+    const { name, version, tarball, verify } = tested(target);
     if (await verify()) {
       log(`${name}@${version} is already published`);
       continue;

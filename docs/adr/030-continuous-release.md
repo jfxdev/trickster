@@ -72,7 +72,8 @@ Because step 2 comes before step 3, finishing a release never needs a build, or 
 **`latest` belongs to the newest commit in main, not to the highest number or the last run.** A commit whose checks end
 late gets a higher number than its successors, and `latest` stays where it is.
 
-Numbers are never used twice. A tag that somebody made by hand is reported and its number skipped.
+Numbers are never used twice. A tag that somebody made by hand is reported and its number skipped. One for a later day
+stops nothing before that day.
 
 ### Packages
 
@@ -80,6 +81,10 @@ A run publishes the versions of the oldest accepted commit that npm does not hav
 depends on its exact version. It uploads the tarballs that were tested, and then asks npm what it has: only the
 integrity counts, not the answer to the upload. A version that npm has is never uploaded again. After that, a provider
 is built with the packages from npm. `latest` on npm never goes back to a lower version.
+
+That npm has a version does not say that it works. So a commit status says when publishing starts and how it ended. A
+run that ended in between, or whose check failed, is taken up again: what npm has is compared and tested, not uploaded.
+The toolkit is only published if npm has exactly the SDK it was tested with.
 
 The two halves are independent. A blocker of the image does not hold back the SDK.
 

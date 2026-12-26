@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { completeRelease, reserveImage } from '../../scripts/release/publish.ts';
-import { createReleases } from '../../scripts/release/releases.ts';
+import { createReleases, LISTED } from '../../scripts/release/releases.ts';
 import { createWorld, DAY, MANIFESTS, NO_BLOCKERS, NOON, type World } from './world.ts';
 
 let world: World;
@@ -176,7 +176,7 @@ describe('failed checks', () => {
     await drain();
     const commit = world.commit();
     expect(await world.release({ image: 'failure' })).toMatchObject({ version: '2026.12.26.1' });
-    expect(world.statuses.at(-1)).toEqual({
+    expect(world.statuses[0]).toEqual({
       sha: commit,
       context: 'release/image',
       state: 'failure',
@@ -336,6 +336,34 @@ describe('versions cannot change', () => {
     expect(world.lines.join('\n')).toContain('The tag 2026.12.26 was not made by a release');
   });
 
+  it('and a tag that somebody made for a later day stops nothing until then', async () => {
+    const commit = world.commit();
+    world.git('tag', '2027.01.01');
+    world.git('push', '--quiet', '--tags');
+    await drain();
+    expect(versionsOf()).toEqual({ '2026.12.26': commit });
+    world.now = new Date('2027-01-01T12:00:00Z');
+    const next = world.commit();
+    await drain();
+    expect(versionsOf()).toEqual({ '2026.12.26': commit, '2027.01.01.1': next });
+  });
+
+  it('and a tag that somebody makes after the plan is noticed', () => {
+    const commit = world.commit();
+    world.git('tag', '2026.12.26.3');
+    world.git('push', '--quiet', '--tags');
+    const { ledger, registry } = world;
+    const request = {
+      version: '2026.12.26',
+      commit,
+      plannedAt: world.now,
+      now: world.now,
+      archive: world.build('2026.12.26', commit),
+      run: 'run',
+    };
+    expect(failure(() => reserveImage({ ledger, registry }, request))).toBe('VERSION_TAKEN');
+  });
+
   it('when two runs release at the same time', () => {
     const [first, second] = [world.commit(), world.commit()];
     const others = world.clone();
@@ -492,5 +520,13 @@ describe('the workflow', () => {
     await world.run('conclude', { IMAGE_OUTCOME: outcome, PACKAGES_OUTCOME: outcome });
     expect(world.statuses).toEqual([]);
     await expect(world.run('conclude')).rejects.toThrow('IMAGE_OUTCOME is not set');
+  });
+
+  it('and nothing is decided once GitHub does not list all releases any more', async () => {
+    const release = { tag_name: '2026.12.26', draft: false };
+    const list = () => Promise.resolve(Array.from({ length: LISTED }, () => release));
+    await expect(createReleases({ ...world.github, list }).published()).rejects.toThrow(
+      'more releases than GitHub lists',
+    );
   });
 });

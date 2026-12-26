@@ -131,8 +131,12 @@ export function createWorld(): World {
       ['branches/main', { protected: true }],
       [
         'environments/release',
-        { protection_rules: [], deployment_branch_policy: { protected_branches: true } },
+        {
+          protection_rules: [],
+          deployment_branch_policy: { protected_branches: false, custom_branch_policies: true },
+        },
       ],
+      ['environments/release/deployment-branch-policies', [{ name: 'main', type: 'branch' }]],
       ['rulesets?includes_parents=true', [{ id: 7, target: 'tag', enforcement: 'active' }]],
       [
         'rulesets/7',
@@ -183,6 +187,7 @@ export function createWorld(): World {
   };
 
   // GitHub
+  let releaseIds = 0;
   const list = (path: string): unknown => {
     if (path.startsWith('actions/workflows/candidate.yml/runs')) return world.runs;
     if (path === 'releases') return world.releases;
@@ -211,7 +216,8 @@ export function createWorld(): World {
       const workflow = /^actions\/workflows\/(.+)\/dispatches$/.exec(path)?.[1];
       const id = Number(/^releases\/(\d+)$/.exec(path)?.[1]);
       if (status !== undefined) {
-        world.statuses.push({
+        // GitHub lists the newest one first.
+        world.statuses.unshift({
           sha: status,
           context: String(input.context),
           state: String(input.state),
@@ -223,11 +229,12 @@ export function createWorld(): World {
           body: `Changes since ${JSON.stringify(input.previous_tag_name ?? 'the start')}`,
         });
       } else if (path === 'releases') {
+        releaseIds += 1;
         const release = {
           ...(input as unknown as Release),
-          id: world.releases.length + 1,
+          id: releaseIds,
           assets: [],
-          upload_url: `https://uploads.example/${String(world.releases.length + 1)}{?name}`,
+          upload_url: `https://uploads.example/${String(releaseIds)}{?name}`,
         };
         world.releases.push(release);
         return Promise.resolve(release);
