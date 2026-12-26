@@ -125,6 +125,10 @@ Only the maintainer can do this.
 
 The gate cannot see bypass lists or whether immutable releases are on. Check these yourself.
 
+**Watch the first release of a commit that changes a workflow file.** The pipeline tags commits with the token of the
+workflow. Whether GitHub lets that token tag such a commit is not verified. If it refuses, nothing is reserved or
+released, and the run says so.
+
 #### The first version on npm
 
 npm lets a package trust a workflow only after the package exists, so the pipeline cannot create one. Once, for each of
