@@ -11,8 +11,8 @@ carry besides it. It records what was checked and is not legal advice.
 | Node.js and what it bundles | MIT and others                                             | `/licenses/node/LICENSE`                   |
 | npm packages                | MIT, ISC, BSD-3-Clause, Apache-2.0, BlueOak-1.0.0, MPL-2.0 | `LICENSE` in each package, `node_modules/` |
 | Bundled into the web UI     | MIT and ISC                                                | `/licenses/web/license.md`                 |
-| Ubuntu packages             | Various, mostly LGPL, MIT and BSD                          | `/usr/share/doc/<package>/copyright`       |
-| Chrome Headless Shell       | Chromium's open source licenses. **See below.**            | Next to the binary, in `/opt/browsers/`    |
+| Debian packages             | Various, mostly LGPL, MIT and BSD. **See below**           | `/usr/share/doc/<package>/copyright`       |
+| Chromium, a Debian package  | BSD-3-Clause and others. **See below**                     | `/usr/share/doc/chromium-headless-shell/`  |
 | EasyList and EasyPrivacy    | CC BY-SA 3.0. **See below**                                | `/licenses/licensing.md` (this page)       |
 
 `pnpm check:licenses` fails on any production npm package whose license is not on the reviewed list
@@ -42,56 +42,38 @@ bundle or the image.
 `BlueOak-1.0.0` is a permissive license, used by helpers of `@fastify/static` (`glob`, `minimatch`, `lru-cache`
 and others). It asks that whoever gets a copy also gets its text or a link to it: <https://blueoakcouncil.org/license/1.0.0>.
 
-## Chrome Headless Shell: confirmation needed
+## Debian packages and Chromium
 
-`playwright-core` no longer uses a Chromium built by Playwright. It uses Google's _Chrome for Testing_ headless shell.
-Building the image for yourself downloads it from Google. **Publishing** the image passes it on, so the right to do that
-must be settled first. `release/blockers.json` holds the image back until it is. That anyone can download the binary, or
-that other projects publish it, grants no such right.
+Everything from Debian comes from the component `main`, which only takes software that may be passed on, changed or not,
+under Debian's [Free Software Guidelines](https://www.debian.org/social_contract). The packages are unmodified. The
+image keeps the `copyright` file of each and the texts in `/usr/share/common-licenses/`.
 
-Checked on 2026-12-26, for version 161.0.8219.4 with the digest in the `Dockerfile`:
+**Source code.** For GPL and LGPL packages, whoever passes on the image has to make the source available. The SBOM names
+every package with its version, and `https://snapshot.debian.org/package/<source package>/<version>/` keeps the source
+of each. Whoever changes a package must offer the changed source.
 
-| Source                                                                        | What it says                                                                                                                                                                |
-| ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `LICENSE.headless_shell` in the archive                                       | Notices of Chromium and its dependencies. Opens with Chromium's BSD-3-Clause license, which allows redistribution in binary form with the notice. The image keeps this file |
-| `ABOUT` in the same archive                                                   | "Google Chrome. Copyright 2026 Google LLC. All rights reserved", and refers to the terms at `chrome://terms`                                                                |
-| [Chrome's additional terms](https://www.google.com/chrome/terms/), 2025-09-30 | Apply to "the executable code version of Chrome", on top of Google's general terms. Say nothing about passing it on. AVC video is licensed for personal, unpaid use only    |
-| Google's general terms, <https://policies.google.com/terms>                   | **Not read:** could not be reached from where this was checked                                                                                                              |
-| An official statement on redistributing Chrome for Testing                    | **None found**                                                                                                                                                              |
+**The browser is Debian's `chromium-headless-shell`.** Its `copyright` file, read on 2026-12-26 for 156.0.8078.159-1~deb13u1,
+puts Chromium under the BSD-3-Clause license, which allows redistribution in binary form with the notice, and lists the
+licenses of what it contains. The image has that file. This covers copyright. Patents, for example on video formats, were
+not looked into.
 
-The two files in the archive contradict each other, and nothing from Google resolves it. So the right is **not
-established**, and the blocker stays.
+### Why not Google's build
 
-### Options
+`playwright-core` would download Google's _Chrome for Testing_ headless shell, and the image had that before its first
+release. It was replaced on 2026-12-26, because the right to pass it on is **not established**. That anyone can download it, or
+that other projects publish it, grants no such right. Checked for version 161.0.8219.4:
 
-Each browser was put into the same image and tested on amd64 with 4 CPUs. All three passed the whole container smoke
-test, with the sandbox on, and all 69 tests of the scraper's browser (`tests/network/browser*.test.ts`).
+| Source                                                                        | What it says                                                                                                 |
+| ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `LICENSE.headless_shell` in the archive                                       | Chromium's BSD-3-Clause license, and the notices of its dependencies                                         |
+| `ABOUT` in the same archive                                                   | "Google Chrome. Copyright 2026 Google LLC. All rights reserved", and refers to the terms at `chrome://terms` |
+| [Chrome's additional terms](https://www.google.com/chrome/terms/), 2025-09-30 | Apply to "the executable code version of Chrome". Say nothing about passing it on                            |
+| Google's general terms, <https://policies.google.com/terms>                   | **Not read:** could not be reached from where this was checked                                               |
+| An official statement on redistributing Chrome for Testing                    | **None found**                                                                                               |
 
-|                          | Now: Chrome for Testing | Debian's `chromium-headless-shell`         | Snapshot of the Chromium project                        |
-| ------------------------ | ----------------------- | ------------------------------------------ | ------------------------------------------------------- |
-| Version                  | 161.0.8219.4            | 156.0.8078.159                             | 161.0.8219.0, revision 1771710                          |
-| Right to pass it on      | Not established         | In Debian `main`, with a `copyright` file  | Chromium's licenses, but **the archive has no notices** |
-| Security fixes           | One build per milestone | Debian's security team, last on 2026-12-18 | None: builds of the main branch                         |
-| What Playwright tests    | Yes                     | No, five milestones older                  | Nearly                                                  |
-| Image, compressed        | 317 MB                  | 318 MB                                     | 314 MB                                                  |
-| Image, uncompressed      | 849 MB                  | 847 MB                                     | 924 MB                                                  |
-| Start of the service     | 2.2 s                   | 2.1 s                                      | 2.2 s                                                   |
-| Container with two pages | 472 MiB                 | 558 MiB                                    | 470 MiB                                                 |
-| Base image               | Ubuntu 24.04            | **Debian 13**, for its libraries           | Ubuntu 24.04                                            |
-
-Sizes and times are from one run each, so small differences mean nothing. The archive of the snapshot does not work on its
-own: `icudtl.dat` and other files came from the full Chromium of the same revision.
-
-**Recommended: Debian's build,** unless Google confirms the terms. It is the only one with clear licenses _and_ security
-updates. Trivy and the SBOM would see it as a package, too. It costs a different base image, about 90 MiB more memory, and
-a browser that `playwright-core` is not tested with, so our own browser tests must carry that on each upgrade.
-`check:browser` needs another rule: it compares milestones, and Debian is on an older one than Chrome's stable
-release. Packages can be pinned by a time at `snapshot.debian.org`, as Ubuntu's are now.
-
-The other ways: get Google's written confirmation and record it here, or leave the browser out of the published image and
-have operators install it. The latter breaks the promise of one complete image that also starts offline.
-
-This would be a different browser architecture, so **the maintainer decides**. Until then nothing about the browser changes.
+Developers and CI still download it from Google for tests, which passes nothing on. **It must not get into the image
+again** without written confirmation from Google that is recorded here. The comparison of the browsers is in
+[ADR 012](adr/012-container-distribution.md#the-browser).
 
 ## EasyList and EasyPrivacy
 

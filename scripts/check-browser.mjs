@@ -1,45 +1,58 @@
-// Compares the pinned Chromium with Chrome's stable channel. Package scanners do not see the browser.
+// Tells whether the image has Debian's current Chromium. The scan of the image only stops for problems that somebody
+// has rated, and most of Chromium's are published before that.
 // Usage: node scripts/check-browser.mjs [--strict]    (--strict fails instead of warning)
 import { readFileSync } from 'node:fs';
 
-// Playwright follows Chrome's milestones with some delay, and never ships their later patches.
-const GRACE_DAYS = 14;
-const HISTORY = 'https://versionhistory.googleapis.com/v1/chrome/platforms/linux/channels/stable';
+/** An update may be this old before it has to be in the image. */
+const GRACE_DAYS = 7;
+/** Debian updates Chromium every one or two weeks. After this long, it has probably stopped. */
+const SILENCE_DAYS = 45;
+const ARCHIVE = 'https://snapshot.debian.org/mr/package/chromium/';
+const DAY = 24 * 60 * 60 * 1000;
 
 const strict = process.argv.includes('--strict');
-const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
-const major = (version) => Number(version.split('.')[0]);
+const dockerfile = readFileSync(new URL('../Dockerfile', import.meta.url), 'utf8');
+const pinned = /^ARG CHROMIUM_VERSION=(\S+)$/m.exec(dockerfile)?.[1] ?? '';
+const release = /~deb\d+u/.exec(pinned)?.[0];
+if (release === undefined) throw new Error(`"${pinned}" is not a Chromium of a Debian release`);
 
-const library = 'apps/server/node_modules/playwright-core';
-const { version: playwright } = JSON.parse(read(`${library}/package.json`));
-const pinned = JSON.parse(read(`${library}/browsers.json`)).browsers.find(
-  (browser) => browser.name === 'chromium-headless-shell',
-).browserVersion;
-
-const inImage = /^ARG CHROMIUM_VERSION=(\S+)$/m.exec(read('Dockerfile'))?.[1];
-if (inImage !== pinned) {
-  console.error(`The Dockerfile pins Chromium ${inImage}, but playwright-core drives ${pinned}`);
-  process.exit(1);
+async function ask(path) {
+  const response = await fetch(`${ARCHIVE}${path}`, { signal: AbortSignal.timeout(30_000) });
+  if (!response.ok) throw new Error(`Debian's archive answered ${response.status}`);
+  return response.json();
+}
+async function ageInDays(version) {
+  const { fileinfo } = await ask(`${encodeURIComponent(version)}/srcfiles?fileinfo=1`);
+  const seen = Object.values(fileinfo)
+    .flat()
+    .filter((file) => file.name.endsWith('.dsc') && !file.archive_name.endsWith('-debug'))
+    .map(({ first_seen }) =>
+      Date.parse(first_seen.replace(/^(....)(..)(..)T(..)(..)(..)Z$/, '$1-$2-$3T$4:$5:$6Z')),
+    );
+  if (seen.length === 0) throw new Error(`Debian's archive does not know the age of ${version}`);
+  return Math.floor((Date.now() - Math.min(...seen)) / DAY);
 }
 
-const response = await fetch(
-  `${HISTORY}/versions/all/releases?filter=fraction=1&order_by=starttime%20desc&page_size=100`,
-  { signal: AbortSignal.timeout(30_000) },
-);
-if (!response.ok) throw new Error(`Chrome version history answered ${response.status}`);
-const { releases } = await response.json();
-const cutoff = Date.now() - GRACE_DAYS * 24 * 60 * 60 * 1000;
-const required = releases.find((release) => Date.parse(release.serving.startTime) <= cutoff);
-if (required === undefined) throw new Error('Chrome version history has no release that old');
+// Newest first.
+const versions = (await ask('')).result
+  .map(({ version }) => version)
+  .filter((version) => version.includes(release));
+const place = versions.indexOf(pinned);
+if (place < 0) throw new Error(`Debian's archive has no Chromium ${pinned}`);
 
-const summary =
-  `playwright-core ${playwright} pins Chromium ${pinned}; ` +
-  `Chrome stable is ${releases[0].version}, and was ${required.version} ${GRACE_DAYS} days ago`;
-if (major(pinned) >= major(required.version)) {
+const problems = [];
+if (place > 0) {
+  const missed = await ageInDays(versions[place - 1]);
+  if (missed > GRACE_DAYS) problems.push(`has missed an update for ${missed} days`);
+}
+const silence = await ageInDays(versions[0]);
+if (silence > SILENCE_DAYS) problems.push(`has had no update from Debian for ${silence} days`);
+
+const summary = `The image has ${pinned}; Debian has ${versions[0]}, for ${silence} days`;
+if (problems.length === 0) {
   console.log(`Browser: ok. ${summary}`);
 } else {
-  console.log(
-    `${strict ? '::error::' : '::warning::'}The browser misses security fixes. ${summary}`,
-  );
+  const level = strict ? '::error::' : '::warning::';
+  console.log(`${level}The browser ${problems.join(' and ')}. ${summary}`);
   if (strict) process.exit(1);
 }

@@ -5,16 +5,17 @@ nothing has been published.
 
 ## What is pinned
 
-| Input                           | Pinned by                      | Where                             |
-| ------------------------------- | ------------------------------ | --------------------------------- |
-| Node.js and Ubuntu base images  | Digest                         | `Dockerfile`                      |
-| Ubuntu packages                 | Archive snapshot               | `UBUNTU_SNAPSHOT` in `Dockerfile` |
-| pnpm, Chrome Headless Shell     | SHA-256                        | `Dockerfile`                      |
-| npm packages                    | Lockfile, no install scripts   | `pnpm-lock.yaml`                  |
-| Filter lists                    | Commit and SHA-256             | `filters.lock.json`               |
-| GitHub Actions                  | Commit                         | `.github/workflows/`              |
-| BuildKit, SBOM generator, Trivy | Digest                         | `scripts/`, `container.yml`       |
-| Seccomp profile                 | Digest of the upstream profile | `tests/integration/`              |
+| Input                           | Pinned by                      | Where                              |
+| ------------------------------- | ------------------------------ | ---------------------------------- |
+| Node.js and Debian base images  | Digest                         | `Dockerfile`                       |
+| Debian packages                 | Archive snapshot               | `DEBIAN_SNAPSHOT` in `Dockerfile`  |
+| Chromium, a Debian package      | Exact version in that snapshot | `CHROMIUM_VERSION` in `Dockerfile` |
+| pnpm                            | SHA-256                        | `Dockerfile`                       |
+| npm packages                    | Lockfile, no install scripts   | `pnpm-lock.yaml`                   |
+| Filter lists                    | Commit and SHA-256             | `filters.lock.json`                |
+| GitHub Actions                  | Commit                         | `.github/workflows/`               |
+| BuildKit, SBOM generator, Trivy | Digest                         | `scripts/`, `container.yml`        |
+| Seccomp profile                 | Digest of the upstream profile | `tests/integration/`               |
 
 The same commit gives the same image digest. CI checks that every week. Attestations contain build
 times, so the digest of the index around them differs; `scripts/container-digest.sh` prints the one
@@ -29,38 +30,36 @@ that must not.
 | `pnpm check:packages`, `pnpm test:pack`                                | Every change, weekly                        | Fails        |
 | Trivy on the image: fixable HIGH and CRITICAL, and secrets             | Every change, weekly                        | Fails        |
 | Smoke test, with a planted secret that must not reach the image or log | Every change, weekly                        | Fails        |
+| Browser tests of the scraper, with the browser of the image            | Every change, weekly                        | Fails        |
 | `pnpm check:browser`                                                   | Every change, weekly; before release        | Warns; fails |
 | Prowlarr, Sonarr and Radarr                                            | Changes to the server; every commit on main | Fails        |
 
 **The packages inside the web UI are not in the SBOM,** because the image contains only the compiled files. `pnpm audit`
 and `check:licenses` cover them, and `/licenses/web/license.md` in the image lists them with their versions.
 
-**Trivy and `pnpm audit` do not see Chromium**, and it is not in the SBOM either. `check:browser`
-therefore compares its milestone with what was Chrome's stable release 14 days ago. This is a lower
-bound: Playwright ships one build per milestone and not Chrome's later patches to it, so some known
-problems remain even when the check passes. The sandbox and the network policy are what limits them.
+**Chromium is a Debian package,** so it is in the SBOM and Trivy knows its problems. But Trivy only fails for those that
+somebody has rated HIGH or CRITICAL, and that can take days. `check:browser` does not wait for it: it fails before a
+release if Debian has had a newer Chromium for more than 7 days, or no new one for 45 days, because then Debian may have
+stopped. The sandbox and the network policy limit what an unknown problem can do.
+
+**Problems without a fix do not fail the scan.** Debian lists more of these than Ubuntu did, see
+[ADR 012](adr/012-container-distribution.md#the-browser).
 
 ## Keep it current
 
-**Ubuntu packages.** Set `UBUNTU_SNAPSHOT` to a recent time. Do this when Trivy reports something.
+**Debian packages and the browser.** Do this when Trivy or `check:browser` reports something:
+
+1. Set `CHROMIUM_VERSION` to the version of Debian that `pnpm check:browser` names.
+2. Set `DEBIAN_SNAPSHOT` to a time after that version came out. A snapshot has only one version of Chromium, so the build
+   fails if the two do not belong together.
+3. Build and smoke-test the image, and run `scripts/container-browser-tests.sh` with it.
 
 **Base images.** Replace tag and digest: `docker buildx imagetools inspect node:<version>-trixie`.
 Node.js 26 is the production baseline: an LTS release, supported until April 2029.
 
-**Upgrade the browser.** Library and browser belong together, so change them in one pull request:
-
-1. Set the new `playwright-core` version in `apps/server/package.json` and run `pnpm install`.
-2. Read `browserVersion` of `chromium-headless-shell` in its `browsers.json` and set
-   `CHROMIUM_VERSION` in the `Dockerfile`.
-3. Download both archives from the URLs in the `Dockerfile` and replace their SHA-256.
-4. Run the tests, then build and smoke-test the image.
-
-The build and a test fail if the two do not match.
-
-## Browser advisories
-
-As of 2026-12-25 `playwright-core` 1.66.1 pins Chromium 161.0.8219.4. Chrome stable is 159.0.8154.112,
-so the browser is not behind a milestone. There is no advisory for `playwright-core` itself.
+**Upgrade `playwright-core`.** It can move without the browser, as long as the browser tests in the image pass. If they do
+not, stay on the old version until Debian has a newer Chromium. `pnpm test` uses the browser that Playwright downloads,
+so run both.
 
 ## Build and test an image
 
@@ -68,6 +67,7 @@ so the browser is not behind a milestone. There is no advisory for `playwright-c
 scripts/container-build.sh image.tar
 skopeo copy oci-archive:image.tar docker-daemon:trickstarr:local
 node scripts/container-smoke.mjs trickstarr:local
+scripts/container-browser-tests.sh trickstarr:local    # needs `pnpm install`
 ```
 
 `docker compose build` is enough to run it; the script adds the pinned BuildKit, SBOM and provenance.
@@ -115,7 +115,8 @@ Only the maintainer can do this.
    (three times), _Web UI (WebKit)_, _Image (amd64)_ and _Packages, licenses and advisories_. Block force pushes and
    deletion. _Torznab applications_ only runs for some changes, so do not require it.
 2. **Protect the versions:** a tag ruleset for `refs/tags/[0-9]*` with _Restrict updates_ and _Restrict deletions_, active
-   with an empty bypass list and no excluded tags. The gate accepts this pattern, `refs/tags/*` and _All tags_. Do not restrict creation, or the workflow cannot create tags.
+   with an empty bypass list and no excluded tags. The gate accepts this pattern, `refs/tags/*` and _All tags_. Do not
+   restrict creation, or the workflow cannot create tags.
 3. **Environment:** create `release`. Under _Selected branches and tags_ add `main` and nothing else; _Protected branches
    only_ is refused, because it admits every protected branch. Add neither reviewers nor a wait timer.
 4. **Immutable releases:** turn them on in the settings of the repository. The workflow adds all files before it publishes
@@ -123,8 +124,8 @@ Only the maintainer can do this.
 5. **Actions:** leave the default permissions of the token at reading. The workflows ask for what they need.
 6. **npm:** see below.
 7. **GHCR:** after the first release, make the package `trickstarr` public. Check that it is linked to this repository.
-8. **Clear the blockers:** settle [the browser](licensing.md#chrome-headless-shell-confirmation-needed), remove its entry
-   from `release/blockers.json` in a pull request, and close #9 as completed.
+8. **Clear the blockers:** settle what `release/blockers.json` lists, if anything, and remove it there in a pull request.
+   Close #9 as completed.
 
 The gate cannot see bypass lists or whether immutable releases are on. Check these yourself.
 

@@ -101,13 +101,12 @@ describe('container image', () => {
     }
   });
 
-  // After upgrading playwright-core, follow "Upgrade the browser" in docs/supply-chain.md.
-  it('uses the browser build that playwright-core drives', () => {
-    const { browsers } = JSON.parse(
-      read('apps/server/node_modules/playwright-core/browsers.json'),
-    ) as { browsers: { name: string; browserVersion?: string }[] };
-    const shell = browsers.find((browser) => browser.name === 'chromium-headless-shell');
-    expect(/^ARG CHROMIUM_VERSION=(\S+)$/m.exec(dockerfile)?.[1]).toBe(shell?.browserVersion);
+  it("has Debian's own Chromium, in one exact version from a dated archive, and no other browser", () => {
+    expect(dockerfile).toMatch(/^ARG DEBIAN_SNAPSHOT=\d{8}T\d{6}Z$/m);
+    expect(dockerfile).toMatch(/^ARG CHROMIUM_VERSION=\d+\.\d+\.\d+\.\d+-\d+~deb13u\d+$/m);
+    expect(dockerfile).toContain('"chromium-headless-shell=$CHROMIUM_VERSION"');
+    // Whether Google's build may be passed on is not settled. See docs/licensing.md.
+    expect(dockerfile).not.toMatch(/chrome-for-testing|playwright.* install/);
   });
 
   it('never weakens the sandbox', () => {

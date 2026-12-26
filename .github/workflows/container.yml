@@ -69,6 +69,12 @@ jobs:
           SMOKE_VERSION="${RELEASE_VERSION:-0.0.0-dev}" SMOKE_REVISION="$(git rev-parse HEAD)" \
             node scripts/container-smoke.mjs trickstarr:ci out/smoke.json
 
+      - name: Browser tests with the browser of the image
+        run: |
+          npm install --global pnpm@10.34.10
+          pnpm install --frozen-lockfile
+          scripts/container-browser-tests.sh trickstarr:ci
+
       - name: Summary
         run: |
           {
@@ -79,8 +85,8 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      # Finds known problems in Ubuntu and npm packages, and secrets. It cannot see Chromium, which
-      # scripts/check-browser.mjs covers.
+      # Finds known problems in Debian and npm packages, and secrets. scripts/check-browser.mjs looks after
+      # what nobody has rated yet in Chromium.
       - name: Scan
         run: |
           docker save trickstarr:ci -o scan.tar

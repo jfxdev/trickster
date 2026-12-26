@@ -72,7 +72,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           REQUESTED_COMMIT: ${{ inputs.commit }}
 
-  # Packages of Ubuntu and npm are scanned with the image. The browser is not, so its age is checked here.
+  # The scan of the image waits until problems are rated. A browser cannot, so it has to be Debian's current one.
   browser:
     name: Browser
     needs: plan
