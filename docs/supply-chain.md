@@ -17,7 +17,7 @@ nothing has been published.
 | BuildKit, SBOM generator, Trivy | Digest                         | `scripts/`, `container.yml`        |
 | Seccomp profile                 | Digest of the upstream profile | `tests/integration/`               |
 
-The same commit gives the same image digest. CI checks that every week. Attestations contain build
+The same commit gives the same image digest, if it is built from a fresh clone and without a cache. CI checks that every week. Attestations contain build
 times, so the digest of the index around them differs; `scripts/container-digest.sh` prints the one
 that must not.
 
@@ -30,6 +30,7 @@ that must not.
 | `pnpm check:packages`, `pnpm test:pack`                                | Every change, weekly                        | Fails        |
 | Trivy on the image: fixable HIGH and CRITICAL, and secrets             | Every change, weekly                        | Fails        |
 | Smoke test, with a planted secret that must not reach the image or log | Every change, weekly                        | Fails        |
+| [Acceptance](final-acceptance.md) of the image, as an operator runs it | Every change, weekly; before release        | Fails        |
 | Browser tests of the scraper, with the browser of the image            | Every change, weekly                        | Fails        |
 | `pnpm check:browser`                                                   | Every change, weekly; before release        | Warns; fails |
 | Prowlarr, Sonarr and Radarr                                            | Changes to the server; every commit on main | Fails        |
@@ -112,7 +113,7 @@ see the runs of _Candidate_ and _Release_ for these.
 Only the maintainer can do this.
 
 1. **Protect main:** _Settings, Rules, New branch ruleset_ for `main`. Require a pull request and the checks _Quality_
-   (three times), _Web UI (WebKit)_, _Image (amd64)_ and _Packages, licenses and advisories_. Block force pushes and
+   (three times), _Web UI (WebKit)_, _Image (amd64)_, _Acceptance (amd64)_ and _Packages, licenses and advisories_. Block force pushes and
    deletion. _Torznab applications_ only runs for some changes, so do not require it.
 2. **Protect the versions:** a tag ruleset for `refs/tags/[0-9]*` with _Restrict updates_ and _Restrict deletions_, active
    with an empty bypass list and no excluded tags. The gate accepts this pattern, `refs/tags/*` and _All tags_. Do not

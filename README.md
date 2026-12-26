@@ -9,10 +9,9 @@ A standalone, API-first discovery and torrent metadata resolution service for **
 distribution sources. It returns normalized release descriptions and validated artifact
 references; it never transfers payloads.
 
-> **Status:** early development. The provider contract, registry, conformance toolkit, the shared scraper,
-> plugin loading from a local directory, search, resolution, the REST API, Torznab and a first version of the
-> web UI exist, and a container image can be built locally. There is no official release yet: every push to main will
-> become one as soon as [the last blockers](docs/supply-chain.md#what-has-to-be-true) are gone. See epic #1.
+> **Status:** the first version is complete. [Final acceptance](docs/final-acceptance.md) says what was checked, and what was not.
+> There is no official release yet, so build the container image yourself: every push to main will become one as soon as
+> [the last blockers](docs/supply-chain.md#what-has-to-be-true) are gone. See epic #1.
 
 Trickstarr ships no real source integrations. Providers are independently maintained plugins, and
 you are responsible for being authorized to use the sources they access. **Plugins run inside the
@@ -62,7 +61,7 @@ docker compose -f docker/compose.yaml up -d --build --wait
 
 See [docs/container.md](docs/container.md) for the sandbox, volumes and resources,
 [docs/supply-chain.md](docs/supply-chain.md) for releases and [docs/licensing.md](docs/licensing.md)
-for third-party terms.
+for third-party terms. [docs/runbook.md](docs/runbook.md) helps when something goes wrong.
 
 ## Configuration
 
@@ -185,26 +184,28 @@ manifest and publish a new version; remove it after the announced date.
 
 ## Develop
 
-| Script                         | Purpose                                                                                        |
-| ------------------------------ | ---------------------------------------------------------------------------------------------- |
-| `pnpm build`                   | Compile the server, the packages and the web UI                                                |
-| `pnpm typecheck`               | Type-check sources and tests                                                                   |
-| `pnpm lint`                    | Lint, including import boundaries                                                              |
-| `pnpm format:check`            | Formatting                                                                                     |
-| `pnpm check:deps`              | Dependency graph, exact versions, no install scripts                                           |
-| `pnpm test:coverage`           | Tests with 80% gates, globally and per package                                                 |
-| `pnpm check:bundle`            | Compressed size of the web UI against its budget (run `pnpm build` first)                      |
-| `pnpm test:pack`               | External plugin against the packed SDK, up to a resolved artifact (run `pnpm build` first)     |
-| `pnpm check:*`                 | Also `licenses`, `packages`, `browser` and `release`, see [supply chain](docs/supply-chain.md) |
-| `pnpm bench:search`            | Measure the search fan-out (run `pnpm build` first)                                            |
-| `pnpm bench:ranking`           | Measure the ranking (run `pnpm build` first)                                                   |
-| `pnpm bench:artifacts`         | Measure the checks of artifacts (run `pnpm build` first)                                       |
-| `pnpm container:smoke <image>` | Run and inspect a built container image                                                        |
-| `pnpm test:interop`            | Prowlarr, Sonarr and Radarr against synthetic sources (needs Docker; run `pnpm build` first)   |
+| Script                          | Purpose                                                                                        |
+| ------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `pnpm build`                    | Compile the server, the packages and the web UI                                                |
+| `pnpm typecheck`                | Type-check sources and tests                                                                   |
+| `pnpm lint`                     | Lint, including import boundaries                                                              |
+| `pnpm format:check`             | Formatting                                                                                     |
+| `pnpm check:deps`               | Dependency graph, exact versions, no install scripts                                           |
+| `pnpm test:coverage`            | Tests with 80% gates, globally and per package                                                 |
+| `pnpm check:bundle`             | Compressed size of the web UI against its budget (run `pnpm build` first)                      |
+| `pnpm test:pack`                | External plugin against the packed SDK, up to a resolved artifact (run `pnpm build` first)     |
+| `pnpm check:*`                  | Also `licenses`, `packages`, `browser` and `release`, see [supply chain](docs/supply-chain.md) |
+| `pnpm bench:search`             | Measure the search fan-out (run `pnpm build` first)                                            |
+| `pnpm bench:ranking`            | Measure the ranking (run `pnpm build` first)                                                   |
+| `pnpm bench:artifacts`          | Measure the checks of artifacts (run `pnpm build` first)                                       |
+| `pnpm container:smoke <image>`  | Run and inspect a built container image                                                        |
+| `pnpm container:accept <image>` | Take the image through everything an operator does ([acceptance](docs/final-acceptance.md))    |
+| `pnpm container:bench <image>`  | [Benchmarks](docs/benchmarks.md) of the image within its limits                                |
+| `pnpm test:interop`             | Prowlarr, Sonarr and Radarr against synthetic sources (needs Docker; run `pnpm build` first)   |
 
 Tests run offline, but need the Chromium build above, `openssl` and a non-root user. Those of the plugin store need Linux. `test:pack` installs packages, so it needs the registry or a warm pnpm store.
 
 Layout and dependency rules are in [ADR 001](docs/adr/001-monorepo.md); the other decisions are in
-[`docs/adr`](docs/adr). [Acceptance](docs/acceptance.md) maps requirements to tests.
+[`docs/adr`](docs/adr). [Final acceptance](docs/final-acceptance.md) and [acceptance per issue](docs/acceptance.md) map requirements to tests.
 [Running providers](docs/provider-execution.md) explains how server code calls a
 provider. MIT licensed.

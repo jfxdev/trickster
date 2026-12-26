@@ -1,0 +1,38 @@
+# What each sign means, and what to do: docs/observability.md. Prometheus shows them under "Alerts". To be told
+# about them, add an Alertmanager.
+groups:
+  - name: trickstarr
+    rules:
+      - alert: TrickstarrDown
+        expr: up{job="trickstarr"} == 0
+        for: 5m
+        annotations: { summary: Trickstarr does not answer }
+      - alert: TrickstarrSourceBlocked
+        expr: trickstarr_source_health{health="blocked"} == 1
+        annotations:
+          summary: '{{ $labels.provider }} asks for a challenge or denies access'
+      - alert: TrickstarrSourceUnavailable
+        expr: trickstarr_source_health{health=~"unavailable|rate-limited"} == 1
+        for: 1h
+        annotations:
+          summary: '{{ $labels.provider }} has been {{ $labels.health }} for an hour'
+      - alert: TrickstarrSourceChanged
+        expr: increase(trickstarr_provider_calls_total{outcome=~"PARSE_FAILED|INVALID_OUTPUT"}[1h]) > 3
+        annotations:
+          summary: '{{ $labels.provider }} cannot read its source any more'
+      - alert: TrickstarrProviderStuck
+        expr: trickstarr_provider_calls_running{state="abandoned"} > 0
+        for: 10m
+        annotations:
+          summary: '{{ $labels.provider }} ignores cancellation. Restart, and report it'
+      - alert: TrickstarrOverloaded
+        expr: increase(trickstarr_queue_refused_total[15m]) > 0 or increase(trickstarr_searches_refused_total{reason="overloaded"}[15m]) > 0
+        annotations: { summary: More searches than the sources can serve }
+      - alert: TrickstarrWrongCredentials
+        expr: increase(trickstarr_wrong_credentials_total[15m]) > 20
+        annotations:
+          summary: 'Many wrong attempts with the {{ $labels.credential }}'
+      - alert: TrickstarrSharedCacheUnavailable
+        expr: increase(trickstarr_shared_cache_unavailable_total[15m]) > 0
+        for: 15m
+        annotations: { summary: Redis cannot be reached. Searches go on without it }

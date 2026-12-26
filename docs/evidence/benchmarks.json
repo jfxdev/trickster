@@ -1,0 +1,217 @@
+{
+  "environment": {
+    "date": "2026-12-26T20:56:04.459Z",
+    "processor": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+    "processors": 4,
+    "memoryGib": 16,
+    "kernel": "6.18.44-fc-v5705",
+    "system": "Ubuntu 24.04.5 LTS",
+    "docker": "29.10.2",
+    "storage": "overlayfs, cgroup 1",
+    "limits": {
+      "cpus": 2,
+      "memoryMib": 2048,
+      "pids": 512
+    },
+    "image": "sha256:27ebc8910ce17aab2f1333b95e6c440ff700bde5dd8158201f6749c865d1356b",
+    "revision": "3fa74e0e50955eb5355bbe6b2c5b4919893cfa42"
+  },
+  "cold start: new container, 11 plugins": {
+    "n": 6,
+    "min": 2951,
+    "p50": 3198,
+    "max": 3646,
+    "pageCacheDropped": true
+  },
+  "warm start: same container, 11 plugins": {
+    "n": 20,
+    "min": 2686,
+    "p50": 3083,
+    "p95": 3229,
+    "max": 3303
+  },
+  "shutdown without work": {
+    "n": 20,
+    "min": 267,
+    "p50": 325,
+    "p95": 368,
+    "max": 383
+  },
+  "idle, no browser yet": {
+    "serverRssMib": 393,
+    "containerMib": 349
+  },
+  "search over HTTP, source answers in 20 ms": {
+    "n": 300,
+    "min": 29,
+    "p50": 32,
+    "p95": 35,
+    "p99": 38,
+    "max": 41
+  },
+  "search of 8 sources at once, 20 ms each": {
+    "n": 150,
+    "min": 40,
+    "p50": 44,
+    "p95": 50,
+    "p99": 54,
+    "max": 60
+  },
+  "the same search again, from the cache": {
+    "n": 500,
+    "min": 2.6,
+    "p50": 3.78,
+    "p95": 4.6,
+    "p99": 5.64,
+    "max": 20
+  },
+  "first search with Chromium, which has to start": 415,
+  "search with Chromium": {
+    "n": 100,
+    "min": 114,
+    "p50": 127,
+    "p95": 140,
+    "p99": 169,
+    "max": 222
+  },
+  "idle, browser open": {
+    "serverRssMib": 351,
+    "containerMib": 445
+  },
+  "4 clients with Chromium searches": {
+    "n": 40,
+    "min": 123,
+    "p50": 468,
+    "p95": 806,
+    "max": 811,
+    "perSecond": 6.56,
+    "cpus": 1.4,
+    "containerMib": 462
+  },
+  "resolve torrent metadata": {
+    "n": 100,
+    "min": 11,
+    "p50": 13,
+    "p95": 15,
+    "p99": 43,
+    "max": 46
+  },
+  "resolve a magnet link": {
+    "n": 100,
+    "min": 7.29,
+    "p50": 8.72,
+    "p95": 10,
+    "p99": 14,
+    "max": 18
+  },
+  "shutdown during a search of 2 s": 2008,
+  "sustained load": {
+    "seconds": 302,
+    "failures": 0,
+    "search 8 sources": {
+      "n": 739,
+      "min": 55,
+      "p50": 70,
+      "p95": 84,
+      "p99": 148,
+      "max": 204
+    },
+    "search with Chromium": {
+      "n": 1212,
+      "min": 241,
+      "p50": 487,
+      "p95": 633,
+      "p99": 699,
+      "max": 769
+    },
+    "cached": {
+      "n": 2882,
+      "min": 1.91,
+      "p50": 3.8,
+      "p95": 10,
+      "p99": 119,
+      "max": 272
+    },
+    "resolve": {
+      "n": 297,
+      "min": 16,
+      "p50": 234,
+      "p95": 377,
+      "p99": 415,
+      "max": 428
+    },
+    "cpus": 1.09,
+    "containerMib": {
+      "max": 485,
+      "secondFifth": 417,
+      "lastFifth": 468
+    },
+    "serverRssMib": {
+      "secondFifth": 385,
+      "lastFifth": 431
+    },
+    "maxTasks": 82
+  },
+  "after the load": {
+    "shutdownMs": 419
+  },
+  "a page from Redis": {
+    "n": 200,
+    "min": 2.77,
+    "p50": 4.08,
+    "p95": 5.8,
+    "p99": 6.92,
+    "max": 18
+  },
+  "search over HTTP with Redis": {
+    "n": 60,
+    "min": 30,
+    "p50": 33,
+    "p95": 35,
+    "max": 39
+  },
+  "the same while Redis hangs": {
+    "n": 60,
+    "min": 532,
+    "p50": 535,
+    "p95": 538,
+    "max": 548
+  },
+  "the same without Redis": {
+    "n": 60,
+    "min": 30,
+    "p50": 32,
+    "p95": 34,
+    "max": 36
+  },
+  "install a plugin of 132 KiB": {
+    "n": 20,
+    "min": 22,
+    "p50": 26,
+    "p95": 67,
+    "max": 102
+  },
+  "remove it": {
+    "n": 19,
+    "min": 10,
+    "p50": 13,
+    "max": 33
+  },
+  "enable it": 18,
+  "restart that activates it, stop and start": {
+    "n": 10,
+    "min": 2397,
+    "p50": 2745,
+    "max": 3079
+  },
+  "start in safe mode": {
+    "n": 10,
+    "min": 1644,
+    "p50": 1730,
+    "max": 2076
+  },
+  "idle in safe mode, no plugin": {
+    "serverRssMib": 289,
+    "containerMib": 245
+  }
+}

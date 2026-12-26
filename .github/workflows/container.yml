@@ -60,6 +60,8 @@ jobs:
           if grep -q "$canary" build.log; then echo '::error::A secret is in the build log'; exit 1; fi
           rm .env apps/server/.env docker/.env
           scripts/container-digest.sh out/image.tar | tee out/digest.txt
+          # Can be read with the API, to compare it with an image that was built elsewhere.
+          echo "::notice title=Image digest::$(cat out/digest.txt)"
 
       - name: Load
         run: skopeo copy oci-archive:out/image.tar docker-daemon:trickstarr:ci
@@ -107,3 +109,35 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           compression-level: 0
+
+  # The same archive again, as an operator runs it: behind TLS, with plugins, Redis, Prometheus, real browsers and
+  # the applications that people use it with. See docs/final-acceptance.md.
+  acceptance:
+    name: Acceptance (amd64)
+    needs: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.commit || github.sha }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image-amd64
+          path: out
+      - run: npm install --global pnpm@10.34.10
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: skopeo copy oci-archive:out/image.tar docker-daemon:trickstarr:ci
+      - run: node scripts/acceptance.mjs trickstarr:ci acceptance.json
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: acceptance-evidence
+          path: acceptance.json
+          if-no-files-found: ignore
+          retention-days: 30

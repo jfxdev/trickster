@@ -1,4 +1,4 @@
-import { readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createApplication, type Application } from '@trickstarr/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -243,6 +243,25 @@ describe('declarative plugins through the server', () => {
     expect(registry(await start([pin]))).toEqual([['sample', '1.0.0']]);
     expect(artifactPaths()).toHaveLength(1);
     expect(artifactPaths()).not.toContain(artifact);
+  });
+
+  it('keeps a copy of the lockfile that leads to the repaired files, not to the damaged ones', async () => {
+    const { pin } = find('sample');
+    await start([pin]);
+    const [damaged = 'missing'] = artifactPaths();
+    chmodSync(join(data.root, damaged), 0o600);
+    writeFileSync(join(data.root, damaged), 'damaged');
+    await start([pin]);
+    expect(artifactPaths()).toHaveLength(1);
+    expect(artifactPaths()).not.toContain(damaged);
+
+    // What an operator may do later, without the archive.
+    cpSync(
+      join(data.root, 'plugins/recovery/plugins.lock.json'),
+      join(data.root, 'plugins.lock.json'),
+    );
+    rmSync(join(data.base, pin.source.path));
+    expect(registry(await start([pin]))).toEqual([['sample', '1.0.0']]);
   });
 
   it('retains the previous version for offline rollback and prunes superseded versions', async () => {

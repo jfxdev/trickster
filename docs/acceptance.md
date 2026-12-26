@@ -15,6 +15,8 @@ issue replaces the requirement.
 | #14 Plugin lifecycle               | Close          | CI passes                                       |
 | #16 Execution and trust boundaries | Close          | CI passes and #5 is merged, as #16 requires     |
 
+**The state of the whole product is in [Final acceptance](final-acceptance.md).** This page keeps the evidence of the single issues.
+
 The bodies of the issues repeat plans for the whole product. What belongs to another issue is listed
 [at the end](#left-to-other-issues) and is not counted here.
 
@@ -236,7 +238,7 @@ The command line of the original issue is postponed until after the MVP.
 
 ## #9 Metrics and logs
 
-Only this part of #9. What needs the container image is still open.
+Only this part of #9. [Final acceptance](final-acceptance.md) has the rest.
 
 | Criterion                                              | Implementation                               | Evidence                                                                   |
 | ------------------------------------------------------ | -------------------------------------------- | -------------------------------------------------------------------------- |

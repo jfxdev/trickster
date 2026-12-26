@@ -159,7 +159,8 @@ Logs name the provider, the code and the rule that was broken. Counters use fixe
 - **Accepting loose bencode** opens a few more old torrents. Its hash would then depend on who reads it.
 - **Trusting magnet links that agree** would let two sources with the same wrong page confirm each other.
 - **Parsing in a worker** would keep the event loop free, at the cost of copies and a second lifecycle. The limits
-  bound the time instead, see the measurements below. #9 decides about low-power hardware.
+  bound the time instead, see the measurements below. Low-power hardware is
+  [still to be measured](../benchmarks.md#on-other-hardware).
 - **Libraries** for bencode and magnet links are small as well, but either lenient or without access to the
   original bytes of `info`.
 
@@ -190,4 +191,4 @@ these runs, the server does nothing else.
 
 So the worst that a provider can return blocks the server for about a quarter of a second, once for each
 resolution. A resolution also holds up to four copies of 5 MiB: from the network, from the provider, validated, and
-one for each caller. `search.concurrency` bounds how many run at once. Low-power hardware has not been measured (#9).
+one for each caller. `search.concurrency` bounds how many run at once. Low-power hardware has not been measured.

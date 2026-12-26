@@ -1,0 +1,242 @@
+{
+  "versions": {
+    "prowlarr": "3.2.1.5871",
+    "sonarr": "4.0.20.3014",
+    "radarr": "7.1.2.11103"
+  },
+  "images": {
+    "prowlarr": "linuxserver/prowlarr@sha256:e89b1e7cabe90c1764742170febaaf01bb8feb2e59c1bbcdb76a3db20fd33c3f",
+    "sonarr": "linuxserver/sonarr@sha256:cc6192b35a9e29b784f7ea5f5d0aed048efbecc31289283c502814c51cb56ec7",
+    "radarr": "linuxserver/radarr@sha256:70ac2568d013c5dbdd19c4d44096aa21bf6bd4f72df1c0acbb5a032074b3ca3d"
+  },
+  "checks": [
+    {
+      "name": "prowlarr: refuses a server without torznab.feed, and says why",
+      "passed": true
+    },
+    {
+      "name": "sonarr: refuses a server without torznab.feed, and says why",
+      "passed": true
+    },
+    {
+      "name": "radarr: refuses a server without torznab.feed, and says why",
+      "passed": true
+    },
+    {
+      "name": "prowlarr: is refused with the operator password as API key",
+      "passed": true
+    },
+    {
+      "name": "sonarr: is refused with the operator password as API key",
+      "passed": true
+    },
+    {
+      "name": "radarr: is refused with the operator password as API key",
+      "passed": true
+    },
+    {
+      "name": "prowlarr: registers the indexer",
+      "passed": true
+    },
+    {
+      "name": "prowlarr: reads no search by identifiers from the capabilities",
+      "passed": true
+    },
+    {
+      "name": "prowlarr: reads the categories",
+      "passed": true
+    },
+    {
+      "name": "sonarr: registers the indexer",
+      "passed": true
+    },
+    {
+      "name": "radarr: registers the indexer",
+      "passed": true
+    },
+    {
+      "name": "sonarr: searches an episode",
+      "passed": true
+    },
+    {
+      "name": "sonarr: accepts the episode",
+      "passed": true
+    },
+    {
+      "name": "sonarr: accepts both episodes and the season",
+      "passed": true
+    },
+    {
+      "name": "radarr: searches the movie with the year in the text",
+      "passed": true
+    },
+    {
+      "name": "radarr: accepts both releases of the movie",
+      "passed": true
+    },
+    {
+      "name": "prowlarr: finds both releases",
+      "passed": true
+    },
+    {
+      "name": "sonarr: gets size, seeders and quality",
+      "passed": true
+    },
+    {
+      "name": "prowlarr: gets the IMDb number and the category",
+      "passed": true
+    },
+    {
+      "name": "radarr and prowlarr: see the same GUIDs",
+      "passed": true
+    },
+    {
+      "name": "sonarr: reads 130 releases in several pages",
+      "passed": true
+    },
+    {
+      "name": "sonarr: RSS sync takes a wanted release",
+      "passed": true
+    },
+    {
+      "name": "sonarr: RSS sync has saved a file",
+      "passed": true
+    },
+    {
+      "name": "sonarr: grabs Harbour.of.Glass.S01E01.1080p.WEB-DL.H264-SYNTH",
+      "passed": true
+    },
+    {
+      "name": "sonarr: grabs Harbour.of.Glass.S01E02.1080p.WEB-DL.H264-SYNTH",
+      "passed": true
+    },
+    {
+      "name": "sonarr: gets the torrent metadata unchanged",
+      "passed": true
+    },
+    {
+      "name": "sonarr: gets the magnet link",
+      "passed": true
+    },
+    {
+      "name": "radarr: RSS sync takes a wanted release",
+      "passed": true
+    },
+    {
+      "name": "radarr: RSS sync has saved a file",
+      "passed": true
+    },
+    {
+      "name": "radarr: grabs The.Paper.Lighthouse.2021.1080p.WEB-DL.H264-SYNTH",
+      "passed": true
+    },
+    {
+      "name": "radarr: grabs The.Paper.Lighthouse.2021.720p.WEB-DL.H264-SYNTH",
+      "passed": true
+    },
+    {
+      "name": "radarr: gets the torrent metadata unchanged",
+      "passed": true
+    },
+    {
+      "name": "radarr: gets the magnet link",
+      "passed": true
+    },
+    {
+      "name": "prowlarr: passes on the torrent metadata unchanged",
+      "passed": true
+    },
+    {
+      "name": "prowlarr: passes on the magnet link",
+      "passed": true
+    },
+    {
+      "name": "sonarr: is given the indexer",
+      "passed": true
+    },
+    {
+      "name": "sonarr: finds the same releases",
+      "passed": true
+    },
+    {
+      "name": "radarr: is given the indexer",
+      "passed": true
+    },
+    {
+      "name": "radarr: finds the same releases",
+      "passed": true
+    },
+    {
+      "name": "an old link is refused with 410",
+      "passed": true
+    },
+    {
+      "name": "the GUIDs are the same",
+      "passed": true
+    },
+    {
+      "name": "no API key in the log",
+      "passed": true
+    },
+    {
+      "name": "no API key in 31 XML answers",
+      "passed": true
+    },
+    {
+      "name": "no password in the log",
+      "passed": true
+    },
+    {
+      "name": "no password in 31 XML answers",
+      "passed": true
+    },
+    {
+      "name": "no tracker secret in the log",
+      "passed": true
+    },
+    {
+      "name": "no tracker secret in 31 XML answers",
+      "passed": true
+    },
+    {
+      "name": "no signed link in the log",
+      "passed": true
+    },
+    {
+      "name": "no reference of a provider in XML answers",
+      "passed": true
+    },
+    {
+      "name": "no answer uses the forged Host header",
+      "passed": true
+    }
+  ],
+  "requests": [
+    "Prowlarr/3.2.1.5871 (alpine 3.24.4) | GET /indexer/torznab/api?t=caps&apikey=… | 200",
+    "Prowlarr/3.2.1.5871 (alpine 3.24.4) | GET /indexer/torznab/api?t=search&extended=1&apikey=… | 200",
+    "Sonarr/4.0.20.3014 (alpine 3.24.4) | GET /indexer/torznab/api?t=caps&apikey=… | 200",
+    "Sonarr/4.0.20.3014 (alpine 3.24.4) | GET /indexer/torznab/api?t=tvsearch&cat=5030,5040&extended=1&apikey=…&offset=0&limit=100 | 200",
+    "Radarr/7.1.2.11103 (alpine 3.24.4) | GET /indexer/torznab/api?t=caps&apikey=… | 200",
+    "Radarr/7.1.2.11103 (alpine 3.24.4) | GET /indexer/torznab/api?t=movie&cat=2000,2010,2020,2030,2040,2045,2050,2060&extended=1&apikey=…&offset=0&limit=100 | 200",
+    "Prowlarr/3.2.1.5871 (alpine 3.24.4) | GET /indexer/torznab/api?t=caps&apikey=… | 401",
+    "Sonarr/4.0.20.3014 (alpine 3.24.4) | GET /indexer/torznab/api?t=caps&apikey=… | 401",
+    "Radarr/7.1.2.11103 (alpine 3.24.4) | GET /indexer/torznab/api?t=caps&apikey=… | 401",
+    "Sonarr/4.0.20.3014 (alpine 3.24.4) | GET /indexer/torznab/api?t=tvsearch&cat=5030,5040&extended=1&apikey=…&offset=0&limit=100&q=Harbour%20of%20Glass&season=1&ep=1 | 200",
+    "Sonarr/4.0.20.3014 (alpine 3.24.4) | GET /indexer/torznab/api?t=tvsearch&cat=5030,5040&extended=1&apikey=…&offset=0&limit=100&q=Harbour%20of%20Glass&season=1 | 200",
+    "Radarr/7.1.2.11103 (alpine 3.24.4) | GET /indexer/torznab/api?t=search&cat=2000,2010,2020,2030,2040,2045,2050,2060&extended=1&apikey=…&offset=0&limit=100&q=Paper%20Lighthouse%202021 | 200",
+    "Prowlarr/3.2.1.5871 (alpine 3.24.4) | GET /indexer/torznab/api?t=search&extended=1&apikey=…&q=paper+lighthouse | 200",
+    "Sonarr/4.0.20.3014 (alpine 3.24.4) | GET /indexer/torznab/api?t=tvsearch&cat=5030,5040&extended=1&apikey=…&offset=0&limit=100&q=Harbour%20of%20Glass&season=2&ep=1 | 200",
+    "Sonarr/4.0.20.3014 (alpine 3.24.4) | GET /indexer/torznab/api?t=tvsearch&cat=5030,5040&extended=1&apikey=…&offset=100&limit=100&q=Harbour%20of%20Glass&season=2&ep=1 | 200",
+    "Sonarr/4.0.20.3014 (alpine 3.24.4) | GET /indexer/torznab/download?release=…&signature=… | 200",
+    "Sonarr/4.0.20.3014 (alpine 3.24.4) | GET /indexer/torznab/download?release=…&signature=… | 302",
+    "Radarr/7.1.2.11103 (alpine 3.24.4) | GET /indexer/torznab/download?release=…&signature=… | 200",
+    "Radarr/7.1.2.11103 (alpine 3.24.4) | GET /indexer/torznab/download?release=…&signature=… | 302",
+    "Prowlarr/3.2.1.5871 (alpine 3.24.4) | GET /indexer/torznab/download?release=…&signature=… | 302",
+    "Prowlarr/3.2.1.5871 (alpine 3.24.4) | GET /indexer/torznab/download?release=…&signature=… | 200",
+    "Prowlarr/3.2.1.5871 (alpine 3.24.4) | GET /indexer/torznab/api?t=search&extended=1&cat=5000&apikey=…&limit=100&offset=0 | 200",
+    "Prowlarr/3.2.1.5871 (alpine 3.24.4) | GET /indexer/torznab/api?t=search&extended=1&cat=2000&apikey=…&limit=100&offset=0 | 200",
+    "Prowlarr/3.2.1.5871 (alpine 3.24.4) | GET /indexer/torznab/api?t=tvsearch&extended=1&cat=5000&apikey=…&season=1&q=Harbour+of+Glass&limit=100&offset=0 | 200",
+    "Prowlarr/3.2.1.5871 (alpine 3.24.4) | GET /indexer/torznab/api?t=search&extended=1&cat=2000&apikey=…&q=Paper+Lighthouse+2021&limit=100&offset=0 | 200",
+    "node | GET /indexer/torznab/download?release=…&signature=… | 410"
+  ]
+}

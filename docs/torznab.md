@@ -122,8 +122,11 @@ forged `Host` header changes nothing, and neither the log nor the XML contain th
 tracker or a reference of a provider. The log contains no signed link either.
 
 **Not tested:** other versions, other applications, transfers by a real download client (the test saves the files to a
-folder), daily episodes and anime, searches that Prowlarr offers for one category, and TLS between the applications and
-Trickstarr.
+folder), daily episodes and anime, and searches that Prowlarr offers for one category.
+
+**With TLS,** the [acceptance of the image](final-acceptance.md) registers the same three behind nginx, and searches and downloads
+through Prowlarr. An application must trust the certificate. For one of your own authority, the images of LinuxServer take a
+file with all authorities in `SSL_CERT_FILE`.
 
 ## Errors
 
