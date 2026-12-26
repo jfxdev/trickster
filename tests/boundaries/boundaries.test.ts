@@ -211,6 +211,19 @@ describe('layer boundaries', () => {
     }
   });
 
+  it('lets only the router of the web UI load its own pages later', async () => {
+    const page = "export const load = () => import('./views/PluginsView.vue');";
+    await expect(broken('apps/web/src/router.ts', page)).resolves.toEqual([]);
+    await expect(broken('apps/web/src/main.ts', page)).resolves.toEqual(['local/boundaries']);
+    for (const code of [
+      'export const load = (url: string) => import(url);',
+      "export const load = () => import('https://elsewhere.example/page.js');",
+      "export const load = () => import('@trickster/server');",
+    ]) {
+      await expect(broken('apps/web/src/router.ts', code)).resolves.toEqual(['local/boundaries']);
+    }
+  });
+
   it('lets only the composition root register a provider package', async () => {
     const root = 'apps/server/src/composition-root.ts';
     await expect(broken(root, "import '@trickster/provider-mock';")).resolves.toEqual([]);

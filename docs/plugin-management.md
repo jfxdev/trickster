@@ -10,7 +10,8 @@ There are two ways to say which plugins run. They exclude each other.
 | `config`, `priority` | `providers.<id>`                          | `providers.<id>`                       |
 
 Manual mode is described in [External providers](external-providers.md#install-a-plugin). This page is about
-managed mode.
+managed mode, which you use in the [web UI](web-ui.md#plugins) or with the
+[administrative API](#the-administrative-api).
 
 **A plugin runs inside the server process and is not sandboxed.** Installing one is a decision to trust it.
 Anyone who can write to the data directory can make the server run code of their choice.

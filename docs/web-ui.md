@@ -14,16 +14,13 @@ The works and sources in the pictures are invented.
 
 ## Pages
 
-| Page            | What it is for                                                                                                 |
-| --------------- | -------------------------------------------------------------------------------------------------------------- |
-| **Discover**    | Search, filter, compare and resolve releases                                                                   |
-| **Overview**    | Whether the service accepts work, which versions run, and which providers need attention                       |
-| **Providers**   | What each provider can do and how its source behaves                                                           |
-| **Plugins**     | The [plugin store](plugin-management.md): versions, origin, digests, and what a restart changes. **Read-only** |
-| **Diagnostics** | Nothing yet (#17)                                                                                              |
-
-Installing, updating and removing plugins is not possible in the UI yet, but with the
-[administrative API](plugin-management.md#the-administrative-api).
+| Page            | What it is for                                                                                    |
+| --------------- | ------------------------------------------------------------------------------------------------- |
+| **Discover**    | Search, filter, compare and resolve releases                                                      |
+| **Overview**    | Whether the service accepts work, which versions run, and which providers need attention          |
+| **Providers**   | What each provider can do and how its source behaves                                              |
+| **Plugins**     | Install, change and remove what is in the [plugin store](plugin-management.md), and see what runs |
+| **Diagnostics** | Nothing yet (#17)                                                                                 |
 
 ## Discover
 
@@ -40,6 +37,55 @@ Installing, updating and removing plugins is not possible in the UI yet, but wit
 - The search is not part of the address and is not stored. It stays while you look at other pages, and a reload or
   signing out forgets it.
 
+## Plugins
+
+![Reviewing a plugin before it is installed](assets/web-ui-plugin-review-light.png)
+
+The page manages plugins in [managed mode](plugin-management.md#turn-it-on). In manual mode it only says that plugins
+come from the configuration file.
+
+**Install** has three steps.
+
+1. **Choose** an exact version from npm, a file of a GitHub release, or a `.tgz` file from your computer. Enter the
+   digest of the author if you have it.
+2. **Review.** Nothing is stored or run until you approve the archive with exactly the digest that is shown. Three
+   statements stay apart, because none of them implies another:
+
+   | Statement                      | What it means                                                                          |
+   | ------------------------------ | -------------------------------------------------------------------------------------- |
+   | **Integrity verified**         | The archive has the digest that the source publishes or you entered. It may be harmful |
+   | **Publisher not verified**     | Nobody has established who made it. Trickster cannot do this, so it is always there    |
+   | **Operator approval required** | The decision is yours. The plugin runs as trusted code inside the Trickster process    |
+
+3. **Installed.** A new plugin is disabled until you enable it. Another version of an installed plugin is not used until
+   you choose it.
+
+An uploaded file stays in the browser until it is installed or the dialog is closed, and is sent twice: for the preview
+and for the installation.
+
+**Loaded and chosen are different things.** The list shows `1.0.0 → 1.1.0` if 1.0.0 runs and 1.1.0 starts with the next
+restart.
+
+| State                      | Meaning                                                                         |
+| -------------------------- | ------------------------------------------------------------------------------- |
+| **Running**                | The chosen version is in service                                                |
+| **Starts with a restart**  | It is enabled, but unavailable until then                                       |
+| **Changes with a restart** | The loaded version stays in service until then                                  |
+| **Draining**               | It takes no new calls and finishes those it has begun. This takes a few seconds |
+| **Stopped, still loaded**  | It is unavailable. Its code stays in the process until the restart              |
+| **Disabled**               | It is not loaded                                                                |
+
+- **Restart required** stays until you restart the container or service. Trickster cannot do that itself, so there is no
+  button for it.
+- Disabling and removing take effect at once. Enabling again does not undo this before a restart.
+- Rolling back goes to the previous version only, once.
+- The hosts, categories and maintainers of a plugin are shown before you install it. For an installed plugin the server
+  does not report them.
+- Every operation says what it changes and asks first. If the server refuses it, nothing was changed unless the
+  message says otherwise.
+
+![Installed plugins in the dark theme](assets/web-ui-plugins-dark.png)
+
 ## Keyboard
 
 | Key                         | Action                                       |
@@ -48,7 +94,7 @@ Installing, updating and removing plugins is not possible in the UI yet, but wit
 | `j`, `k`                    | Next and previous result; `Enter` opens it   |
 | `g` then `d`, `o`, `p`, `l` | Discover, Overview, Providers, Plugins       |
 | `?`                         | All shortcuts, and a switch to turn them off |
-| `Esc`                       | Close the panel                              |
+| `Esc`                       | Close the dialog, then the panel             |
 
 ## Signing in
 
@@ -56,7 +102,8 @@ Installing, updating and removing plugins is not possible in the UI yet, but wit
   restarts.
 - Ten wrong passwords from one address within a minute block that address for the rest of the minute, together with
   those at `/docs`.
-- If you have allowed to do without TLS, others on the network can read the password, and the sign-in page says so.
+- **The UI needs TLS:** [Operators need TLS](reverse-proxy.md#operators-need-tls). If you have allowed to do without it,
+  others on the network can read the password, and the sign-in page says so.
 - The browser stores the theme and whether shortcuts are on. It never stores the password or the API key, and never
   gets to see the key.
 
@@ -83,9 +130,12 @@ pnpm --filter @trickster/web dev    # the UI, on port 5173, with /ui/api passed 
 | `apps/web/src/api`               | The only code that talks to the server                          |
 | `apps/web/src/app`               | Session, theme, shortcuts, formats and words for states         |
 | `apps/web/src/discovery`         | The form, the search and what is known about a release          |
+| `apps/web/src/plugins`           | Words for the states of plugins, and what each operation does   |
 | `apps/web/src/styles/tokens.css` | Every color, distance and font size                             |
 | `apps/web/tests/components`      | The application against fake answers. Fast                      |
 | `apps/web/tests/browser`         | The compiled application with the real server in a real browser |
 
 The browser tests take the Chromium that `playwright-core` finds, or the one named by `TRICKSTER_TEST_BROWSER`.
+`TRICKSTER_TEST_WEBKIT=true` runs the scenario of the plugins in WebKit as well, which CI does. Install it with
+`pnpm --filter @trickster/server exec playwright-core install --with-deps webkit`.
 `pnpm check:bundle` compares the size of the build with its budget.
