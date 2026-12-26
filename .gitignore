@@ -9,3 +9,4 @@ apps/server/assets/filters/vendor/
 *.log
 docker/plugins/*
 !docker/plugins/.gitkeep
+docker/secrets/

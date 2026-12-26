@@ -1,8 +1,10 @@
 import { createHash, hkdfSync, timingSafeEqual } from 'node:crypto';
+import { closeSync, constants, fstatSync, openSync, readFileSync } from 'node:fs';
 import { inspect } from 'node:util';
 import { AppError } from '../domain/errors.js';
 
 const REDACTED = '[REDACTED]';
+const MAX_SECRET_FILE_BYTES = 4096;
 const digest = (value: string): Buffer => createHash('sha256').update(value).digest();
 
 /** Holds a secret so that printing or serializing it never reveals the value. */
@@ -73,27 +75,66 @@ function weakness(value: string, minLength: number, allowed: RegExp): string | u
   return undefined;
 }
 
+/** The content without the line break that editors and `echo` leave at the end, or what is wrong. */
+function readSecretFile(path: string): { readonly value: string } | { readonly issue: string } {
+  let file: number | undefined;
+  try {
+    // Non-blocking, so that a named pipe cannot hang startup.
+    file = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
+    const status = fstatSync(file);
+    if (!status.isFile()) return { issue: 'does not name a regular file' };
+    if (status.size > MAX_SECRET_FILE_BYTES) return { issue: 'names a file that is too large' };
+    const value = readFileSync(file, 'utf8').replace(/\r?\n$/, '');
+    return value === '' ? { issue: 'names an empty file' } : { value };
+  } catch {
+    // Without the path: it may be the secret itself, put into the wrong variable.
+    return { issue: 'names a file that cannot be read' };
+  } finally {
+    if (file !== undefined) closeSync(file);
+  }
+}
+
+type SecretName = 'TRICKSTER_PASSWORD' | 'TRICKSTER_API_KEY' | 'TRICKSTER_REDIS_URL';
+
+/** Takes a secret from its variable or from the file that `<name>_FILE` names, never from both. */
+function readSecret(env: NodeJS.ProcessEnv, name: SecretName, issues: string[]) {
+  const value = env[name] ?? '';
+  const path = env[`${name}_FILE`] ?? '';
+  if (path === '') return value;
+  if (value !== '') {
+    issues.push(`${name} and ${name}_FILE must not both be set`);
+    return undefined;
+  }
+  const read = readSecretFile(path);
+  if ('value' in read) return read.value;
+  issues.push(`${name}_FILE ${read.issue}`);
+  return undefined;
+}
+
 export function loadSecrets(env: NodeJS.ProcessEnv): Secrets {
-  const password = env['TRICKSTER_PASSWORD'] ?? '';
-  const apiKey = env['TRICKSTER_API_KEY'] ?? '';
-  const redisUrl = env['TRICKSTER_REDIS_URL'] ?? '';
-  const checks = [
-    ['TRICKSTER_PASSWORD', weakness(password, 12, /^[\x20-\x7E]+$/)],
-    ['TRICKSTER_API_KEY', weakness(apiKey, 32, /^[\x21-\x7E]+$/)],
-  ] as const;
-  const issues = checks.flatMap(([name, issue]) =>
-    issue === undefined ? [] : [`${name} ${issue}`],
-  );
+  const issues: string[] = [];
+  const password = readSecret(env, 'TRICKSTER_PASSWORD', issues);
+  const apiKey = readSecret(env, 'TRICKSTER_API_KEY', issues);
+  const redisUrl = readSecret(env, 'TRICKSTER_REDIS_URL', issues);
+  const check = (name: SecretName, issue: string | undefined) => {
+    if (issue !== undefined) issues.push(`${name} ${issue}`);
+  };
+  if (password !== undefined) {
+    check('TRICKSTER_PASSWORD', weakness(password, 12, /^[\x20-\x7E]+$/));
+  }
+  if (apiKey !== undefined) check('TRICKSTER_API_KEY', weakness(apiKey, 32, /^[\x21-\x7E]+$/));
   if (issues.length === 0 && password === apiKey) {
     issues.push('TRICKSTER_PASSWORD and TRICKSTER_API_KEY must differ');
   }
-  if (redisUrl !== '' && !isRedisUrl(redisUrl)) {
+  if (redisUrl !== undefined && redisUrl !== '' && !isRedisUrl(redisUrl)) {
     issues.push('TRICKSTER_REDIS_URL must be a redis:// or rediss:// URL');
   }
-  if (issues.length > 0) throw new AppError('SECRETS_INVALID', 'Invalid secrets', issues);
+  if (password === undefined || apiKey === undefined || issues.length > 0) {
+    throw new AppError('SECRETS_INVALID', 'Invalid secrets', issues);
+  }
   return Object.freeze({
     password: new Secret(password),
     apiKey: new Secret(apiKey),
-    ...(redisUrl === '' ? {} : { redisUrl }),
+    ...(redisUrl === undefined || redisUrl === '' ? {} : { redisUrl }),
   });
 }

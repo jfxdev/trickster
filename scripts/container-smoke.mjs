@@ -395,6 +395,86 @@ function stops() {
   assert.equal(docker(['wait', again]).stdout, '0');
 }
 
+/** With the Redis profile and both credentials in files, which are then exchanged. */
+async function readsSecretFiles() {
+  const directory = mkdtempSync(join(tmpdir(), 'trickster-smoke-secrets-'));
+  const redisPassword = randomBytes(24).toString('hex');
+  const secrets = [password, apiKey, redisPassword];
+  const store = (newPassword, newKey) => {
+    // Readable for the user of the container. The directory keeps everybody else out.
+    writeFileSync(join(directory, 'password'), `${newPassword}\n`, { mode: 0o644 });
+    writeFileSync(join(directory, 'api_key'), `${newKey}\n`, { mode: 0o644 });
+    secrets.push(newPassword, newKey);
+  };
+  const variables = {
+    TRICKSTER_SECRETS_DIR: directory,
+    TRICKSTER_REDIS_PASSWORD: redisPassword,
+    TRICKSTER_REDIS_URL: `redis://:${redisPassword}@redis:6379`,
+    // What the files replace must not matter, and must not reach the container.
+    TRICKSTER_PASSWORD: 'unused-password-of-the-environment',
+    TRICKSTER_API_KEY: '',
+  };
+  const both = (args, options) =>
+    compose(['-f', path('docker/compose.secrets.yaml'), '--profile', 'redis', ...args], options);
+  const statusWith = async (secret) =>
+    (await get('/api/v1/providers', { 'x-api-key': secret })).status;
+  const operatorStatus = async (secret) => {
+    const credentials = Buffer.from(`admin:${secret}`).toString('base64');
+    return (await get('/openapi.json', { authorization: `Basic ${credentials}` })).status;
+  };
+  /** Connections to the container before are only found to be closed once somebody uses them. */
+  const reachable = async () => {
+    const started = performance.now();
+    while (!(await get('/healthz').catch(() => undefined))?.ok) {
+      assert.ok(performance.now() - started < 30_000, 'the service cannot be reached');
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  };
+  const first = [randomBytes(18).toString('base64url'), randomBytes(32).toString('hex')];
+  const second = [randomBytes(18).toString('base64url'), randomBytes(32).toString('hex')];
+  const start = ['up', '-d', '--no-build', '--wait', '--wait-timeout', '60'];
+  compose(['down', '--timeout', '1']);
+  const original = { ...env };
+  Object.assign(env, variables);
+  try {
+    store(...first);
+    both(start);
+    await reachable();
+    assert.equal(await statusWith(first[1]), 200);
+    assert.equal(await operatorStatus(first[0]), 200);
+    const inspected = docker(['inspect', both(['ps', '-q', 'trickster']).stdout]).stdout;
+    for (const secret of [...first, variables.TRICKSTER_PASSWORD]) {
+      assert.equal(inspected.includes(secret), false, 'docker inspect shows a secret');
+    }
+
+    assert.match(both(['logs', 'trickster']).output, /redis cache connected/);
+    const [redis] = JSON.parse(docker(['inspect', both(['ps', '-q', 'redis']).stdout]).stdout);
+    assert.deepEqual(redis.HostConfig.PortBindings ?? {}, {}, 'Redis has a port on the host');
+    assert.deepEqual(redis.Mounts, [], 'Redis has a volume');
+    const cli = (...args) => both(['exec', '-T', ...args, 'redis', 'redis-cli', 'ping']).stdout;
+    assert.equal(cli(), 'PONG');
+    assert.match(cli('-e', 'REDISCLI_AUTH='), /NOAUTH/);
+
+    store(...second);
+    both(['restart', 'trickster']);
+    both(start);
+    await reachable();
+    assert.equal(await statusWith(second[1]), 200);
+    assert.equal(await statusWith(first[1]), 401);
+    assert.equal(await operatorStatus(second[0]), 200);
+    assert.equal(await operatorStatus(first[0]), 401);
+    const { output } = both(['logs', '--no-color']);
+    for (const secret of secrets) {
+      assert.equal(output.includes(secret), false, 'a secret reached the log');
+    }
+  } finally {
+    both(['down', '--volumes', '--timeout', '1'], { status: null });
+    for (const name of Object.keys(variables)) delete env[name];
+    Object.assign(env, original);
+    rmSync(directory, { recursive: true });
+  }
+}
+
 try {
   await check('image metadata', inspectImage);
   await check('size and forbidden text', () => searchImage(process.env.SMOKE_FORBIDDEN));
@@ -408,6 +488,7 @@ try {
   await check('Chromium does not start without its sandbox', failsClosed);
   await check('one server owns the plugin store, and the operator fills it over TLS', ownsItsStore);
   await check('stops cleanly and keeps /data', stops);
+  await check('secrets from files, their rotation, and the Redis profile', readsSecretFiles);
   console.log(JSON.stringify(report, null, 2));
   if (reportFile) writeFileSync(reportFile, `${JSON.stringify(report, null, 2)}\n`);
 } finally {
