@@ -1,0 +1,33 @@
+# An example of monitoring with Prometheus. Optional: Trickstarr needs none of this. See docs/observability.md.
+#   docker compose -f docker/compose.yaml -f docker/compose.monitoring.yaml up -d
+# Then open http://127.0.0.1:9090. There are no logins, so leave the port where it is.
+services:
+  prometheus:
+    image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yaml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=30d
+      - --storage.tsdb.retention.size=1GB
+    ports:
+      - 127.0.0.1:${PROMETHEUS_HTTP_PORT:-9090}:9090
+    volumes:
+      - ./monitoring/prometheus.yaml:/etc/prometheus/prometheus.yaml:ro
+      - ./monitoring/alerts.yaml:/etc/prometheus/alerts.yaml:ro
+      - prometheus:/prometheus
+    # Compose cannot give a secret from the environment to a container with `read_only`.
+    secrets: [scrape_key]
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    mem_limit: 512m
+    pids_limit: 128
+
+volumes:
+  prometheus:
+
+secrets:
+  # The API key, which can also search and resolve. With compose.secrets.yaml use its file instead:
+  #   file: ${TRICKSTARR_SECRETS_DIR:-./secrets}/api_key
+  scrape_key:
+    environment: TRICKSTARR_API_KEY

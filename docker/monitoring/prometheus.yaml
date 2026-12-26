@@ -1,0 +1,10 @@
+global:
+  scrape_interval: 30s
+  evaluation_interval: 30s
+
+rule_files: [alerts.yaml]
+
+scrape_configs:
+  - job_name: trickstarr
+    authorization: { credentials_file: /run/secrets/scrape_key }
+    static_configs: [{ targets: ['trickstarr:8080'] }]

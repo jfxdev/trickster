@@ -1,0 +1,47 @@
+{
+  "manifestVersion": 1,
+  "id": "acceptance",
+  "version": "1.0.0",
+  "sdk": "^0.2.0",
+  "categories": ["movie", "series"],
+  "capabilities": {
+    "transports": ["http", "browser"],
+    "pagination": {
+      "mode": "cursor",
+      "maxPageSize": 20
+    },
+    "searchFields": ["year"]
+  },
+  "allowedHosts": [
+    "files.source.example",
+    "private.source.example",
+    "metadata.source.example",
+    "mixed.source.example",
+    "rebind.source.example"
+  ],
+  "ratePolicy": {
+    "requestsPerSecond": 10,
+    "burst": 20,
+    "maxConcurrency": 4
+  },
+  "cachePolicy": {
+    "searchTtlSeconds": 300,
+    "emptyTtlSeconds": 30,
+    "healthTtlSeconds": 30
+  },
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "transport": {
+        "type": "string",
+        "enum": ["http", "browser"]
+      }
+    }
+  },
+  "maintainers": [
+    {
+      "name": "Trickstarr acceptance tests"
+    }
+  ]
+}
