@@ -15,10 +15,20 @@ export interface SchedulerOptions<K extends string = SlotKind> {
   readonly queueSize: number;
 }
 
+export interface SchedulerLoad<K extends string = string> {
+  readonly queued: number;
+  readonly queueSize: number;
+  /** Requests since startup that found the queue full. */
+  readonly refused: number;
+  readonly slots: Readonly<Record<K, { readonly used: number; readonly size: number }>>;
+}
+
 export interface Scheduler<K extends string = SlotKind> {
   /** Resolves with a function that frees the slot. */
   acquire(request: SlotRequest<K>): Promise<() => void>;
   stats(providerId: string): { readonly active: number; readonly queued: number };
+  /** Of all sources together. */
+  load(): SchedulerLoad<K>;
   /** Rejects everything queued and accepts nothing more. */
   close(): void;
   /** Resolves once no slot is held. */
@@ -45,6 +55,7 @@ export function createScheduler<K extends string>(options: SchedulerOptions<K>):
   const queues = new Map<string, Waiter<K>[]>();
   let queued = 0;
   let held = 0;
+  let refused = 0;
   let closed = false;
   let drained: (() => void)[] = [];
 
@@ -132,6 +143,7 @@ export function createScheduler<K extends string>(options: SchedulerOptions<K>):
         dispatch();
         // Only a request that has to wait counts against the queue.
         if (queued > options.queueSize && remove(providerId, waiter)) {
+          refused += 1;
           waiter.refuse(new ProviderError('UNAVAILABLE', 'The request queue is full'));
         }
       }),
@@ -139,6 +151,14 @@ export function createScheduler<K extends string>(options: SchedulerOptions<K>):
       active: active.get(providerId) ?? 0,
       queued: queues.get(providerId)?.length ?? 0,
     }),
+    load: () => {
+      const usage = Object.entries<number>(options.slots).map(([kind, size]) => [
+        kind,
+        { used: size - free[kind as K], size },
+      ]);
+      const slots = Object.fromEntries(usage) as SchedulerLoad<K>['slots'];
+      return { queued, queueSize: options.queueSize, refused, slots };
+    },
     close: () => {
       closed = true;
       for (const queue of queues.values()) {

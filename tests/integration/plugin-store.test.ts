@@ -188,6 +188,7 @@ describe('managed plugins', () => {
     expect(code).toBe(1);
     expect(JSON.parse(text)).toEqual({
       level: 'fatal',
+      time: expect.any(String) as string,
       code: 'PLUGIN_MANAGEMENT_FAILED',
       issues: ['plugins: the lockfile is not JSON (LOCKFILE_INVALID)'],
     });

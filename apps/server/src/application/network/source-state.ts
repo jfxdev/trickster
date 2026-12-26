@@ -6,7 +6,8 @@ import {
 } from '@trickstarr/sdk';
 import { retryHint, type Impact } from './failure.js';
 
-export type BreakerState = 'closed' | 'open' | 'half-open';
+export const BREAKER_STATES = ['closed', 'open', 'half-open'] as const;
+export type BreakerState = (typeof BREAKER_STATES)[number];
 export type CircuitReset =
   'reset' | 'unchanged' | 'busy' | 'cooldown' | 'protected' | 'unavailable';
 

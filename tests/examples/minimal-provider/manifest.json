@@ -1,0 +1,17 @@
+{
+  "manifestVersion": 1,
+  "id": "minimal",
+  "version": "1.0.0",
+  "sdk": "^0.2.0",
+  "categories": ["movie"],
+  "capabilities": {
+    "transports": ["http"],
+    "pagination": { "mode": "none" },
+    "searchFields": []
+  },
+  "allowedHosts": ["films.minimal.example"],
+  "ratePolicy": { "requestsPerSecond": 1, "burst": 1, "maxConcurrency": 1 },
+  "cachePolicy": { "searchTtlSeconds": 300, "emptyTtlSeconds": 30, "healthTtlSeconds": 30 },
+  "configSchema": { "type": "object", "additionalProperties": false },
+  "maintainers": [{ "name": "Example maintainer" }]
+}

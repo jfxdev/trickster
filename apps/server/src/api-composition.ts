@@ -1,6 +1,8 @@
 import type { Clock } from '@trickstarr/sdk';
 import type { FastifyBaseLogger, FastifyPluginCallback } from 'fastify';
 import { buildApp } from './api/app.js';
+import type { RecordOperation } from './application/instrumentation.js';
+import type { ServiceMetrics } from './application/metrics/service-metrics.js';
 import type { AdminServices } from './api/admin/services.js';
 import type { ApiServices } from './api/services.js';
 import type { UiServices } from './api/ui/services.js';
@@ -15,6 +17,9 @@ export interface ApiRuntimeOptions {
   readonly clock: Clock;
   readonly logger: FastifyBaseLogger;
   readonly isReady: () => boolean;
+  readonly metrics: ServiceMetrics;
+  readonly record: RecordOperation;
+  readonly correlate: (requestId: string, work: () => void) => void;
   readonly admin: AdminServices;
   readonly ui: UiServices | undefined;
   readonly routes?: FastifyPluginCallback;

@@ -44,6 +44,7 @@ describe('/openapi.json', () => {
     expect(Object.fromEntries(described)).toEqual({
       'GET /healthz': [],
       'GET /readyz': [],
+      'GET /metrics': ['ApiKey', 'MetricsKey'],
       'GET /api/v1/providers': ['ApiKey'],
       'POST /api/v1/search': ['ApiKey'],
       'POST /api/v1/releases/{id}/resolve': ['ApiKey'],

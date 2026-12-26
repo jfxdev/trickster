@@ -19,6 +19,8 @@ A plugin default-exports `defineProvider(...)`:
 `context` holds `config`, `scraper`, `logger`, `clock`, `signal`, `deadline` and an optional
 `cache`. The scraper is the only way to reach the network.
 
+[A minimal provider](../../docs/minimal-provider.md) shows the contract in code, with a conformance run.
+
 ## Scraper
 
 | Call              | Fields                                                   | Returns                     |

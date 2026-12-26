@@ -111,7 +111,8 @@ Change one weight at a time and look at `relevance.signals` of the results that 
 
 `TRICKSTARR_REDIS_URL` (`redis://` or `rediss://`, with user and password if needed) adds a Redis server as a second
 cache level for what does not fit into `cache.maxBytes`. If it fails, the local cache goes on. Use a private network
-and set `maxmemory` with an eviction policy such as `allkeys-lru`. **It does not allow more than one replica.**
+and set `maxmemory` with an eviction policy such as `allkeys-lru`. In Compose the
+[profile `redis`](container.md#redis) does all of this. **It does not allow more than one replica.**
 
 **Redis does not keep pages over a restart.** After a restart, a reconnection or a failed deletion nothing stored
 before is used, because a source may have withdrawn it meanwhile. Only pages of known, harmless fields are stored

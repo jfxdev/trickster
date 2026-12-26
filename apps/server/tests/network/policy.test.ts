@@ -1,7 +1,12 @@
 import { ProviderError } from '@trickstarr/sdk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { abortError, sleep, SourceFailure } from '../../src/application/network/failure.js';
-import { createGovernor, type GovernedCall } from '../../src/application/network/governor.js';
+import type { OperationalEvent } from '../../src/application/instrumentation.js';
+import {
+  createGovernor,
+  type Attempt,
+  type GovernedCall,
+} from '../../src/application/network/governor.js';
 import { DEFAULT_LIMITS, type NetworkLimits } from '../../src/application/network/limits.js';
 import {
   backoffMs,
@@ -119,6 +124,19 @@ describe('scheduler', () => {
     expect(scheduler.stats('a')).toEqual({ active: 1, queued: 1 });
     expect(scheduler.stats('c')).toEqual({ active: 0, queued: 1 });
     void second.catch(() => undefined);
+  });
+
+  it('reports its load', async () => {
+    const scheduler = build(1, 1, 2);
+    const release = await scheduler.acquire(request('a'));
+    void scheduler.acquire(request('b')).catch(() => undefined);
+    await expect(scheduler.acquire(request('c'))).rejects.toThrow('full');
+    const browser = { used: 0, size: 2 };
+    const slots = { http: { used: 1, size: 1 }, browser };
+    expect(scheduler.load()).toEqual({ queued: 1, queueSize: 1, refused: 1, slots });
+    scheduler.close();
+    release();
+    expect(scheduler.load()).toMatchObject({ queued: 0, refused: 1, slots: { http: { used: 0 } } });
   });
 
   it('rejects what does not fit in the queue', async () => {
@@ -706,10 +724,17 @@ describe('governor', () => {
     ['while it is still suspended', undefined],
     ['even after the cooldown has run out', 0],
   ])('sends no retry once another call had the source suspended, %s', async (_name, cooldown) => {
-    const governor = build(roomy);
+    const events: OperationalEvent[] = [];
+    const governor = createGovernor({
+      clock,
+      limits: { ...DEFAULT_LIMITS, ...roomy },
+      random: () => 0,
+      record: (event) => events.push(event),
+    });
     let sent = 0;
     const retried = governor.run(concurrent(), async (attempt) => {
-      await attempt.pace('h.example');
+      // Two requests at once, as a page has. The call still counts once.
+      await Promise.all([attempt.pace('h.example'), attempt.pace('h.example')]);
       sent += 1;
       // Backs off for longer than the shortest cooldown lasts.
       throw new SourceFailure('UNAVAILABLE', 'busy', {
@@ -733,6 +758,37 @@ describe('governor', () => {
     await vi.advanceTimersByTimeAsync(5000);
     await both;
     expect(sent).toBe(1);
+    expect(events.filter(({ type }) => type === 'source-refused')).toEqual([
+      { type: 'source-refused', providerId: 'a', reason: 'suspended' },
+    ]);
+    expect(events.filter(({ type }) => type === 'source-retry')).toEqual([]);
+  });
+
+  it('counts a retry once it is sent, and none that was cancelled before', async () => {
+    const record = vi.fn();
+    const limits = { ...DEFAULT_LIMITS, ...roomy, maxRetries: 1 };
+    const governor = createGovernor({ clock, limits, random: () => 0, record });
+    const retries = () =>
+      record.mock.calls.filter(([event]) => (event as OperationalEvent).type === 'source-retry');
+    const flaky = async (attempt: Attempt) => {
+      await attempt.pace('h.example');
+      await attempt.pace('cdn.example');
+      throw transient();
+    };
+    const caller = new AbortController();
+    const cancelled = expect(
+      governor.run(call({ signal: caller.signal }), flaky),
+    ).rejects.toMatchObject({ code: 'CANCELLED' });
+    // Long enough for both requests, but not for the back-off.
+    await vi.advanceTimersByTimeAsync(1000);
+    caller.abort();
+    await cancelled;
+    expect(retries()).toHaveLength(0);
+
+    const failed = expect(governor.run(concurrent(), flaky)).rejects.toThrow('flaky');
+    await vi.advanceTimersByTimeAsync(10_000);
+    await failed;
+    expect(retries()).toHaveLength(1);
   });
 
   it('reports a recovery that another call overlapped', async () => {

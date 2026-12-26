@@ -38,14 +38,15 @@ curl http://127.0.0.1:8080/healthz
 
 Then open <http://127.0.0.1:8080/> for the [web UI](docs/web-ui.md), and sign in with the password.
 
-| Endpoint                      | Access                                                                 |
-| ----------------------------- | ---------------------------------------------------------------------- |
-| `GET /healthz`, `GET /readyz` | Public                                                                 |
-| `/api/v1/*`                   | `X-API-Key` header. See the [REST API](docs/api.md)                    |
-| `/torznab/api`                | The same key, or `apikey` in the query. See [Torznab](docs/torznab.md) |
-| `/docs`, `/openapi.json`      | HTTP Basic: `admin` and `TRICKSTARR_PASSWORD`                          |
-| `/admin/v1/*`                 | The same. See [Managing plugins](docs/plugin-management.md)            |
-| `/ui/`                        | `TRICKSTARR_PASSWORD`, for a session. See the [web UI](docs/web-ui.md) |
+| Endpoint                      | Access                                                                             |
+| ----------------------------- | ---------------------------------------------------------------------------------- |
+| `GET /healthz`, `GET /readyz` | Public                                                                             |
+| `GET /metrics`                | The API key, also as a bearer token. See [Metrics and logs](docs/observability.md) |
+| `/api/v1/*`                   | `X-API-Key` header. See the [REST API](docs/api.md)                                |
+| `/torznab/api`                | The same key, or `apikey` in the query. See [Torznab](docs/torznab.md)             |
+| `/docs`, `/openapi.json`      | HTTP Basic: `admin` and `TRICKSTARR_PASSWORD`                                      |
+| `/admin/v1/*`                 | The same. See [Managing plugins](docs/plugin-management.md)                        |
+| `/ui/`                        | `TRICKSTARR_PASSWORD`, for a session. See the [web UI](docs/web-ui.md)             |
 
 Put TLS in front of the service: [Behind a reverse proxy](docs/reverse-proxy.md). Whatever takes the password refuses to
 work without, unless you allow it as above. Rotate a secret by changing it and
@@ -81,7 +82,12 @@ for third-party terms.
 | `TRICKSTARR_SAFE_MODE`           | `false`     | [Start without external plugins](docs/plugin-management.md#safe-mode)                                 |
 | `TRICKSTARR_REDIS_URL`           | none        | Optional cache for what exceeds memory: [Searching](docs/search.md)                                   |
 
-Environment variables override the file. Unknown keys are rejected.
+The password, the API key and the Redis URL can be read from files instead: set `TRICKSTARR_PASSWORD_FILE`,
+`TRICKSTARR_API_KEY_FILE` or `TRICKSTARR_REDIS_URL_FILE` to a path, and leave the variable itself out. See
+[Secrets in files](docs/container.md#secrets-in-files).
+
+Environment variables override the file. Unknown keys are rejected. [ADR 007](docs/adr/007-configuration-and-persistence.md)
+has the details, and what survives a restart.
 
 ```yaml
 version: 1
@@ -148,6 +154,7 @@ minute. Behind a reverse proxy all clients share one address unless you
 Real providers live outside this repository. [External providers](docs/external-providers.md)
 explains how to build, test and package one.
 
+Start with the [minimal provider](docs/minimal-provider.md), a complete example with its conformance run.
 Use [`providers/mock`](providers/mock) as the template, and read the
 [SDK reference](packages/sdk/README.md) and [testing toolkit](packages/provider-testing/README.md).
 

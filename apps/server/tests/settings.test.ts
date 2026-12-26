@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -14,6 +15,7 @@ import { MAX_FEED_TITLES, NO_FEED } from '../src/application/search/feed.js';
 import { DEFAULT_RANKING, WEIGHT_BOUNDS } from '../src/application/ranking/settings.js';
 import { DEFAULT_RESOLUTION } from '../src/application/resolution/settings.js';
 import { DEFAULT_SEARCH, SEARCH_CEILINGS } from '../src/application/search/settings.js';
+import { AppError } from '../src/domain/errors.js';
 import { loadSettings } from '../src/infrastructure/config.js';
 import { ajvConfigValidator } from '../src/infrastructure/config-validator.js';
 import { loadSecrets } from '../src/infrastructure/secrets.js';
@@ -56,6 +58,104 @@ describe('secrets', () => {
   ])('rejects %s', (name, override, message) => {
     const env = name === 'missing' ? {} : { ...ENV, ...override };
     expect(() => loadSecrets(env)).toThrow(message);
+  });
+});
+
+describe('secrets from files', () => {
+  const secretFile = (name: string, content: string) => {
+    const path = join(directory, name);
+    writeFileSync(path, content);
+    return path;
+  };
+  /** Compose passes a variable that is not set as an empty one. */
+  const only = (files: NodeJS.ProcessEnv): NodeJS.ProcessEnv => ({
+    TRICKSTARR_PASSWORD: '',
+    TRICKSTARR_API_KEY: '',
+    TRICKSTARR_REDIS_URL: '',
+    ...files,
+  });
+  const failureOf = (env: NodeJS.ProcessEnv): readonly string[] => {
+    try {
+      loadSecrets(env);
+    } catch (error) {
+      if (error instanceof AppError) return error.issues;
+    }
+    throw new Error('the secrets were accepted');
+  };
+
+  it.each([
+    ['no line break', ''],
+    ['a line break', '\n'],
+    ['a line break of Windows', '\r\n'],
+  ])('are read with %s at the end', (_name, end) => {
+    const secrets = loadSecrets(
+      only({
+        TRICKSTARR_PASSWORD_FILE: secretFile('password', `${PASSWORD}${end}`),
+        TRICKSTARR_API_KEY_FILE: secretFile('key', `${API_KEY}${end}`),
+        TRICKSTARR_REDIS_URL_FILE: secretFile('redis', `redis://:pw@cache:6379${end}`),
+      }),
+    );
+    expect(secrets.password.matches(PASSWORD)).toBe(true);
+    expect(secrets.apiKey.matches(API_KEY)).toBe(true);
+    expect(secrets.redisUrl).toBe('redis://:pw@cache:6379');
+  });
+
+  it('can be combined with variables, one way for each secret', () => {
+    const TRICKSTARR_API_KEY_FILE = secretFile('key', API_KEY);
+    const env = { ...ENV, TRICKSTARR_API_KEY: undefined, TRICKSTARR_API_KEY_FILE };
+    expect(loadSecrets(env).apiKey.matches(API_KEY)).toBe(true);
+    expect(failureOf({ ...ENV, TRICKSTARR_API_KEY_FILE })).toEqual([
+      'TRICKSTARR_API_KEY and TRICKSTARR_API_KEY_FILE must not both be set',
+    ]);
+  });
+
+  it('have to meet the same rules', () => {
+    const load = (content: string) =>
+      failureOf({
+        ...ENV,
+        TRICKSTARR_API_KEY: '',
+        TRICKSTARR_API_KEY_FILE: secretFile('key', content),
+      });
+    expect(load('short')).toEqual(['TRICKSTARR_API_KEY must have at least 32 characters']);
+    // Only one line break is taken off, and nothing else is trimmed.
+    expect(load(`${API_KEY}\n\n`)).toEqual(['TRICKSTARR_API_KEY has invalid characters or length']);
+    expect(load(`${API_KEY} \n`)).toEqual(['TRICKSTARR_API_KEY has invalid characters or length']);
+    expect(load(PASSWORD.repeat(2))).toEqual([
+      'TRICKSTARR_API_KEY has invalid characters or length',
+    ]);
+  });
+
+  it('are refused if unusable, without the path', () => {
+    const pipe = join(directory, 'pipe');
+    execFileSync('mkfifo', [pipe]);
+    const load = (path: string) =>
+      failureOf({ ...ENV, TRICKSTARR_API_KEY: '', TRICKSTARR_API_KEY_FILE: path });
+    expect(load(secretFile('empty', '\n'))).toEqual([
+      'TRICKSTARR_API_KEY_FILE names an empty file',
+    ]);
+    expect(load(secretFile('large', 'x'.repeat(4097)))).toEqual([
+      'TRICKSTARR_API_KEY_FILE names a file that is too large',
+    ]);
+    for (const path of [directory, pipe]) {
+      expect(load(path)).toEqual(['TRICKSTARR_API_KEY_FILE does not name a regular file']);
+    }
+    // As if the secret itself had been put there.
+    expect(load(API_KEY)).toEqual(['TRICKSTARR_API_KEY_FILE names a file that cannot be read']);
+  });
+
+  it('reports the problems of all files at once', () => {
+    expect(
+      failureOf(
+        only({
+          TRICKSTARR_PASSWORD_FILE: join(directory, 'none'),
+          TRICKSTARR_REDIS_URL_FILE: secretFile('redis', 'http://hunter2'),
+        }),
+      ),
+    ).toEqual([
+      'TRICKSTARR_PASSWORD_FILE names a file that cannot be read',
+      'TRICKSTARR_API_KEY is required',
+      'TRICKSTARR_REDIS_URL must be a redis:// or rediss:// URL',
+    ]);
   });
 });
 

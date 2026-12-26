@@ -28,10 +28,9 @@ Everything in the [README](../README.md#configuration) applies. The image itself
 file, so `server:` in a mounted file has no effect. To use a file, mount it read-only and set
 `TRICKSTARR_CONFIG_FILE`. Plugins need one, because their allowlist is part of it.
 
-Secrets are read from environment variables, which anyone who may use Docker on the host can see with
-`docker inspect`. Reading them from files (Docker secrets) is still to be done in issue #8. To rotate
-one, change `docker/.env` and run `up -d` again. A missing, short or placeholder secret stops the
-container with exit code 1 and names the variable, never its value.
+To rotate a secret, change `docker/.env` and run `up -d` again. A missing, short or placeholder secret stops the
+container with exit code 1 and names the variable, never its value. Compose then starts it again and again, so look at
+`docker compose -f docker/compose.yaml logs` if `up --wait` fails.
 
 | Path       | Mount                 | Purpose                                                                    |
 | ---------- | --------------------- | -------------------------------------------------------------------------- |
@@ -45,6 +44,52 @@ In managed and declarative modes, one container owns `/data` for as long as it r
 `STORE_BUSY`, so stop the old container before you start its successor. The volume must be on a local file system of a
 Linux machine; NFS, SMB, FUSE and directories of macOS or Windows are refused with `STORE_UNSUPPORTED`
 ([details](plugin-management.md#turn-on-managed-mode)).
+
+## Secrets in files
+
+Anyone who may use Docker on the host can see environment variables with `docker inspect`. To avoid that, use Docker
+secrets. Leave `TRICKSTARR_PASSWORD` and `TRICKSTARR_API_KEY` in `docker/.env` empty, and create two files:
+
+```sh
+mkdir -m 700 docker/secrets
+openssl rand -base64 24 > docker/secrets/password
+openssl rand -hex 32 > docker/secrets/api_key
+chmod 644 docker/secrets/*
+docker compose -f docker/compose.yaml -f docker/compose.secrets.yaml up -d --wait
+```
+
+- **The files must be readable for user 10001,** because Compose mounts them with the owner and mode they have on the
+  host. The directory, which only you can open, keeps other users of the host out.
+- `TRICKSTARR_SECRETS_DIR` in `docker/.env` names another directory. A relative one starts at `docker/`.
+- **To rotate one,** change the file and run the same command with `restart trickstarr` in place of `up -d --wait`. `up`
+  alone does not notice that a file has changed.
+- `compose.secrets.yaml` needs Compose 2.24 or later.
+
+Without Compose, mount the files and name them with `TRICKSTARR_PASSWORD_FILE`, `TRICKSTARR_API_KEY_FILE` and
+`TRICKSTARR_REDIS_URL_FILE`. Setting both a variable and its file is refused. See
+[ADR 007](adr/007-configuration-and-persistence.md#secrets).
+
+## Redis
+
+Redis is optional, and few installations need it: it holds [cached pages that do not fit into memory](search.md). The
+profile `redis` in `compose.yaml` starts one next to Trickstarr. Set these three in `docker/.env`, with a password from
+`openssl rand -hex 32`, and run `up -d`:
+
+```sh
+COMPOSE_PROFILES=redis
+TRICKSTARR_REDIS_PASSWORD=
+TRICKSTARR_REDIS_URL=redis://:${TRICKSTARR_REDIS_PASSWORD}@redis:6379
+```
+
+The log then says `redis cache connected`. This Redis has no port on the host and keeps nothing on disk. It evicts what
+was not used for long at 128 MiB, and may use 256 MiB, on top of the 2 GiB of Trickstarr. Trickstarr goes on without it if
+it fails. Its password stays in the environment, also with `compose.secrets.yaml`.
+
+To stop using it, run `docker compose -f docker/compose.yaml --profile redis rm --stop --force redis`, remove the three
+lines, and run `up -d`. For a Redis of your own, set only `TRICKSTARR_REDIS_URL`.
+
+The image comes from Docker Hub, is pinned by digest and is not part of Trickstarr. It has
+licenses of its own, and the scans of this repository do not cover it.
 
 ## Sandbox
 
@@ -123,7 +168,8 @@ an instance that you built before that:
    ```
 
 4. Build and start as [above](#start). Compose notes that it did not create the volume, and uses it.
-5. Scripts for the administrative API send `X-Trickstarr-CSRF: 1`. If a mounted file, a proxy or a client uses the
+5. Scripts for the administrative API send `X-Trickstarr-CSRF: 1`. Dashboards and alerts use metrics that begin with
+   `trickstarr_`. If a mounted file, a proxy or a client uses the
    old host or container name, change that too.
 
 Delete `trickster_data` once the new instance works.

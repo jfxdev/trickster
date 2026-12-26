@@ -15,6 +15,7 @@ configuration and the wordmark. This replaces the first two points of the decisi
 | Before                                     | Now                                         |
 | ------------------------------------------ | ------------------------------------------- |
 | `TRICKSTER_*`                              | `TRICKSTARR_*`                              |
+| `trickster_*` metrics                      | `trickstarr_*`                              |
 | `X-Trickster-CSRF`                         | `X-Trickstarr-CSRF`                         |
 | `ghcr.io/jfxdev/trickster`                 | `ghcr.io/jfxdev/trickstarr`                 |
 | Compose project and service `trickster`    | `trickstarr`, so the volume changes as well |
